@@ -1,0 +1,17 @@
+收敛物理提取模块，暂不讨论完整IT8的A/B融合胜负。采纳你的“查询位置沿用原词位置”“查询互相不读”；源码现有FP32、私有tail和词对齐保留。
+
+GPT再提出两项具体修改，请你给明确实现层面的反对或认可，不再扩展整套候选。
+
+1. 查询也不读自身，只读完整R记忆。
+查询初态h28_j与原R同位置h28_j完全相同。若同时读原R的j行和查询自身，第一层会出现相同Q/K/V和相同RoPE位置的两份self证据，平白给自身双重质量。原词身份已经有查询残差，不需要再把新查询当值记忆。选择：原prefix保持普通因果mask；每个查询可读所有R正文token，但不读任何查询（包括自己）。后续层查询仍通过自身残差和Q/FFN演化，值只取有实际来源的R记忆。这不做视频状态rollout，也没有新S。
+
+2. 我不同意“固定阅读任务只因会产生公共统计，就应该默认否决”的推论。
+现在是Instruct Qwen，R里确实含未被支持的must；少量视频FM很难从头教它什么是必要性。一个短、固定的物理阅读指令是调用预训练理解的任务定义，不是新标签、评分器、执行值或学习出来的公共向量。我更倾向主模块前缀用：
+"Read this proposed physical explanation as context. Relate its stated conditions and interactions to observable changes; distinguish a demonstrated dependency from an incidental scene attribute or an unsupported claim of necessity."
+之后原R全文一字不改。不要把观察到的camera/颜色都当错误，它们可以是有用语境。
+为避免直接读取共同指令值，查询mask只允许读R正文token，不能直接读这段指令token；R本身的普通语言理解可参考指令。原request完全不加入。输出仍只取每个原词的查询行，native执行锚点仍只含原R对应词。它仍可能继承共同语境，也不能宣称已自动修正错误，但“任何固定指令都会造成捷径”不足以证明反对理由。
+该前缀在训练和推理的同一tokenizer函数里定义，并作为模型recipe保存核对，不在采样时临时换。不会新生成说明、准备Qwen特征缓存或增加物理类别标签。若你认为其实际风险大于收益，需要给比“有公共统计”更具体的机制；我会作最终架构取舍，不把你的意见当批准。
+
+拟实现接口：tokenizer返回input_ids、逐原词末子词index、R正文的token mask；冻结前28层得到原token的h28；拼接[h28全部prefix，h28[:,word_indices]]；query的RoPE id=word_indices，prefix原id不变；显式4D mask区分原prefix因果读取与query仅正文读取；整个序列进每套独立8层tail；最后仅返回query行的原Qwen RMSNorm输出。不靠flash对位置单调的隐含假设，当前原生SDPA显式mask。
+
+必须核查但不冒充质量证据：修改R末尾时，前面词的query输出确实受影响；只扰动一个query初态不改变其他query或原prefix；新输入R不存在时不让指令单独执行；FP32小增量、bank独立、source映射和保存恢复；这些用实际小Qwen和已有样本做，无GPU任务，无正式训练，无保存测试权重。正式IT8仍要等当前MQ完整实际结果。

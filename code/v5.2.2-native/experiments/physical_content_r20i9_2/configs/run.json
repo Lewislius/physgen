@@ -1,0 +1,156 @@
+{
+  "version": "R20IT9.2-history-conditioned-physical-hidden-v6",
+  "status": "ready_for_training",
+  "submission_hold": false,
+  "task": "t2v",
+  "paths": {
+    "wan_code": "/home/liuzhirui/model/Wan2.2",
+    "wan_checkpoint": "/home/liuzhirui/model/Wan2.2/Wan2.2-TI2V-5B",
+    "input_cache": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_4/preparation/training2400/input",
+    "words_cache": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_4/preparation/training2400/words",
+    "native_words_cache": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_4/preparation/training2400/native_words",
+    "cache": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_v7/data_revision_qwen38/runs/20261103_dataset/encoded",
+    "run_dir": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i9_2/runs/fresh600_2400_blk96_pending",
+    "inference_evidence": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20f/preparation/full_reasoning_cache/inference",
+    "reviewed_reasoning_cache": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i7/preparation/reviewed_reasoning3",
+    "qwen_checkpoint": "/home/liuzhirui/model/Qwen3-VL/Qwen3-VL-8B-Instruct",
+    "unconditional_text_cache": "/home/liuzhirui/Project/physGen/code/v5.2/inference_outputs/videophy2_lora_run64543_joint400_60_seed42/cases/VP001/conditions.pt",
+    "wisa_physical_annotations": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i9_2/preparation/original_wisa_law2400.json",
+    "phys_law_revisions": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i9/snapshots/fresh400_A_1600_blk96_20261126T112333Z/experiments/physical_content_r20i9/preparation/phys_law_revisions5.json",
+    "inference_physical_knowledge": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i9/snapshots/fresh400_A_1600_blk96_20261126T112333Z/experiments/physical_content_r20i9/preparation/inference_phys_law60"
+  },
+  "base": {
+    "video_lora_rank": 32,
+    "video_lora_alpha": 32,
+    "native_caption_trainable": false
+  },
+  "model": {
+    "qwen_width": 4096,
+    "wan_width": 3072,
+    "injection_layers": [
+      0,
+      7,
+      14,
+      21,
+      28
+    ],
+    "metaqueries": 64,
+    "qwen_parameter_updates": false,
+    "qwen_lora": false,
+    "contextual_metaqueries": 64,
+    "physical_iterations": 2
+  },
+  "input": {
+    "evidence_scope": "request_only"
+  },
+  "train": {
+    "seed": 42,
+    "max_updates": 600,
+    "gradient_accumulation": 4,
+    "interface_updates": 0,
+    "sample_sequence": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_4/preparation/sample_sequence2400_unique.json",
+    "sigma_min": 0.001,
+    "sigma_max": 0.999,
+    "minimum_lr_ratio": 0.2,
+    "peak_lrs": {
+      "native_video_lora": 2e-05,
+      "metaquery": 2e-05,
+      "physical_enhancement": 2e-05,
+      "physical_ffn": 2e-05,
+      "source_read": 2e-05,
+      "physical_fusion": 2e-05,
+      "physical_interface": 0.0001,
+      "physical_feedback": 2e-05,
+      "semantic_physical_fusion": 2e-05
+    },
+    "save_every": 100,
+    "matrix_weight_decay": 0.01,
+    "condition_probabilities": {
+      "joint": 0.95,
+      "joint_null": 0.05
+    },
+    "gradient_checkpointing": true,
+    "unique_samples": 2400,
+    "task_probabilities": {
+      "uniform": 1.0
+    },
+    "phase_boundary": 200,
+    "warmup_updates": 20,
+    "optimizer_gradient_clip": 1.0,
+    "phys_law_fraction": 1.0
+  },
+  "loss": {
+    "generation": {
+      "tail_weight": 0.2,
+      "tail_fraction": 0.25,
+      "fine_tail": true
+    },
+    "process": {
+      "weight": 0.1,
+      "warmup_updates": 32,
+      "temporal_scope": "short_medium_long_observed_states"
+    }
+  },
+  "inference": {
+    "num_frames": 81,
+    "width": 832,
+    "height": 480,
+    "steps": 50,
+    "sampler": "shifted_euler",
+    "shift": 5.0,
+    "cfg": 5.0,
+    "seed": 42,
+    "best_of_n": 1,
+    "clamp_first": false,
+    "fixed40_60_fps": 24,
+    "all600_fps": 16
+  },
+  "evaluation": {
+    "primary40": true,
+    "complete60": true,
+    "paired16": true,
+    "full600_and_hard180_required": false,
+    "controls": [
+      "off",
+      "reasoning_swapped",
+      "physical_temporal_evidence_off",
+      "physical_content_enhancement_off",
+      "semantic_physical_fusion_off",
+      "physical_hidden_off",
+      "phys_law_off",
+      "reasoning_swapped_no_law"
+    ],
+    "generation_prompts": "original_videophy2_caption",
+    "scoring_prompts": "original_videophy2_caption",
+    "knowledge_settings": [
+      "with_phys_law"
+    ],
+    "native_reference_dir": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_v7/native_wan_t2v/outputs/native_t2v_69505/videophy40",
+    "prompt_variants": [
+      "original"
+    ],
+    "native_reference_dirs": {
+      "original": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_v7/native_wan_t2v/outputs/native_t2v_69505/videophy40"
+    },
+    "primary_prompt_variant": "original",
+    "fixed40_acceptance": {
+      "pc_mean_min": 3.9,
+      "sa_mean_min": 3.25,
+      "joint_count_min": 13,
+      "actual_visual_and_process_review_required": true
+    }
+  },
+  "user_submission_authorized_after_validation": true,
+  "use_phys_law": true,
+  "variant": "state_conditioned_complete_reasoning_and_law",
+  "validation": {
+    "required_full_size_report": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i9_2/reports/full_size_pending.json",
+    "check_weights_reused": false,
+    "same_source_full_size_required_before_training": true,
+    "small_actual_session_reports": [
+      "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i9_2/reports/aligned_source_checks.json",
+      "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i9_2/reports/state_model_checks.json",
+      "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i9_2/reports/runtime_checks.json"
+    ]
+  }
+}

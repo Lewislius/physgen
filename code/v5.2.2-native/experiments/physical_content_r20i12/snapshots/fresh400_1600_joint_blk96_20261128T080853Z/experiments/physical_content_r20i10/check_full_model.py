@@ -1,0 +1,96 @@
+"""Two discarded updates of the actual full-size model before fresh training."""
+import argparse
+import json
+from pathlib import Path
+import random
+import sys
+import time
+import os
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT))
+import torch
+from experiments.physical_content_r20i10.physical_content.factory import build_runtime, validate_config
+from experiments.physical_content_r20i10.runtime import TrainingSession
+from experiments.physical_content_r20i9_2.physical_content.conditions import source_condition
+from experiments.physical_content_r20i7.physical_content.data import TrainingData, CachedReasoning
+from experiments.physical_content_r20i7.physical_content.objectives import flow_task
+from tools.blk_devices import require_training_device
+
+STATUS = 'passed_actual_full_size_IT10_joint_generation'
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--config', type=Path, required=True)
+    parser.add_argument('--output', type=Path, required=True)
+    args = parser.parse_args()
+    cfg = json.loads(args.config.read_text())
+    validate_config(cfg)
+    if args.output.exists():
+        raise FileExistsError('Preserve previous full-size evidence')
+    eid = os.environ.get('DET_EXPERIMENT_ID', 'local')
+    gpu = require_training_device(Path(cfg['paths']['experiment_dir'])/'reports/gpu_allocations'/f'{eid}.json')
+    torch.set_num_threads(4)
+    torch.manual_seed(cfg['train']['seed'])
+    torch.cuda.manual_seed_all(cfg['train']['seed'])
+    random.seed(cfg['train']['seed'])
+    began = time.monotonic()
+    print('IT10 actual full-size integration: two discarded updates, no weights reused.', flush=True)
+    model, tokenizer = build_runtime(cfg)
+    if (model.wan.dim != 3072 or model.extractor.width != 4096
+            or len(model.extractor.foundation.layers) != 36):
+        raise ValueError('Use actual full-size official foundations')
+    for depth, site in zip(model.sites, model.physical_sites):
+        for name in ('q', 'k', 'v', 'o'):
+            copied = getattr(site.reader, name).weight
+            original = getattr(model.wan.blocks[depth].cross_attn, name).weight
+            torch.testing.assert_close(copied, original.float(), atol=0, rtol=0)
+            if copied.data_ptr() == original.data_ptr():
+                raise ValueError('Physical reader must be an independent same-depth copy')
+    data, evidence = TrainingData(cfg), CachedReasoning(cfg)
+    null_text = torch.load(cfg['paths']['unconditional_text_cache'],
+                          map_location='cpu', weights_only=True)['null_text'].float().to('cuda')
+    session = TrainingSession(model, cfg['train'], cfg['loss'], data, evidence, tokenizer, null_text)
+    initial = data.get(0)
+    if tuple(initial['latent'].shape) != (1, 48, 21, 30, 52):
+        raise ValueError('Use the full training video canvas')
+    condition = source_condition(evidence.input(initial))
+    with torch.no_grad(), torch.autocast('cuda', dtype=torch.bfloat16, cache_enabled=False):
+        content = model.prepare_content(condition, initial['text'], video_times=initial['times'],
+            target_request=initial['caption'], source_tokens=tokenizer(condition))
+        task = flow_task(initial['latent'], torch.randn_like(initial['latent']), .5)
+        actual = model(task.noisy, .5, content)
+        length = 21*15*26
+        native = model.wan([task.noisy[0]], torch.full((1, length), 500., device='cuda'),
+            [initial['text'][0]], length)[0][None]
+        error = float((actual-native).abs().max())
+        torch.testing.assert_close(actual, native, atol=0, rtol=0)
+    del initial, condition, content, task, actual, native
+    rows = []
+    for label in (1, 2):
+        started = time.monotonic()
+        row = session.step()
+        torch.cuda.synchronize()
+        required = {'native_physical_blocks', 'native_video_lora', 'physical_interface'} if label == 1 else set(cfg['train']['peak_lrs'])
+        if any(not row['gradients'][key] > 0 for key in required):
+            raise ValueError('A declared generation path received no actual gradient')
+        rows.append(dict(update=label, seconds=time.monotonic()-started,
+                         gradients=row['gradients'], total=row['total']))
+        print(f'Discarded actual update {label}/2: {rows[-1]["seconds"]:.1f}s', flush=True)
+    if any(not bool(torch.count_nonzero(site.reader.content.weight)) for site in model.physical_sites):
+        raise ValueError('A physical execution projection did not update')
+    report = dict(status=STATUS, runtime_configuration=cfg, actual_gpu=gpu,
+        initial_native_max_error=error, generation_updates=rows,
+        peak_gib=torch.cuda.max_memory_allocated()/2**30,
+        learned_parameters=sum(p.numel() for p in model.parameters() if p.requires_grad),
+        elapsed_seconds=time.monotonic()-began, actual_discarded_updates=2,
+        check_weights_retained=False, formal_training_started=False, physical_quality_gain_proven=False)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2)+'\n')
+    print(json.dumps({k: report[k] for k in ('status','peak_gib','learned_parameters','elapsed_seconds')}), flush=True)
+
+
+if __name__ == '__main__':
+    main()

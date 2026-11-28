@@ -1,0 +1,20 @@
+===== round29_final_evidence_design.zh.txt =====
+继续同一个候选的对话式定稿，不是另起一套随机方案。最终训练预算仍官方Wan2.2-TI2V-5B、1600唯一、batch4、200+200、95joint/5joint-null、原两路CFG5、相同固定40/60/四组16。只blk96实际Blackwell。40需同时SA>=3.25/PC>=3.9/Joint>=13且主体、细节、动作过程通过，之后才600/HARD180。
+
+实际已完成：MQ400固定40=3.15/3.60/11，完整60=3.05/3.716667/14。固定16 normal=3.3125/3.9375/6，off=3.375/3.875/4，whole-donor swapped=3.0625/4.0/5，source_mean_values=3.1875/3.9375/4。全60normal与这些完整16控制都已人工看81帧208px，必要832px复核。MQoff最终数据将在发送前补齐，当前不能当作已出分。
+
+重要纠正：mean保留每条R自己的最终词值均值，不能推出所有R只剩同一个公共force/must向量。whole-donor换了donor request编码语境，不能推出纯R因果。相同评分不是相同视频。当前MQ read原始梯度高于privateFFN，不再套旧IT7的write/read44倍或cycle.93。私有FFN相对官方约1.5%-2%参数变化，不据此自动认定它是根因。
+
+可见证据：normal002早期有弯曲，晚期多出第二交叉木条；mean同样多条，MQoff也多条。R明确without breaking/reversible，不应从bend字面联想破碎。004 normal初始较完整、后有中央裂纹但没明显弯曲；MQoff初态已有近握点裂纹样痕迹，后另有中央损伤。005 mean在原图45/46有更清楚拍边与球重叠，normal主要桌面/球网，不能只凭normal评分认定提取成功。013normal较清楚带起一个小盖，MQoff上方锥状形消失后张开钳口，没有连续携盖。016最小触动合题意，不能因运动少判失败。017各组仍双轮车；R没明确单轮，目标caption有unicycle。018起臂但无明确链条/拖负载，024一开始就撞坏，026握持/材质变换，034全屏气球材质可能合理、不能叫空白，038刷绿漆有持续涂层。normal057有原图确认的人体收缩成球状再出现，不是简单裁出画面，且不在paired16。
+
+GPT当前主提案：新预训练物理提取+现有A融合。新提取以每个原词末子词h28作为自己的查询，五套独立8层预训练Qwen尾层各有私有LoRA，从完整R读取全部原词；R-only官方chat加固定物理阅读任务，保留否定、条件、可逆性。移除随机MQ及419M从头增强，不再用旧request+R缓存统计；不生成新R、不改缓存、无新teacher/标签/辅助预测器。学习目标来自实际FM/tail/process生成路径，不用重建与margin强行制造wrong变坏。新模块不是只接K/V，也不是把R拼caption。各词身份和privateFFN当前MQ已有，不冒充新贡献。
+
+A融合仍是同层官方初始化的privateFFN当前响应差：F_phi(A_phi(h+r))-F_phi(A_phi(h))，原生FFN独立执行，归一化/原生时间调制/bias和FP32差分已实现。承认两函数一致时近似原生F(h+r)，分支分开不保证安全；也不因这点就无证据切回C共用FFN。B/B0原生self-attn Q/K关系调制未采纳，caption预探与BF16更新以及旧PWCA弱证据是未解风险；不是完全新发明。
+
+我仍认真考虑一个竞争提案：新source+A之外，同时训练30层native caption Q/K LoRA rank16（V/O仍冻结，约5.9M），从第一步共同学习，使caption的unicycle/socket等目标定位有可适配通路。不是caption attention bias routing，不引入新value，不把物理关闭。支持：当前40还差4个SA总分、特定主体/动作常被普通高频对象取代，R不一定复述这些目标。反对：已有native视觉LoRA和post-caption查询可适配；这一新增通路也可能强化高频词/削弱R，且缺少同协议独立正收益证据。请不要以“native V没有unicycle值所以Q/K无用”作结论，后续FFN/整个模型仍可合成对象；也不要拿旧r11a/I2V当直接证据。
+
+请结合发送前补齐的MQoff全16结果，提出你自己的明确最终选择，并批判GPT主提案与竞争提案。要解释物理因果信息如何变成可见收益、主体语义和细节靠什么提升，最强反例是什么，以及为何没有恢复过去负收益local_execution/caption routing/free visual/detail head。不要靠门控/限幅/减弱物理/错误margin/删过程或新future头解决，不额外堆槽/框/轨迹/teacher/RL/RGB/帧差分/前清后纯噪声任务。不能纸面保证具体分数，也不能只说有风险然后停在审查。请给一个可执行定稿，至多保留一个真正需要实际GPU检查解决的实现问题；不预排IT9/IT10。现有代码小实际Wan/Qwen、精度、全部原词对齐、batch4更新、磁盘恢复与原采样接口已检查；完整基础模型GPU检查尚未提交。需要修改时由我们实际改，再做必要全尺寸检查，然后fresh正式训练。
+
+MQoff全16已正式完成：SA3.1875/PC3.9375/Joint3，normal3.3125/3.9375/6。normal相对MQoff SA总分+2、PC总分0、Joint+3。002 normalPC5/off4，004 normal4/off5，009 normal4/off3，024 normal3/off4，其余PC同分。正常相对MQoff有语义/Joint收益，不能说MQ完全无用；但没有aggregatePC净收益。004 MQoff初态已有裂纹样损伤却PC5，024两组都预先撞坏而MQoffPC4，仍需质疑过程评分。已全部人工看完normal60+四组16共124段81帧208px；只对歧义案例额外看832，不冒称全部原图。038两组绿涂层持久，均为有效可见状态变化。源表示构造也已追溯：原1600、修订3条及评测native词值都是各句R单独T5编码，没有request前缀。因此新的R-only在线提取+原生锚点交换可固定target caption，仅换R/同词native值，不再带donor request语境。训练72115已于00:42:38UTC终止完成；新source+A的首个完整检查72149分配到H100被加载前拒绝、零更新，正在等已释放Blackwell重交；没有正式IT8训练。请据此作最终设计判断。
+
+

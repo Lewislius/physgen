@@ -1,0 +1,21 @@
+继续同一项目的GPT–DeepSeek对话。此轮只讨论用户对旧IT7-MQ的具体质疑，不定稿IT9，不改正在运行的IT8。请读完实际事实后提出自己的具体处理思路，并批判GPT的取舍；不要仅复述或顺从。
+
+当前事实与约束：
+1. 原MQ72115已经完整结束：固定40 SA3.15/PC3.60/Joint11，原生同40为3.025/3.625/9。固定16正常3.3125/3.9375/J6；关闭MQ+词增强3.1875/3.9375/J3；whole-physics-off3.375/3.875/J4；whole-donor-swap3.0625/4.0/J5。MQ-off同时删查询与419M从零词增强，保留读出器及全部独立物理FFN，不能单独归因MQ或FFN。正确条件还未证明PC增益。
+2. swap多出的PC总分只有VP004尺子4→5，其余15例PC同分。实际正常从完整尺子出现中央新裂纹，swap初始已有多处缺口且不见清楚新裂纹；两组都没有完整弯折—断裂过程。已读官方代码：PC提示不包含目标caption，只问是否遵守物理规律；SA才包含caption。这一分不能当作错误推理物理更好，也不能把所有来源不敏感问题都推给评估器。whole-swap还变了donor request/duration编码语境。
+3. 实际FrozenMetaQueries是5组各16个独立可学习输入嵌入，4096维，冻结Qwen基础权重和prefix计算复用。同组q_k可看完整prefix和q_1…q_k；不同组互不可见。位置在每组从prefix长度重新开始。MQ不输入对应层当前视频状态，后面的读出器才输入当前视觉状态。五组参数不同不等于已经学出五种有效物理分工。掩码的token因果不是物理因果。
+4. SourceRelationEnhancement实际流程：第一步relation_k=attn(Q(MQ_k),K(words),V(words))；第二步enhanced_word_j=word_j+W_o attn(Q(word_j),K(relation),V(relation))。各层增强器独立，全宽。完整原词残差始终保留。实际小模块已确认：若每组只有1个MQ，第二步单key softmax=1，所有词得到同一个associated增量（最大差0）；不是完整原词也变成常量。若16份relation相似，加到64同样可能形成公共更新。每组16→64新增查询参数仅983040，主要419M增强参数不变；计算不是总训练简单乘4。
+5. 用户说的“一串MQ”这次是共享一组16/64个token供五层使用，不是仅留一个token。GPT此前先偏好各层私有bank，现修正：共享完整物理理解+每层独立内容投影/读出/物理FFN是合理候选，旧结果没证明必须5组。不能单凭“5组参数独立”替其辩护。把80串接再切给五层会引入跨组token先后顺序，没天然物理意义。
+6. 当前IT8已正式运行72165/74042：预训练Qwen前28层冻结、完整原词上下文作查询、各深度独立适配8层尾层；原有独立物理FFN保留，新增原生caption Q/K rank16适配；R-only读取及干净R swap。1600/b4/400、95%joint5%joint-null、原两路CFG5、FM/tail+既有过程损失。等待40/60/四16实际结果，不预选IT9。基座固定Wan2.2。
+
+请回答并互相批判：
+A. 用户认为相同prefix使5×16重复，这个判断哪些对、哪些不对？共享一个多token bank与五个独立bank，各自具体可能增强或削弱什么？不要用参数不同=有效。
+B. 结合实际两阶段词增强，64个的真正作用上限在哪里？怎样区分容量不足与同义关系汇总？不要把随机小模块差异当PC证据。
+C. 若为了PC/SA/Joint共同提升而改物理提取/增强，给1至2个有明确生成用途的具体候选或处理方式，重点处理具体条件/作用/结果的学习，而非只建议更多token或更多诊断；同时明确这些只是等待IT8证据后的候选。不要强行恢复用户否决的NativeContentInteraction/旧local_execution/caption物理bias/free-visual/detail head/sigma强度。不要轨迹框mask/速度目标/RGB帧差分/物理教师蒸馏/RL/错条件margin/门控clamp/独立未来预测器或对象接触事件slot家族，不用summary丢完整R，不用“xx算子/xx网络模块”命名。
+D. GPT目前的实质判断是：MQ+增强有SA/Joint正向证据但PC没有；共享bank有合理性，5私有非必要已证实；首要问题是具体关系到执行而非query数量。请指出这个判断仍可能漏掉的根因，并给有计算路径的意见。
+
+限于本轮问题，控制篇幅，区分事实、推断和未验证假设，不输出代码、不提交任务、不宣称达到PC3.9/SA3.25。
+
+用户最新补充：请GPT与DeepSeek一起重点分析“共享一串64个MQ，五层各自读取”这个具体候选。与旧5×16相比，它总查询80→64，每层可见关系候选16→64；不是5×64=320。仍保留完整reasoning逐词残差和每层独立内容投影/读出/物理FFN。请给实际提取—增强—融合—注入路径与短板，不把减少重复当作PC必涨依据，也不预选尚待IT8结果的IT9。
+
+用户又要求共同考虑信息注入时开放K/V，参考IT2/3/6。请区分：A物理reasoning读出器K/V；B视频self-attention的Q/K/V条件更新；C原生caption cross-attention的K/V。当前MQ和IT8的source reader Q/K可训练，key_update可训练，V/O为同层原生文本投影的冻结无偏置副本；真正执行值已是V_native(native_R_words)*Ec(Qwen_words)，Ec全宽可学习，所以并非Qwen只改K。原生视频self-attention Q/K/V/O也已有rank32 LoRA，IT8原生caption Q/K有rank16，captionV/O冻结。当前私有物理FFN完整可训练。历史IT3曾往物理视频self-attention V加W_v(read)，报告PC局部增益伴SA/Joint/画质问题；这不等于开放reasoning reader的V。请提出你认为值得考虑的具体K/V适配位置及初始化/内容来源/与64共享查询的生成关系，并批判GPT暂偏好的“从本层Wan初始化独立物理读取V、K/V同源完整R、视频原生value内容与物理知识共同参与执行”的方向。不要直接复活以前伤画面的自由C→视频V广播，也不要仅为防守关闭物理。仍只是讨论候选，IT8不改、IT9未定；不虚构消融数字或保证分数。

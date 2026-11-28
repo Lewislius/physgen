@@ -44,7 +44,9 @@ def main():
     result = dict(complete=True, task=cfg['task'], arms=arms, words=words,
                   control_arms=controls, api_calls=0, model_forward_calls=0,
                   source=cfg['paths']['inference_evidence'])
-    atomic_json(result, Path(cfg['paths']['run_dir']).parent.parent/'reports'/f'{cfg["plan"]}_inputs.json')
+    run = Path(cfg['paths']['run_dir'])
+    report_name = cfg['plan'] if cfg['train']['max_updates'] == 400 else run.name
+    atomic_json(result, run.parent.parent / 'reports' / f'{report_name}_inputs.json')
     print(json.dumps(result))
 
 

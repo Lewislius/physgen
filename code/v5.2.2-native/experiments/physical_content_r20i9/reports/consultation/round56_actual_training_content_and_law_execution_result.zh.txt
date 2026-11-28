@@ -1,0 +1,67 @@
+先确认新证据的边界：8例只能说明“caption稀释R不是唯一诊断”，不能估计1600整体；source0002078显示R本身可能缺主动作物理解释，source0000996显示R会把共现写成必要条件；law也有错误。不能把“R读全了”当成“物理内容够用”，也不能把64查询有梯度当解决。
+
+## 当前间接law融合的真实限制
+
+当前是：完整law被Qwen读取→增强R64→展开回R行→`V(N_R * E(C_R,law))`。law的力、材料、接触细节必须经R行载体才能进入执行。E/V/O全宽可学习，所以不是数学上不能表达；但如果R主要讲背景、脚站稳，law里的压力/摩擦/材料要挤进这些R行的条件，语义对应和学习路径都受限。GPT说“raw content可能被公共化”有道理，但不能由`source_mean_values≈normal`直接证明；mean同时短路了reader的Q/K、semantic query和时间查询，均值可能只是改变读出幅度，评估器也可能不敏感。
+
+## 对平行K/V候选的判断
+
+`K=[K_R;K_law], V=[V_R;V_law]`有真实信息收益：law的原生T5值成为独立执行载体，力/材料语言不必改写成短R的词。但有三个具体问题。
+
+1. **长度竞争。** law中位约80词、p90约95，R约58词；拼成一个softmax后，law行天然占更多权重，可能淹没R，尤其视频查询与law高频词匹配时。这不是“另一个长文本一定淹没R”，但它是可直接检验的结构风险。
+2. **错误law绕过R过滤。** 当前law经R行表达，R至少是一层选择；独立law值直接与R行竞争，错误的“必须倒液/浮力写反”更容易直接进入执行。8例中6条明确错/冲突，不能靠架构自动判真。
+3. **E共享下两份值可能公共。** `V_R=V_phi(N_R*E(C_R))`、`V_law=V_phi(N_law*E(C_law))`，若E学成公共通道，两份值都变成各自native值的公共缩放，law的独立载体没有带来具体条件执行。
+
+所以我不把平行拼接作为主版；它可以作为A版单变量候选，但必须同时做law文本修正overlay、law-off和D均值控制，且不能声称解决错误law。
+
+## 我的修订：law原生载体补充到R行执行值
+
+保留当前提取、增强、视频读取结构不变：视频仍只读R行，softmax长度不变，不增加第二视频reader，不拼接长序列，不设gate/均分。改变的是融合：每个R行用自己的物理条件查询完整law的原生语言载体，把law补充进该行的执行值。
+
+具体：
+
+- R行物理条件 \(C_{R,j}\) 来自当前增强模块，不改为64汇总。
+- law原生T5词值 \(N_{L,m}\) 全部保留，不截断、不摘要；law行地址与原生值一一对应。
+- 每个R行查询law：
+\[
+\alpha_{jm}=\mathrm{softmax}_m\big(C_{R,j}W_q^L\cdot N_{L,m}W_k^L\big),
+\]
+\[
+D_j=\sum_m\alpha_{jm}N_{L,m}.
+\]
+\(W_q^L,W_k^L\) 从Wan文本注意力Q/K借初始化，非零可训练；3072→3072有对应，不声称Qwen/Wan语义天然一致。
+- 执行值：
+\[
+V_j=V_\phi\big(N_{R,j}\odot E(C_{R,j}+D_j)\big),
+\]
+E零初始化，仍是唯一零执行入口。初始整站原生；第二步E非零后，\(D_j\) 和 \(C_{R,j}\) 一起获得生成梯度。
+- 视频读取的K/V/O、私有FFN、下一层Q关联都不变；law不进入视频softmax，不进入caption。
+
+这样law的力/材料/接触语言有 \(N_{L,m}\) 这个原生载体，经每个R行自己的条件查询进入执行，而不是先被64条件汇总再展开。R行仍是唯一视频地址，law不与其竞争softmax长度；错误law被R行查询选中时仍可能进入，但R行是一层选择，不是无条件广播。
+
+**为什么可能改善接触/动作完成**：如果R行讲“脚接触地面”“手握住手柄”，该行查询law可选中压力、摩擦、材料接触的语言值，补充到该行执行值，经私有FFN改变局部响应；不是创造新动作，而是让已有对象上的接触/形变条件更具体。它不能保证R行覆盖不足时选到主动作；source0002078这类R缺主动作的案例，law补充仍可能选不到，这是局限，不声称解决。
+
+**最强反例**：所有R行查询law都选到同一批高频词（“必须”“保持”），\(D_j\)趋同，E把其变成公共通道，PC升但主体/细节坏；或错误law被R行选中，强行倒液/浮力错；或R行覆盖不足，law补充无效；或\(D_j\)只改外观不改过程。控制：\(D_j\)均值广播、law-off、law文本修正overlay、干净R交换、source_mean_values、association_off；联合画面和分数，不能由单一控制绝对判断。
+
+**与平行K/V的区别**：不拼接、不增加视频softmax长度、不让law与R行竞争视频读取权重；law只在每个R行的条件内补充。它不是第二视频reader，也不是全局均值；但它仍受R行覆盖限制，不能声称law的独立载体完全自由进入执行。
+
+## 三组控制能说明什么
+
+normal=(FFN1,assoc1)、association_off=(FFN1,assoc0)、off=(FFN0,assoc0)。
+
+- association_off vs off：无Q关联时物理reader+私有FFN的净贡献。若差异小，物理reader/FFN整体贡献小，IT10先改source/融合，不加Q关联。
+- normal vs association_off：FFN存在时Q关联的净贡献。若差异大，Q关联有作用，也可能贡献多腿；缺FFN0/assoc1格，不能完全分解交互。
+- source_mean_values：read变成O(mean(V))，短路reader位置/时间选择和semantic query；mean≈normal不能证明raw content塌缩，可能attention本来平均、不同内容产生同一正确动作、评估器不敏感、均值改变幅度。必须联合画面和同权重控制。
+- A swap保留target law，B swap无law更直接检验R；law-on/off只隔离推理条件作用，不隔离训练law/弱监督的长期作用。
+
+## 哪些证据决定IT10
+
+- `association_off≈off`：物理reader+FFN净贡献小，先改内容来源或融合，不加Q关联。
+- `normal`明显优于`association_off`但多腿/工具解体：Q关联有贡献也有害，IT10需要FFN0/assoc1单变量才能分交互，不能直接删Q关联。
+- `source_mean_values≈normal`：reader位置选择可能无效；先查是attention平均还是评估不敏感，再决定改融合还是不加模块。
+- A swap差异小、B swap差异大：law在兜底R，IT10需law-off单变量，不能把R依赖弱全归source。
+- law-off与law-on差异大：推理law条件作用强，但训练长期作用未隔离；不能据此接受平行law记忆。
+
+## 结论
+
+本轮不采用原始平行K/V拼接，作为A版单变量候选保留但需law修正和D均值控制；我的修订是“R行条件查询law原生载体，law补充进R行执行值”，保留单一视频读取、不拼接、不设gate/均分。它是否有真实收益，取决于60/16中law-off、source_mean_values、association_off和画面；未训练验证，不承诺SA≥3.25、PC≥3.9、Joint≥13。当前不定稿、不写代码、不提交IT10。

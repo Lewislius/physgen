@@ -1,0 +1,38 @@
+先分层：**实测**是40/60、fixed16 normal/off/swapped、mean部分视频和人工逐帧；**假设**是新source的全上下文极性保留会改善执行；**未采纳**是caption Q/K、C、反对称私有FFN、时钟RoPE、q_sem。swap的16里SA/PC多数同分但视频明显不同，说明不能以分数相同判“输出相同”；whole-donor仍夹带donor request，不能作纯R因果。mean虽只4条，但VP002仍出枝状/第二横条、VP004仍有放射状损伤，说明source共同内容本身可驱动结构，不只是位置/时间选择。
+
+## A. caption Q/K：不加入下一版主线正式训练，保留可关闭候选
+
+理由不是“改动少”。source的q取自post-caption的h，target caption已经进入q；原caption cross-attn的V/O也是原生值。Q/K-only只改“读哪些caption词”，不创造text embedding或视觉先验里没有的unicycle/mallet/socket值。VP017 normal与native都画自行车、VP012都画网球拍、VP046都画generic wrench，更像值/先验错误而非caption检索完全冻结。旧r11a_v2全QKVO无SA净收益，不是同协议，但足以要求谨慎。
+
+风险具体：Q/K可能让caption压倒R，只强化高频词，或让h更确信错误先验；V/O冻结不保证画质。若将来source+A显示“source被用、但target名词/动作仍被忽略”，再测30层Q/K r16、零初始化、V/O冻结、无bias，并做caption-off；现在不混入，避免把source是否有效和caption检索混在一起。R少一个socket不是充分理由，因为h已带caption；source query可直接用这个定位。
+
+## B. private FFN A：暂不换，C只作条件备选
+
+A在理想同函数下确实近似 \(h+F_{\rm native}(h+r)\)，分支分开不等于内容保留；公共r大时可近似 \(h+F(r)\)，有同质化风险。但当前私有矩阵只偏官方1.5%–2%，没有r/h尺度，不能判它是主要瓶颈。更关键：mean仍能产生第二横条/碎片，说明公共source路径已能驱动结构，换C不会自动消除；C也可能把公共r推进原生FFN，造成全局改色/擦除。
+
+若未来证据定位为“私有F_phi造出off消失、clean swap不能解释的对象/几何”，再测C：
+\[
+u_0=\mathrm{LN}(h)(1+fc)+fs,\quad
+du=[\mathrm{LN}(h+r)-\mathrm{LN}(h)](1+fc),
+\]
+\[
+a_0=W_1u_0+b_1+\mathrm{LoRA}_1(u_0),\quad
+s=W_1^{\rm base}du+\mathrm{LoRA}_1(du),
+\]
+\[
+d=\mathrm{GELU}(a_0+s)-\mathrm{GELU}(a_0),\quad
+\delta=W_2^{\rm base}d+\mathrm{LoRA}_2(d),
+\]
+\(y=y_{\rm native}+\delta fg\)。bias一次，base+LoRA同一当前权重，FP32累加，\(E_{\rm content}=0\)唯一零入口。它仍非安全定理。反对称私有FFN差分不采纳：保留一阶私有响应，只删偶次项，不能堵公共μ，也没有新学习信号。
+
+## C. 如何从现有控制决定下一步
+
+1. 完成mean/MQoff16和swapped全16，全部81帧；MQoff只有16，不能当40。
+2. 下一版用新source+A作唯一主改动，R-only，保留否定/条件/可逆极性instruction；clean swap固定target caption/time/noise，只换完整R和逐词native锚点，去掉donor request。
+3. 若normal在**可见过程**和Joint上不优于off/mean，或clean swap不改变相关词，source无效/有害：不换融合、不加caption；先停。
+4. 若normal优于off/mean，clean swap改变具体极性（可逆弯曲→开裂等），说明source被执行；保留A。若A在normal下多出off消失、swap不能解释的对象/几何错误，才测C。若错误集中在unicycle/mallet/socket等target名词且source已工作，才测caption Q/K。
+5. 若mean仍稳定产生结构错误而normal/off不同，说明公共source路径强；优先改source的语义/极性，不靠换FFN救。
+
+要区分“R理解与执行”和“caption已充分决定视频”：若换R只改局部纹理，而主体/动作始终由caption决定，R执行仍不足；若换R改变对象数/阶段但结果错误，说明R被用但语义错。两者都不能用同分、梯度、均值差当成功证明。
+
+**当前主方案**：新预训练逐词source + A，caption Q/K暂不加入，C待条件触发。最强反例：新source仍学成公共“force/must”，A继续出第二横条，mean同样出碎片，normal不优于off/mean，VP002仍多木片、VP004仍无弯曲、VP017仍自行车；此时拒绝，不靠门控/限幅/更强CFG。未达完整40 SA≥3.25、PC≥3.9、Joint≥13且画面过程通过，不跑600/HARD180。

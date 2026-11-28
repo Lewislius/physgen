@@ -1,0 +1,23 @@
+R20IT7-MQ400 完整结果与下一版依据
+Search72115/Run73992 已于2026-11-26T00:42:38UTC完成；原始权重、代码、采样和全部输出未改动。
+
+正常固定40：SA3.15 / PC3.60 / Joint11/40。
+正常完整60：SA3.05 / PC3.716667 / Joint14/60。
+固定16正常：3.3125 / 3.9375 / 6。
+关闭物理：3.375 / 3.875 / 4。
+整来源swap：3.0625 / 4.0 / 5。
+各自来源词值均值：3.1875 / 3.9375 / 4。
+关闭MQ与从头增强：3.1875 / 3.9375 / 3。
+
+正常相对整个物理off：SA总分-1、PC+1、Joint+2；相对MQoff：SA+2、PC0、Joint+3；相对词值均值：SA+2、PC0、Joint+2。不能说整个物理分支完全没用，也不能说MQ或逐位置词值读取已提高PC。16是预定较容易子集，不替代40；其余24正常PC3.375，固定40仍差12个PC总分、4个SA总分和2个Joint。
+
+完整查看了正常60和四组16的81帧208px联系表，并对尺子、拉伸绳、人体等歧义处作832px复核；不声称全部视频每帧均为原图审查。正常视频较旧IT7普遍擦除主体的情况改善，但仍有木条多出分支/第二根、尺子无清楚弯曲、击球/落地/拖链等动作未完成、独轮车变双轮车、抓握/材质不连续。VP057原图有人体缩成球状再出现，不能把它算成相机裁切；该例不在paired16，不能从现有16判定由哪个模块造成。
+
+MQoff不是通用修复：VP002仍出交叉木条，VP004初态已有裂纹样损伤却PC5，VP024两组都一开始已撞坏、没有新碰撞，VP026右侧原图出现重叠人头/躯干。另一方面，探针最小触动符合请求，面团有接触后留存的变形，刷漆有持续绿涂层；大透明气球的近白材质不应自动叫空白。逐例错误要依据请求和可见过程，不人为增加没要求的动作或把合法遮挡/裁切判成消失。
+
+equal scores不是equal videos。当前swap同时换了donor的Qwen编码request语境，不能作纯reasoning因果结论。均值保留每条R自身的内容，不证明所有R共同塌成一个向量。当前read原始梯度高于privateFFN，不套用旧版44倍write/read或source_cycle.93。FM/tail直接监督真实训练视频，PC评分不参与训练；不能说模型被PC训练奖励擦除，或断言FM本身必然偏好空白。模糊、错误条件和可被误判的简化视频需要分别分析。
+
+结论：固定40数字和实际画面均未达标，不启用600/HARD180。下一版经GPT与DeepSeek29轮具体对话选择：重构为预训练逐词物理提取，增加原生caption Q/K适配，配合当前独立物理FFN；以更强的具体内容理解和直接语义适配冲击PC/SA共同收益。融合不宣称天然安全，预训练也不宣称自动懂物理；以新鲜正式400及同协议40/60/四16实际检验。
+
+详细逐例数据：fixed40_analysis.json、normal60_analysis.json、paired_off_analysis.json、paired_swapped_analysis.json、paired_mean_analysis.json、paired_MQoff_analysis.json及visual_review/review.json、visual_review/control_review.json。
+新方案与未采用意见：consultation/round29_decisions.json；下一版设计：../r20it8_source_adaptation_20261125/DESIGN.zh.txt。

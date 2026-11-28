@@ -1,0 +1,99 @@
+{
+  "version": "R20IT7-direct-source-content-v4",
+  "status": "direct_content_execution_and_source_encoding_awaiting_review",
+  "submission_hold": true,
+  "task": "t2v",
+  "paths": {
+    "wan_code": "/home/liuzhirui/model/Wan2.2",
+    "wan_checkpoint": "/home/liuzhirui/model/Wan2.2/Wan2.2-TI2V-5B",
+    "input_cache": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_4/preparation/training2400/input",
+    "words_cache": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_4/preparation/training2400/words",
+    "native_words_cache": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_4/preparation/training2400/native_words",
+    "interface_output": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_4/preparation/training2400/input_normalization.pt",
+    "cache": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_v7/data_revision_qwen38/runs/20261103_dataset/encoded",
+    "run_dir": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i7/runs/candidate600",
+    "inference_evidence": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20f/preparation/full_reasoning_cache/inference"
+  },
+  "base": {
+    "video_lora_rank": 32,
+    "video_lora_alpha": 32,
+    "freeze_text_qkvo": true
+  },
+  "model": {
+    "qwen_width": 4096,
+    "q_heads": 32,
+    "injection_layers": [
+      0,
+      7,
+      14,
+      21,
+      28
+    ]
+  },
+  "input": {
+    "evidence_scope": "request_only"
+  },
+  "train": {
+    "seed": 42,
+    "max_updates": 600,
+    "gradient_accumulation": 4,
+    "interface_updates": 200,
+    "sample_sequence": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_4/preparation/sample_sequence2400_unique.json",
+    "sigma_min": 0.001,
+    "sigma_max": 0.999,
+    "physics_warmup": 13,
+    "video_lora_warmup": 51,
+    "peak_end_update": 400,
+    "minimum_lr_ratio": 0.2,
+    "peak_lrs": {
+      "wan_video_lora": 2e-05,
+      "enhancement": 5e-05,
+      "physics_read": 2e-05,
+      "physics_write": 3e-05
+    },
+    "grad_clip_per_group": 1.0,
+    "save_every": 100,
+    "matrix_weight_decay": 0.01,
+    "condition_probabilities": {
+      "joint": 0.95,
+      "text_only": 0.05
+    },
+    "gradient_checkpointing": true,
+    "unique_samples": 2400,
+    "task_probabilities": {
+      "uniform": 1.0
+    }
+  },
+  "loss": {
+    "generation": {
+      "tail_weight": 0.2,
+      "tail_fraction": 0.25,
+      "fine_tail": true
+    }
+  },
+  "inference": {
+    "num_frames": 81,
+    "width": 832,
+    "height": 480,
+    "steps": 50,
+    "sampler": "shifted_euler",
+    "shift": 5.0,
+    "cfg": 5.0,
+    "seed": 42,
+    "best_of_n": 1,
+    "clamp_first": false,
+    "fixed40_60_fps": 24,
+    "all600_fps": 16
+  },
+  "evaluation": {
+    "primary40": true,
+    "complete60": true,
+    "paired16": true,
+    "full600_and_hard180_required": false,
+    "controls": [
+      "off",
+      "reasoning_swapped",
+      "source_mean_values"
+    ]
+  }
+}

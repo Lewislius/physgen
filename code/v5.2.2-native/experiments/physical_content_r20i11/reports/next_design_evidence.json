@@ -1,0 +1,113 @@
+{
+  "utc": "2026-11-28T02:55:11.368026+00:00",
+  "status": "architecture_and_supervision_selected_full_size_pending",
+  "latest_user_feedback": "画面细节、可见物理现象和物理一致性仍不足；保留当前新IT10评测，依据其结果分析并定稿IT11，不再要求立即提交。",
+  "evidence": [
+    "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i10/reports/step0400_visual_review.json",
+    "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i9_2/reports/step0600_visual_review.json",
+    "/home/liuzhirui/Project/physGen/code/v5.2.2-native/analysis/t2v_40_60_all_versions_20261127/candidate_evidence.json"
+  ],
+  "design_questions": [
+    {
+      "observed_problem": "尺子的材料结构在过程后段失真",
+      "candidate_change": "独立对应层物理处理，把视频交互、完整物理说明读取和FFN变化统一处理；原生生成保留LoRA适配。",
+      "not_yet_established": "这套处理是否真的减少失真而提高PC，需要正式生成验证；不能只用小模型数值正确认定。"
+    },
+    {
+      "observed_problem": "木条有静态形态而没有清楚受力演变",
+      "candidate_change": "保留完整说明和caption，以对应层完整物理处理执行内容；实际生成结果增加跨时刻空间内容对应项，其梯度专门更新物理说明增强与执行。",
+      "not_yet_established": "过程对应不是接触或力的真值，也不自动证明正确R已经学到；需要实际视频和同条件控制结果。"
+    },
+    {
+      "observed_problem": "连续人体运动存在脚部和轮廓不稳",
+      "candidate_change": "避免继续全量改写五个原生块，物理更新经原生同层attention与FFN共同生成，过程监督直接经过生成路径。",
+      "not_yet_established": "不把所有形变视为错误，也不声称冻结原生矩阵天然保证画质。"
+    }
+  ],
+  "preserve_positive_behavior": [
+    "蹦床完整主体与重复动作",
+    "有依据的GT条件执行、MQ/BT语义共同收益",
+    "新IT10领结例子由不完整结头向蝴蝶结外形演变，早期过程表达优于原生抽帧；仍需改善具体穿绕步骤和布料延续。"
+  ],
+  "benchmark_objective": {
+    "original40_pc": 3.9,
+    "original40_sa": 3.25,
+    "original40_joint_min": 11,
+    "quality_and_visible_process_required": true
+  },
+  "no_new_data_or_teacher": true,
+  "no_formal_IT11_training": true,
+  "IT10_evaluation_preserved": true,
+  "iteration_limit": "R20IT14; at most five formal versions IT10–IT14, following latest user authorization",
+  "historical_reference_selection": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i11/reports/historical_reference_selection.json",
+  "first29_evidence": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i10/reports/first29_scores_and_controls.json",
+  "partial_score_design_implications": [
+    "原始29例相比同例原生SA+0.069、PC+0.103、Joint+2，保留局部进展，但非完整40结论。",
+    "已覆盖的14配对中，关闭FFN调制伤害PC，而关闭注意力调制反而提高SA/PC。候选保留内容FFN处理，重新统一物理视频交互和条件执行，不同时放大两条旧通路。",
+    "正确R相比置换没有稳定优势，仍需处理条件信息责任；不能由分支影响分数就宣称物理因果有效。"
+  ],
+  "new_score_process_findings": [
+    "乒乓球、标枪和水气球的PC5不能视为过程已修好；存在过程缺失或后半天空/背景主导。",
+    "雪橇例子出现接近雪堤到雪花散开的可见过程，是应保留的局部进步。",
+    "后续监督要经过实际生成结果并覆盖时间联系；不能仅使文本读出更大就视为解决过程。"
+  ],
+  "training_responsibility_revision": {
+    "reason": "Existing R-only scheduled examples often omit complete actions, clothing and scene details; avoid teaching physics modules to fill the whole scene.",
+    "conditions": {
+      "joint": 0.95,
+      "joint_null": 0.05
+    },
+    "generation_gradient_scope": "native_visual_LoRA_and_all_physical_modules",
+    "process_gradient_scope": "physical_source_and_execution_only",
+    "new_data": false,
+    "new_loss_terms": false,
+    "checks_pending": false,
+    "actual_check": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i11/reports/session_prototype_check.json"
+  },
+  "native_reasoning_execution_revision": {
+    "schema": "R20IT11-cooperative-physical-generation-v2",
+    "problem": "A shared trainable reader used in both arms canceled learning through the original reasoning values when Qwen increments were zero.",
+    "change": "Use a trainable complete reasoning reader and frozen corresponding native K/V/O reference; shared actual video query. Native reasoning K/V/O learns on the first generation step.",
+    "first_KVO_gradient_step": 1,
+    "first_physical_video_attention_gradient_step": 2,
+    "initial_native_equality": true,
+    "extra_independent_gain": false,
+    "full_size_checked": false
+  },
+  "process_gradient_direction_probe": {
+    "report": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i11/reports/process_gradient_direction_probe.json",
+    "actual_existing_clips": 4,
+    "perturbations": 28,
+    "wrong_direction_count": 0,
+    "quality_gain_proven": false
+  },
+  "IT9_2_complete40": {
+    "utc": "2026-11-28T02:35:28.176892+00:00",
+    "source": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i9_2/runs/fresh600_2400_blk96_20261127T102117Z/evaluation/videophy40/scores.json",
+    "summary": {
+      "count": 40,
+      "sa_mean": 2.925,
+      "pc_mean": 3.7,
+      "sa_pass_rate": 0.225,
+      "pc_pass_rate": 0.575,
+      "joint_pass_rate": 0.2,
+      "scope": "request-only T2V with persisted prompt and noise using IT6 two-pass CFG",
+      "training_verifier_is_independent": true,
+      "joint_count": 8
+    },
+    "prompt_variant": "original",
+    "scoring_prompt_field": "caption",
+    "phys_law_enabled": true,
+    "updates": 600,
+    "unique_training_clips": 2400,
+    "scope": "Whole-version original40 result, not an isolated injection/module comparison.",
+    "quality_gain_proven": false
+  },
+  "current_source_schema": "R20IT11-cooperative-physical-generation-v2",
+  "complete_IT10_evidence": [
+    "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i10/reports/complete40_comparison.json",
+    "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i10/runs/fresh400_1600_joint_blk96_20261127T185145Z/evaluation/paired16_scores.json"
+  ],
+  "partial_score_design_implications_superseded_by_complete40": true,
+  "selected_design_decision": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i11/reports/final_design_decision.json"
+}

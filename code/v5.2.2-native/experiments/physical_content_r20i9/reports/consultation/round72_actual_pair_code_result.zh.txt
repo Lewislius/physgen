@@ -1,0 +1,18 @@
+查出 4 个会真正影响运行或归因的问题，另有 1 个需立即核实的接口；不编第 5 个凑数。
+
+**1. `physical_association.py` 的 `torch.cat` dtype 不匹配，会直接报错。**
+`video_q`、`video_k` 来自 `attention.q/k(features)`，在训练 autocast BF16 下是 BF16；`physical_q`、`physical_k` 在 `with torch.autocast(..., enabled=False)` 内是 FP32。`torch.cat((video_q, physical_q), dim=-1)` 要求同 dtype，PyTorch 不会隐式提升，会抛 `RuntimeError: Expected all tensors to be on the same device and dtype`。`value` 的 `torch.zeros_like(video_v)` 与 `video_v` 同 dtype 没问题，问题只在 query/key。改法：在 cat 前统一到同一半精度，例如 `physical_q = physical_q.to(video_q.dtype)`、`physical_k = physical_k.to(video_k.dtype)`；FP32 只保留在投影和减法 `key - key[:, :1]` 内，cat 前转 BF16。这样 kernel 仍是半精度输入、内部 FP32 累积，符合你第 71 轮的说法。
+
+**2. `flash_attention` 是否接受 `softmax_scale` 必须核实，否则 scale 可能错。**
+IT9 的 `physical_association.py` 没有传 `softmax_scale`，这里传了 `softmax_scale=1/math.sqrt(self.head_dim)`。如果 Wan 的 `flash_attention` 签名支持该参数并真正使用，结果正确；如果签名不支持，会 `TypeError`；如果支持但 kernel 内部仍按 `q.shape[-1]=256` 算默认 scale，实际 scale 会是 \(1/\sqrt{256}\)，物理项和视频项都被压小，训练动态改变。必须在实际 Wan 源码里确认 `flash_attention` 的参数名和 scale 使用位置；不能靠单元测试里自己实现的和式来证明 CUDA 路径一致。
+
+**3. `source_mean` 的控制语义与 `off` 不完全同路径，归因要写清。**
+`source_mean` 在 `NativeSemanticPhysicalReading.forward` 里直接返回 `self.o(mean)`，不走 `super().forward` 的 softmax；`off` 是 `read=None`，`physical_coordinates` 返回全零。两者物理分数都为零，生成应相同，你已说整模型精确相同。但 `source_mean` 的 `read` 来自 `values.mean(1)`，`values` 是 \(V(N_R+E(C_R))\)，训练后 E 非零，所以它的 `read` 不是“无物理”的零，而是一个常量；`ReasoningAssociation` 里 `physical_q` 非零、`physical_k` 被 `key - key[:, :1]` 减成零，物理项为零。数学上等价 off，但 `caption_query` 在 `source_mean` 分支完全不执行，梯度为零；`off` 分支也不执行。归因上可以写“等价 off”，不要写“source_mean 只改值不改 key”，因为这条路径连 reader 的 softmax 都没走。
+
+**4. `physical_enhancement_off` 用的是 `frozen_word_states`，不是“物理为零”。**
+`words = physical.frozen_word_states` 是冻结 Qwen 最终 norm 后的词状态，仍进入 reader 的 `key_update`、`content`、`V/O`，仍产生非零 `read` 和物理 pair 分数。这个控制测的是“完整 R 双向增强块相对冻结 Qwen 状态的贡献”，不是“关闭物理执行”。`off` 才是物理为零。若在报告里写成“物理增强关闭=无物理”，归因会错；应写“增强块替换为冻结源状态，reader 和执行仍在”。
+
+**5. `TrainingSession` 用了 `train['matrix_weight_decay']`，但 `validate_config` 没检查这个键。**
+`self.optimizer` 构造里 `weight_decay=train['matrix_weight_decay'] if decay else 0.`；如果正式 cfg 缺这个键，第一步就 `KeyError`，而不是配置校验阶段给出明确错误。`validate_config` 只检查了 `peak_lrs`、`condition_probabilities` 等，没检查 `matrix_weight_decay`、`optimizer_gradient_clip`、`sigma_min/max`、`seed`。这不是架构错误，但会让“配置通过校验、训练第一步崩”的分界变模糊。建议在 `validate_config` 里把这些训练数值键一并检查为有限正数或合法范围。
+
+**一句话批判**：这次架构把完整 R 变成同一次原生注意力里的独立 pair 分数，确实去掉了私有 FFN 和视频—物理交叉项，但还缺“正确 R 的逐位置差异 \(\delta_j\) 足以形成可辨接触/顺序”的经验依据；`source_mean` 等价 off 只证明常量 read 不直接改图，不证明正确内容的 pair 分数比错误内容更有物理收益。

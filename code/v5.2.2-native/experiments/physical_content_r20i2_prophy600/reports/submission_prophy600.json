@@ -1,0 +1,73 @@
+{
+  "kind": "r20it2_prophy600_videophy2_amp4",
+  "submitted_utc": "2026-11-18T12:58:10Z",
+  "determined_experiment": 70803,
+  "determined_trial": 72680,
+  "determined_state_at_record": "RUNNING",
+  "resource_pool": "amp-48g",
+  "slots_per_trial": 4,
+  "actual_gpus": [
+    "NVIDIA RTX A6000",
+    "NVIDIA RTX A6000",
+    "NVIDIA RTX A6000",
+    "NVIDIA RTX A6000"
+  ],
+  "gpu_memory_bytes_each": 50897289216,
+  "protocol": "protocol.json",
+  "dataset": "/home/liuzhirui/benchmark/videophy/videophy2_test.csv",
+  "prompt_list": "ProPhy/VideoPhy2 600 ALL + 180 HARD",
+  "checkpoint": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i2/runs/r20it2_dual_branch400/step0400.pt",
+  "generation": {
+    "task": "t2v",
+    "reasoning": "Qwen3-VL-8B-Instruct request-only, 1-4 physical relations",
+    "steps": 50,
+    "shift": 5.0,
+    "guidance": 5.0,
+    "frames": 81,
+    "width": 832,
+    "height": 480,
+    "fps": 16,
+    "seed_policy": "42+index",
+    "noise": "persisted per-case FP32"
+  },
+  "evaluation": {
+    "code": "/home/liuzhirui/model/PhysVid/physvid/evaluation/videophy2",
+    "checkpoint": "/home/liuzhirui/benchmark/videophy/videophy_2_auto",
+    "num_frames": 32,
+    "seed": 20261009,
+    "generation": {
+      "do_sample": false,
+      "top_k": 1,
+      "temperature": 0.001,
+      "max_length": 256
+    },
+    "sa": ">=4",
+    "pc": ">=4",
+    "joint": "SA>=4 and PC>=4"
+  },
+  "prophy_baseline": {
+    "model": "official Wan2.1-T2V-1.3B",
+    "all600": {
+      "sa_mean": 3.155,
+      "pc_mean": 3.6666666666666665,
+      "joint_pass_count": 162,
+      "joint_pass_rate": 0.27
+    },
+    "hard180": {
+      "sa_mean": 2.7666666666666666,
+      "pc_mean": 3.4722222222222223,
+      "joint_pass_count": 16,
+      "joint_pass_rate": 0.08888888888888889
+    },
+    "source": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_v7/prophy_wan21_t2v_1_3b/outputs/wan21_t2v_1_3b/scores.json"
+  },
+  "outputs": {
+    "cache": "cache/<PVxxxx>/{positive,negative,conditions,noise}.pt",
+    "videos": "outputs/r20it2_prophy600/cases/<PVxxxx>/video.mp4",
+    "scores": "outputs/r20it2_prophy600/scores.json",
+    "summary": "summary.json"
+  },
+  "automatic_next_candidate": false,
+  "automatic_cross_benchmark": false,
+  "notes": "Same 600 prompts and VideoPhy2 AutoEval as the local ProPhy replay; generation settings are R20IT2-specific (50 shifted-Euler steps, shift5, CFG5, 832x480, 81 frames, 16 fps, 42+index seed). The ProPhy baseline is the official Wan2.1-T2V-1.3B replay, not the ProPhy model itself."
+}

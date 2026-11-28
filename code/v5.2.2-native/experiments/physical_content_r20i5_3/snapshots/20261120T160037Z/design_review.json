@@ -1,0 +1,276 @@
+{
+  "version": "R20IT5.3",
+  "revision": "design-review-3",
+  "utc": "2026-11-20T14:53:54.532749+00:00",
+  "status": "training_architecture_finalized; fullsize_check_precedes_fresh400; inference_policy_pending_existing_IT5_2_comparison",
+  "preserve_running_jobs": [
+    71021,
+    71025
+  ],
+  "goal": "Increase correct physical process execution together with natural scene/detail/identity/structure and SA/PC/Joint; matched40 and60 then relevant larger comparisons, never claim ProPhy superiority from fixed16.",
+  "evidence": {
+    "repair40": {
+      "SA": 3.125,
+      "PC": 3.525,
+      "Joint": 10
+    },
+    "IT3_40": {
+      "SA": 3.075,
+      "PC": 3.8,
+      "Joint": 9
+    },
+    "matched16": {
+      "normal": {
+        "count": 16,
+        "sa": 3.1875,
+        "pc": 3.8125,
+        "sa_pass_rate": 0.3125,
+        "pc_pass_rate": 0.6875,
+        "joint": 5,
+        "joint_pass_rate": 0.3125
+      },
+      "controls": {
+        "local_off": {
+          "count": 16,
+          "sa": 3.25,
+          "pc": 3.8125,
+          "joint": 5
+        },
+        "no_c": {
+          "count": 16,
+          "sa": 3.1875,
+          "pc": 3.6875,
+          "joint": 4
+        },
+        "reasoning_swapped": {
+          "count": 16,
+          "sa": 3.125,
+          "pc": 3.9375,
+          "joint": 6
+        }
+      }
+    },
+    "final_execute_cosine_positive_sample_median": 0.296456903219223,
+    "actual_source_audited": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i5/snapshots/visual_repair_v23_20261120T100002Z",
+    "visual_review": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i5/reports/visual_repair_early_review/review.json"
+  },
+  "diagnoses": [
+    {
+      "status": "observed",
+      "finding": "Correct physical conditions do not outperform swapped conditions on PC/Joint in matched16; low final C cosine does not establish useful conditioning."
+    },
+    {
+      "status": "architecture fact; causal role unisolated",
+      "finding": "Repair removes explicit C-derived V update, retaining Q/K relation edits and local visual-value reweighting. This changes execution capacity but IT3 value-off16 had unchanged PC, so V removal alone is not proven cause of lower PC."
+    },
+    {
+      "status": "observed plus loss scope",
+      "finding": "Background/brightness recover but malformed tools/bodies, incomplete process and source-semantic failures remain. Existing observed-time KL does not supervise absolute structure/appearance and is not a complete physical-consistency loss."
+    },
+    {
+      "status": "observed input concern",
+      "finding": "Some cached reasoning contains physical errors. Full original reasoning is retained; model input attention must not be treated as a correctness oracle."
+    }
+  ],
+  "proposed_modules": [
+    {
+      "name": "shared source-valued physical C",
+      "purpose": "Remove the key-address versus unconstrained query-residual value mismatch while retaining common physical knowledge and full source reasoning.",
+      "evidence": "Same16 common execute means~.984 and no correct-reasoning PC advantage. This motivates the change but does not prove it will improve scores."
+    },
+    {
+      "name": "semantic/video-conditioned physical read and memory refinement",
+      "purpose": "Read physical content against the actual caption-updated video state, then update content using whole-video context in one shared matching space.",
+      "evidence": "Current request-associated signal only reaches the local branch; local_off does not lose PC/Joint. A standalone extra local branch is not retained."
+    },
+    {
+      "name": "full-width physical control of visual relation operators",
+      "purpose": "Replace C-only additive Q/K shifts by physical-condition-dependent transformations of actual visual Q/K, preserving full visual V/O and physical semantic/FFN execution.",
+      "evidence": "A common additive C read creates a common Q/K offset; a bilinear visual operator can select different relationships for different visual states even when the physical law is shared. IT3 value_off did not lose PC, so an arbitrary language-derived V write is not required by current evidence."
+    }
+  ],
+  "review_rounds": [
+    {
+      "round": 1,
+      "question": "Does differentiated C imply correct physics?",
+      "answer": "No; repaired C diversity recovers while wrong conditioning has equal/better PC. Revise toward same-source key/value semantics and state/request-conditioned selection, not cosine minimization."
+    },
+    {
+      "round": 2,
+      "question": "Would restoring IT3 V or increasing gain solve the problem?",
+      "answer": "Not established; IT3 value_off16 tied normal PC and old IT5 numerical values damaged scenes. Require an explicit visual/state-conditioned content executor with a demonstrated gradient/function, not a language-only V restore or gain sweep."
+    },
+    {
+      "round": 3,
+      "question": "Do more losses or a wrong-condition ranking close the remaining process/appearance gaps?",
+      "answer": "No automatic guarantee. Existing process KL has known scope limits, ranking can merely reweight FM, and cached reasoning may be wrong. Finalize actual execution and supervision coverage before asserting readiness."
+    },
+    {
+      "round": 4,
+      "question": "Would adding another GELU/feature-gain value path be an evidence-backed new solution?",
+      "answer": "Not yet. Earlier GT/HT and initial IT5 already used related condition-feature nonlinear paths without solving quality/physics. Withdraw the previous destination GELU proposal instead of treating another algebraic variant as sufficient. Revise the relation operator itself to depend jointly on actual visual Q/K and physical read."
+    },
+    {
+      "round": 5,
+      "question": "Does symmetric observed-state matching improve the existing supervision?",
+      "answer": "On eight existing real latent cases with artificial stalls, correction-direction cosine falls from median0.7852 to0.7464; reversed cases0.8199 to0.7949. No convincing advantage; do not add it. The probe retains query energy for column normalization, which the row-only logits legitimately omit. This is objective-behavior evidence, not generated-video quality."
+    },
+    {
+      "round": 6,
+      "question": "Does shared source C constrain the execution mean and risk removing useful common physics?",
+      "answer": "The IT3-style route loss now acts on shared source C, so it cannot be described as execution-independent. However, independent full-width K/V, visual Q/K operators and complete physical blocks retain trainable mappings of shared physical knowledge. Preserve common source information, do not force decorrelation, and require actual PC/visual evidence before claiming that useful physics is retained."
+    },
+    {
+      "round": 7,
+      "question": "Do the first IT5.2 samples support treating lower physical guidance as a sufficient fix?",
+      "answer": "No. Five sampled frames of each of VP001–VP004 retain visible surroundings but show major action/landing failures, weak requested bending and questionable ruler fracture. These are early visual observations, not complete scores or a guidance-only causal ablation, because IT5.2 also changes condition dropout. Main40/paired controls remain pending."
+    },
+    {
+      "round": 8,
+      "question": "Does initial source selection erase the source-word distinctions?",
+      "answer": "Eight existing full-width inputs retain source variation: median slot cosine0.1845->0.1530, specific energy0.8272->0.8512. Initial mean-route loss0.00304. This does not prove correct physical selection or final quality."
+    },
+    {
+      "round": 9,
+      "question": "Are excessive motion and poor detail already solved by separate guidance or a global FPS fix?",
+      "answer": "No. Existing IT5.2 VP001/003 show long implausible airborne phases followed by malformed falls. Actual files and official TI2V5B use24fps. Of1600 fixed training clips, only5 speed up over5% at24fps;1250 slow down. Keep these as physical execution/detail failures. Do not claim current tests prove their resolution or silently change the evaluation playback protocol."
+    }
+  ],
+  "training_constraints": {
+    "total_updates": 400,
+    "existing_training_samples": 1600,
+    "fresh_official_init": true,
+    "no_new_qwen_preprocessing": true,
+    "keep_original_text_frozen": true,
+    "full_width": true,
+    "matched_native_source_and_injection_layers": [
+      0,
+      7,
+      14,
+      21,
+      28
+    ],
+    "guidance": "Use IT5.2 paired normal/coupled evidence before choosing one global physical coefficient; do not assume a smaller coefficient improves physics."
+  },
+  "pre_submission_requirements": [
+    "Finalize the full-width source/read/operator implementation and verify the exact tensor path against this proposal.",
+    "Inspect actual depth initialization/injection, QKV tensor origins, text/physics parameter separation, target leakage, source/null/sample masking, generation-gradient paths and actual executed-tensor supervision.",
+    "One decisive actual-shape forward/backward check and case-based evidence; avoid broad unneeded test grids.",
+    "Do not submit an unimplemented or unaudited design proposal as a proven effective model; preserve IT5.2."
+  ],
+  "evaluation_targets": {
+    "PC40": 3.85,
+    "PC40_stretch": 3.9,
+    "SA40": 3.25,
+    "Joint40": 13,
+    "physical_and_visual_improvement_required": true
+  },
+  "effectiveness_proven": false,
+  "decisions": [
+    {
+      "component": "3x3 local attention-difference branch",
+      "decision": "omit from IT5.3 candidate unless new evidence contradicts current comparison",
+      "reason": "local_off matches normal PC3.8125/Joint5 and increases SA3.1875->3.25 on fixed16; no demonstrated benefit from the added path"
+    },
+    {
+      "component": "C token decorrelation",
+      "decision": "not a target",
+      "reason": "Final valid-sample cosine~0.296 still has main40 PC3.525 and no correct-reasoning advantage"
+    },
+    {
+      "component": "existing IT5.2",
+      "decision": "continue uninterrupted",
+      "reason": "Independent physical guidance and text-only training may clarify strength/coadaptation, but are not assumed to resolve 5.3 source/execution problems"
+    },
+    {
+      "component": "destination GELU value-residual proposal",
+      "decision": "withdraw in favor of the state-conditioned visual-relation operator",
+      "reason": "Too close in mechanism to previously unsuccessful value/gain variants to claim it resolves the failure."
+    },
+    {
+      "component": "symmetric process-matching auxiliary",
+      "decision": "do not add",
+      "reason": "Existing-real-latent perturbation probe does not show better correction direction; avoids another unsupported loss."
+    },
+    {
+      "component": "physical block full response difference",
+      "decision": "retain explicitly as part of the candidate; audit its actual amplification",
+      "reason": "Also present in IT3 with stronger PC. No causal evidence that removing this alone solves errors. New reader/operator and removal of redundant output rotation need actual state/generation verification."
+    }
+  ],
+  "candidate_equations": {
+    "source_memory": "S_w = N_w + W_H H_w; Q_select = N_slots + W_Q(query_state - query_anchor). One source attention A selects S_w; C = merge_heads(A_h S_w,h). Both physical K and V derive from this same C with separate full-width projections. Query updates choose information, rather than supplying unconstrained execution values. 4096->3072 is the existing Qwen/Wan interface; no3072->384/512 bottleneck.",
+    "native_read_state": "Expose the actual post-native-text, pre-native-FFN state h_sem, without changing original native arithmetic. The reader receives normalized h_sem; never add a raw text residual to the already normalized pre-text read_state.",
+    "source_video_grounding": "Use one video<->C attention score in a shared learned space. Its reverse reads whole-video visual context b_j for C_j. Refine C with a full-width residual nonlinear fusion F(C_j,b_j), zero-output initialized; forward attention reads the refined values per destination. Original-source C remains via a residual. No free P, temporal prediction, object slots or duplicated request-associated 3x3 branch.",
+    "visual_conditioned_operator": "Let Q0,K0,V0 be the actual independent physical video self-attention projections. dQ_i = O_Q[Q0_i * U_Q(LN(r_i))], dK_i = O_K[K0_i * U_K(LN(r_i))]. All transforms are3072-wide; U_Q/U_K start at zero and O_Q/O_K at identity. Apply official Q/K normalization and video3D RoPE after these changes. V0 and native physical attention O remain trainable full-width visual operators. C is not broadcast as an arbitrary additive image-value vector.",
+    "execution": "Keep matched-depth full physical self-attention, independently trainable physical text attention and FFN. Compute condition-dependent whole-block response with shared reference/conditioned parameters. Remove redundant final learned output rotation and the unsupported3x3 local branch; return response in its matched native feature basis. The whole-block difference remains and is not claimed bounded or automatically harmless. Retain meaningful physical strength; use IT5.2 paired guidance evidence before setting inference scale.",
+    "supervision": "Keep generation0.8FM+0.2multi-scale tail, IT3-style slot-mean route alignment, and observed-state matching on the actual predicted clean video. No cosine objective, no revived P teacher or separate spatial-detail/RGB/frame-difference objective, no wrong-output degradation loss. State matching supports observed ordering/completion, while real-video generation supervises absolute content/appearance; neither is advertised as a universal physical verifier."
+  },
+  "remaining_before_final_design": [
+    "one full-size disposable GPU forward/backward check before400 fresh updates",
+    "final global inference policy from existing IT5.2 comparison",
+    "actual fixed40 and necessary16 generated-video evidence; later full60"
+  ],
+  "updated_at": "2026-11-20T16:00:37.232342+00:00",
+  "source_value_audit": "reports/source_value_audit.json",
+  "process_proposal_audit": "reports/process_coverage_audit.json",
+  "latest_evidence": {
+    "IT5_repair40": {
+      "SA": 3.125,
+      "PC": 3.525,
+      "Joint": 10,
+      "count": 40
+    },
+    "paired16": {
+      "normal": [
+        3.1875,
+        3.8125,
+        5
+      ],
+      "no_c": [
+        3.1875,
+        3.6875,
+        4
+      ],
+      "wrong_reasoning": [
+        3.125,
+        3.9375,
+        6
+      ],
+      "local_off": [
+        3.25,
+        3.8125,
+        5
+      ]
+    },
+    "source_C_on_same16": {
+      "IT3_execute_within_sample_cosine": 0.9734707177,
+      "IT5_execute_within_sample_cosine": 0.318946436,
+      "IT3_execute_cross_sample_mean_cosine": 0.9981220365,
+      "IT5_execute_cross_sample_mean_cosine": 0.9837827086,
+      "IT5_projected_source_V_cross_sample_mean_cosine_range": [
+        0.9822537303,
+        0.991512835
+      ]
+    },
+    "interpretation": "Within-input slot differences recover, but a strongly common across-input mean remains. These are source values before video binding/attention, not measured effective per-position writes. IT3 obtains higher PC despite more common C; retain useful priors and do not optimize cosine."
+  },
+  "implementation": {
+    "config": "configs/r20it5_3.yaml",
+    "design": "DESIGN.zh.txt",
+    "source_files": [
+      "physical_content/native_residual.py",
+      "physical_content/grounded_physics.py",
+      "physical_content/architecture.py"
+    ],
+    "checks": "reports/source_operator_checks.json",
+    "training_updates": 0,
+    "quality_improvement_proven": false
+  },
+  "IT5_2_early_visual_review": "experiments/physical_content_r20i5_2/reports/early_visual_review/first4_review.json",
+  "additional_targets": [
+    "natural motion amplitude and cadence; no unsupported repeated action",
+    "retain fine scene/material/body detail during motion; no artificial sharpening as a substitute"
+  ],
+  "training_decision": "Proceed with independent audited source/state/operator architecture. Training gradients do not depend on the inference physical-scale parameter. Finalize one global inference override from the existing IT5.2 paired results before new evaluation, never per-case selection."
+}

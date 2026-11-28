@@ -1,0 +1,33 @@
+接受三点修正：五套独立尾层适配共享同一份冻结Qwen基底，不复制12.5GiB；按Qwen实际4096/12288、Q32/KV8/head128，r32的Q/K/V/O+up/down约15.2M/深度，五套约76M；撤回H_train−H_frozen双attention，不作为主接口。物理提取模块本身不是新发明，旧physgen已有Qwen尾层LoRA；新意只在reasoning-only逐词执行、native词锚点、按Wan深度独立适配、与真实过程共同学习。当前MQ未出视频，不宣布A/B谁优。
+
+## A. 物理提取模块的具体错误与修改
+
+1. **词对齐不能假定。** Qwen tokenizer与native_words的T5词表不同。必须建立逐词对齐表：以R的空白/标点为词界，Qwen子词取该词最后一个子词的末层RMSNorm隐藏；不平均、不池化。词数不一致直接报错，不训练。否则\(V_{\rm native}(N_j)\)与\(H_j\)错位，乘法门变噪声。T5缓存是每句单独编码，不是整段R联合编码，写入模块检查。
+
+2. **五bank输出定义要固定。** 每个bank都是同一冻结layer28输入上的完整8层尾层，带自己的LoRA，输出各自layer35后的RMSNorm，4096维。不要让Wan 0/7/14/21/28分别读Qwen 28/30/32/34/35；那样每个bank后几层LoRA对该深度无梯度，五套独立适配名不副实。五bank只在LoRA参数上不同，Wan侧K/V/O和\(E_{key}/E_{content}\)各自独立。checkpoint用五个独立模块对象和固定depth→bank映射，不用可变adapter_id。
+
+3. **E_key应零初始化，不是小随机。** \(V=0\)时K不进入输出，随机K只会在V打开后引入无依据路由。E_key=0时初始K=K_native，第二步V非零后E_key才有梯度。E_content=0是唯一源值零点，O、V_native、K_native均非零，第一步E_content通过V_native和O有真实梯度；Qwen LoRA的B因E_content权重为零在第一步无梯度，第二步开通。这符合你写的两步，但必须用FP32路径保证不被吞。
+
+4. **空R显式置p=0**，不靠E_content学成零。CFG空R时物理分支无词，直接跳过，走原生uncond。
+
+5. **独立准备阶段不加任何语言重建、source_cycle、教师或代理loss来“预热”Qwen LoRA。** 那会重新制造旧内容捷径。准备阶段只做shape、dtype、词对齐、空R、五bank映射检查，不训练。
+
+## 三个实现前问题
+
+- **caption Q/K范围**：主张全部30层，rank16，只Q/K，零初始化，V/O冻结，约5.898M。作用是把caption词到视频token的主体/动作绑定从实际生成目标适配，不是第二套semantic value。物理分支的K/V/O用冻结base，不用caption LoRA；q来自经过caption LoRA的\(a^{cap}\)，所以两者间接交互但不共享softmax：caption softmax在caption词上，物理softmax在R词上。风险是过拟合和SA漂移，不声称自动保护。
+- **R-only归一化**：用Qwen末层RMSNorm输出，不套旧request+R缓存的source_mean/scale。K/V按上述逐词对齐；native_words是每句T5单独编码，不能当整段联合编码。E_key、E_content均为4096→3072，输入就是RMSNorm后的H，不偷偷套旧统计。
+- **FP32路径**：基础冻结权重存BF16；每个尾层base matmul用BF16输入、BF16权重，输出转FP32；LoRA A/B存FP32，LoRA matmul用FP32残差输入，输出FP32；base与LoRA输出在FP32相加；Q/K/V统一FP32，attention softmax和PV用FP32；O的base matmul用BF16 attention输出，O_LoRA用FP32，残差FP32。这样Q/K/V同dtype，adapter增量和残差不被BF16吞。adapter-off对照走同一代码路径、B=0、同样cast。代价是尾层attention FP32，R短，40层可微可接受；不复制五份冻结权重。
+
+## B. 融合增强
+
+我明确说：**目前没有比“p在原生FFN归一化前加回”更强且可信的融合增强，不硬造变量。** 把R词拼进caption softmax会改变原生分母并偷caption注意力；学merge MLP/门控是自由视觉混合或防御性设计；正交/去均值被禁止且不解决公共统计；再做一次差分attention会把键路由变化混入，正是你否定的H_train−H_frozen问题；独立物理FFN是第二个生成器，SA风险不低，且MQ未出结果，不能现在判A有害。直接加p的最强反例是：\(E_{content}\)词间塌成常量，p退化成对原生text attention输出的逐通道增益或公共偏移，swapped R/mean仍可能高PC，但主体、手、气球消失，HARD SApass仍0。这个反例不能用架构保证排除，只能用同checkpoint 40的normal/off/swapped/mean和画面审查判失败。
+
+## 初始等价与前两步
+
+初始：caption Q/K LoRA B=0，视觉LoRA B=0，Qwen尾层LoRA B=0，E_key=0，E_content=0。H为冻结Qwen末层RMSNorm，K=K_native，V=0，p=0，\(a'=a^{cap}\)，整站等于原生。第一步：E_content、caption Q/K、视觉LoRA获梯度；E_key和Qwen LoRA的B无梯度。第二步：E_content非零，V非零，E_key和Qwen LoRA B开通，p进入原生FFN前残差。BF16若走朴素路径会吞小E_content；上述FP32残差路径是执行方案，不是事后补救。仍需记录\(\|E_content\|\)、\(\|p\|/\|a^{cap}\|\)和五bank梯度范数，但这些只证明接口打开，不证明PC/SA。
+
+## 最强反例与决定
+
+最强反例：五bank学出冗余公共语言特征，E_content词间近常量，物理分支变成原生text attention的全局增益；swapped R与normal近似，mean控制仍高PC，但主体/手/气球消失；caption Q/K适配只强化常见词，HARD SApass仍0。此时拒绝，不因PC单项过线保留，不靠门控/限幅/更强CFG补救。
+
+物理提取模块可准备成独立代码模块，但只做shape/dtype/对齐/空R/五bank映射检查，不训练、不新增缓存/API、不提交任务。IT8融合接口仍等IT7-MQ的40/60/16实际视频和消融；不能现在宣布B优于A。若启动，同一normal checkpoint全40，PC≥3.9、SA≥3.25、Joint≥13且画面/过程通过才考虑600/HARD180；未过不跑。

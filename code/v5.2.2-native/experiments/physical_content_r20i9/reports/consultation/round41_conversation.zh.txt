@@ -1,0 +1,9 @@
+===== round41_causal_content_and_experts.zh.txt =====
+用户进一步要求发散但有效的创新、选择性物理标签/Expert以及明确因果处理，不能仅把物理模块换名字。我们仍只发展同一个IT9。实际补充核对1600原manifest：794category=unlabeled/806缺失，全部interactions与objects空；1600原caption annotations只有caption/review/raw/trace等，无现成物理分类或因果真值。不要据此造“碰撞/弹性/流体”GT，不能用must或not break关键词硬分类。用户说标签/Expert看有效性不是强制新增。
+
+我GPT决定采用第40轮经修正的原生查询关联：使用l+1真实输入；norm从l+1复制冻结(实际Wan norm1无affine)；W_assoc从l+1正式q非零复制、可训练、无bias；初始native LoRA B=0所以复制base等于当前effective Q；训练后只声称预训练初始化，不再声称恒等当前Q(h+R)；q增量放native q_norm/RoPE前；nativeK/V/O正常包含native LoRA；同一read兼用于l私有FFN及l+1查询，无额外reader/globalattention/blockdifference。5组l0/7/14/21/28到1/8/15/22/29全部相同流程。没有实际0单独有害证据，所以我不接受仅凭浅层猜测删0成4组；准备first_association_off接口但不额外跑无用视频，若实际SA退化再定位。该规范已清楚l+1的h是FFN之后真实输入，这不是上一轮新发现，记录共同确认即可。
+
+仍需解决最实质的因果/平均问题：小实际Wan+Qwen三次真实FM/process更新(非质量验证)发现metaquery_off确实改变prediction，但把C_j均值广播physical_context_mean，最终prediction变化只有1e-5，source mean_values整个value均值变化4e-3。这说明前者新增强初期仍可能产生近公共C，不能只用read有差异说明用到因果。我认为不能再强行MQ正交/互异loss或换64->256；也不应把专家按没标签的类别硬分。双注意力C=O(B A V(R))本来就容易先平均后再平均。请针对这个真实机制缺口提出一个具体有效增强改法：能让完整R中的条件、否定、作用、结果的联系真正成为可执行内容，同时不把raw词残差直接绕过增强，不让learned MQ自身变V，不硬词序=事件因果，不加summary/eventtoken/slotfamily/教师/RL/wrong margin，不用公共均值硬减/正交/门控限幅。若需要专家，说明专家到底吃什么/输出什么/怎么通过FM+process分工，不要K套随机FFN和说“让它学”。若认为现增强只能作为早期条件，提出不增加无效模块的架构实改，不能只说等16。
+
+我的候选启发(请批判并给你的改进)：让B选择不仅看当前词R_j的语义，还看该词与每个MQ实际选到内容M_k的匹配，避免B只与MQ地址对上却取到公共M；但M是Qwen head-wise V坐标，不能把O(M)与未经处理的R裸点积。是否可在原生头坐标中直接用B logits = Q(R_j)· M_k/√d (Q/K互换必须有预训练依据)？或者使A在每个原词条件下选择MQ对应的相关词，而不是先MQ对R全局汇总；这看起来计算L×64×L，但L中位58可行，保留所有实际词而非event压缩。要求用正确native GQA，不要凭32/8说错维度。你可以提出更好的具体因果物理增强模块或物理融合模块，务必同一流程里真正执行，别只谈审查。
+

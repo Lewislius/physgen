@@ -1,0 +1,997 @@
+URL: https://arxiv.org/html/2510.19022
+MoAlign: Motion-Centric Representation Alignment for Video Diffusion Models
+Skip to main content
+Report GitHub Issue
+×
+Title:
+Content selection saved. Describe the issue below:
+Description:
+Submit without GitHub
+Submit in GitHub
+Why HTML?
+Report Issue
+Back to Abstract
+Download PDF
+Contents
+Reading mode
+Colour theme
+Abstract
+1 Introduction
+2 Related Works
+3 Method
+3.1 Preliminaries
+3.2 Motion-Centric Fine-Tuning
+Stage 1: Learning motion-centric features.
+Stage 2: Aligning diffusion features to motion.
+4 Experimental Setup
+4.1 Model and Training Configuration.
+Stage 1: Learning motion-centric features.
+Stage 2: Aligning diffusion features to motion.
+Dataset.
+5 Results
+5.1 Comparison with Baselines
+VideoPhy2.
+VideoPhy.
+VBench and VBench-2.0.
+User study.
+5.2 Ablation Study
+5.3 Qualitative Results
+6 Conclusion and Future Work
+References
+A Appendix
+A.1 Qualitative Results
+A.2 VBench and VBench-2.0 Results
+A.3 Stage 1 training details
+A.4 Stage 2 training details
+A.5 Use of Large Language Models
+License: CC BY 4.0
+arXiv:2510.19022v1 [cs.CV] 21 Oct 2025
+MoAlign: Motion-Centric Representation Alignment for Video Diffusion ModelsThanks: Qualcomm AI Research is an initiative of Qualcomm Technologies, Inc.
+Aritra Bhowmik
+††thanks: Work was completed while an intern at Qualcomm AI Research
+Affiliation: University of Amsterdam
+Email: a.bhowmik@uva.nl
+Denis Korzhenkov
+Affiliation: Qualcomm AI Research
+Email: dkorzhen@qti.qualcomm.com
+Cees G. M. Snoek
+Affiliation: University of Amsterdam
+Email: c.g.m.snoek@uva.nl
+Amirhossein Habibian
+Affiliation: Qualcomm AI Research
+Email: ahabibia@qti.qualcomm.com
+Mohsen Ghafoorian
+Affiliation: Qualcomm AI Research
+Email: mghafoor@qti.qualcomm.com
+Abstract
+Text-to-video diffusion models have enabled high-quality video synthesis, yet often fail to generate temporally coherent and physically plausible motion. A key reason is the models’ insufficient understanding of complex motions that natural videos often entail. Recent works tackle this problem by aligning diffusion model features with those from pretrained video encoders. However, these encoders mix video appearance and dynamics into entangled features, limiting the benefit of such alignment. In this paper, we propose a motion-centric alignment framework that learns a disentangled motion subspace from a pretrained video encoder. This subspace is optimized to predict ground-truth optical flow, ensuring it captures true motion dynamics. We then align the latent features of a text-to-video diffusion model to this new subspace, enabling the generative model to internalize motion knowledge and generate more plausible videos. Our method improves the physical commonsense in a state-of-the-art video diffusion model, while preserving adherence to textual prompts, as evidenced by empirical evaluations on VideoPhy, VideoPhy2, VBench, and VBench-2.0, along with a user study.
+1 Introduction
+Text-to-video diffusion models have enabled high-fidelity video synthesis across domains from entertainment to simulation. Recent systems like Wan2.1 (Wan et al., 2025), CogVideoX (Yang et al., 2025b), HunyuanVideo (Lab, 2025), PyramidalFlow (Jin et al., 2025), and Open-Sora Plan (Lin et al., 2024a) leverage Diffusion Transformers (DiTs) and large-scale training to achieve impressive visual quality and scalability. Despite high visual quality, these models often generate videos with unnatural motion and physics violations, such as unsupported floating objects, implausible collisions, or inconsistent trajectories. These artifacts reveal a key limitation: while current models excel at generating photorealistic frames, they lack a deep understanding of motion dynamics, which is crucial for producing videos that are both visually and physically plausible.
+Efforts to improve the physical plausibility of video generation generally fall into three broad categories: (i) Simulation-based methods incorporate physics engines or differentiable simulators in the generation process to model rigid-body dynamics, fluid interactions, or thermodynamic effects (Lin et al., 2024b; Lin et al., 2024c; Liu et al., 2024; Xie et al., 2025; Xie et al., 2024; Zhang et al., 2024; Lin et al., 2025). While effective, these approaches are computationally intensive, domain-specific, and hard to scale to diverse open-world content. (ii) Non-simulation-based methods aim to enhance realism without explicit simulation, often by scaling model capacity, leveraging LLM-guided self-refinement, or introducing auxiliary objectives such as 3D point regularization and representation alignment to encourage physically coherent motion (Chen et al., 2025b; Wang et al., 2025; Xue et al., 2025; Zhang et al., 2025b; Hwang et al., 2025). These strategies improve appearance and sometimes temporal consistency, but often prioritize visual semantics over true motion dynamics. (iii) Conditioning-based approaches use motion cues like trajectories, optical flow, or pose sequences to guide generation via control mechanisms (Shi et al., 2025; Geng et al., 2025; Zhang et al., 2025c). While effective for temporal coherence, they rely on these extra inputs and preprocessing at inference time, making them impractical for text-only generation.
+More broadly, existing methods either rely on external guidance (e.g., physics engines or inference-time controls) or influence motion only indirectly through capacity scaling or appearance-centric alignment, leaving the core issue unresolved: embedding motion understanding directly into the model’s latent space.
+Recent benchmarks reveal that current video diffusion models under-encode motion dynamics in their latent space, leading to identity inconsistency, unstable trajectories, and physics violations, even when individual frames appear realistic (Huang et al., 2024; Zheng et al., 2025; Bansal et al., 2025a).
+We aim to bridge this gap by aligning the diffusion model’s latent features with representations from video encoders trained on real videos, which inherently encode motion observed in the physical world (Zhang et al., 2025b; Hwang et al., 2025).
+This, however, creates two challenges: (i) alignment may default to matching static appearance features instead of capturing true motion dynamics (Zhang et al., 2025b), and (ii) hard feature matching risks destabilizing pretrained representations during fine-tuning (Hwang et al., 2025). As a result, current alignment-based methods enhance visual fidelity but fall short in enforcing coherent motion. This raises a key question: how can we design a fine-tuning strategy that explicitly targets motion dynamics, without introducing extra inference-time requirements or compromising model stability?
+Figure 1: Problem (Left): Physics laws are often violated in outputs of video diffusion models. Base CogVideoX model (top) cannot generate a coin falling into a cup: the coin floats in the air instead.
+Our MoAlign method (bottom) improves this.
+Proposed solution (Right): Our finetuning pipeline aligns internal representations of the diffusion model with motion-specific features extracted from VideoMAEv2.
+To tackle these challenges, we propose a motion-centric fine-tuning framework that disentangles dynamic structure from static appearance. We leverage features from a pretrained video encoder, e.g. VideoMAEv2 (Wang et al., 2023), and learn a projection into a low-dimensional subspace, supervised to predict optical flow, encouraging the subspace to isolate motion-relevant information from entangled semantics.
+We then align the diffusion model’s latent features to these motion representations via a soft relational alignment mechanism. Unlike prior approaches, our method internalizes motion understanding without relying on simulators, conditioning inputs, or entangled feature matching, enforcing temporal coherence and physical plausibility without compromising semantic quality. We summarize our contributions as follows:
+•
+We suggest a method to learn a motion-specific subspace from a pretrained video encoder by optimizing its projected features to predict ground-true optical flow, enabling a disentangled motion representation.
+•
+We propose to align diffusion model features to this learned motion subspace using soft relational alignment, internalizing motion dynamics without external conditioning or simulation.
+•
+We demonstrate improved temporal coherence and physical plausibility on CogVideoX (Yang et al., 2025b), a state-of-the-art diffusion model, through a user study and evaluations on physics benchmarks VideoPhy (Bansal et al., 2025a), VideoPhy2 (Bansal et al., 2025b)) while maintaining high visual fidelity in VBench (Huang et al., 2024), and VBench-2.0 (Zheng et al., 2025).
+2 Related Works
+We group prior efforts to improve physical and temporal realism in text-to-video generation into four areas: architectural advancements, simulation-based methods, conditioning-based motion control, and representation alignment. Each addresses part of the problem, yet none fully internalizes motion dynamics within the generative model as our framework does.
+Video diffusion models.
+Early video diffusion models adapted image pipelines with frame-wise synthesis (Esser et al., 2023; Geyer et al., 2023; Karjauv et al., 2024) and U-Nets (Ho et al., 2022; Hong et al., 2023; Blattmann et al., 2023b; Blattmann et al., 2023a; Yahia et al., 2024), but struggled with temporal consistency and realistic motion. Transformer-based designs soon improved spatiotemporal modeling via self attention (OpenAI, 2024; Yang et al., 2025b) or linear attention (Chen et al., 2025a; Ghafoorian et al., 2025). Recent systems like CogVideoX, Wan2.1, PyramidalFlow, or Sora push fidelity and scale with 3D-aware representations, pyramidal flow, and spacetime patches, yet videos still show identity drift and physically implausible dynamics (Yang et al., 2025b; Wan et al., 2025; Jin et al., 2025; OpenAI, 2024). We address this gap by internalizing motion through a fine-tuning strategy that disentangles appearance from motion without external conditioning or simulation.
+Simulation-based approaches.
+Methods that integrate physics engines or differentiable simulators capture rigid-body, fluid/elastic, or material-aware interactions (Liu et al., 2024; Zhang et al., 2024; Xie et al., 2024; Liu et al., 2025). Some combine simulation with LLM-guided reasoning or handcrafted priors (Xue et al., 2025; Zhang et al., 2025a), and others employ physics-guided generation (Xie et al., 2025; Montanaro et al., 2024). While realism improves, these approaches are domain-specific, compute-heavy, and hard to scale to open-world content. Our method avoids simulation and instead embeds motion understanding directly into the model.
+Condition-based motion control.
+Another line conditions generation on motion cues such as optical flow, trajectories, or poses, injected via encoders/adapters (Koroglu et al., 2025; Geng et al., 2025; Terauchi & Yanai, 2021). Plug-and-play customization and temporal in-context fine-tuning further enhance control (Bian et al., 2025; Kim et al., 2025). These methods achieve strong coherence when accurate conditions exist, but require extra inputs or preprocessing at inference, limiting practicality for text-only generation. We instead internalize motion priors within the latent space.
+Representation alignment.
+Alignment methods match internal features of generators to pretrained encoders to improve semantics and training efficiency, but are largely spatial and image-centric (Yu et al., 2025; Leng et al., 2025). Video extensions, e.g. VideoREPA, distill spatiotemporal relations via token-level relational matching (Zhang et al., 2025b). However, hard alignment can destabilize pretrained representations and entangled features can mix appearance with motion (Zhang et al., 2025b; Hwang et al., 2025). We build on this direction with soft relational alignment to a motion-specific subspace, disentangling dynamics from appearance to internalize motion without sacrificing stability.
+3 Method
+Our method builds upon recent advances in video diffusion modeling and representation alignment. We first review the fundamentals of video diffusion models and the REPA framework, which form the basis of our motion-centric fine-tuning strategy. Then, we introduce our proposed approach for internalizing motion dynamics via soft relational alignment.
+3.1 Preliminaries
+Video diffusion models. Modern text-to-video diffusion models, such as CogVideoX (Yang et al., 2025b), generate videos by learning to reverse a forward noising process applied to latent representations of video frames. These models operate in the latent space of a pretrained 3D Variational Autoencoder (VAE), which compresses the input video both spatially and temporally. Let x0∈ℝF×H×W×Cx_{0}\in\mathbb{R}^{F\times H\times W\times C} denote a clean video with FF frames. The VAE encoder maps x0x_{0} to a latent representation z0∈ℝF′×H′×W′×C′z_{0}\in\mathbb{R}^{F^{\prime}\times H^{\prime}\times W^{\prime}\times C^{\prime}}, where F′<FF^{\prime}<F due to temporal downsampling.
+The forward diffusion process perturbs z0z_{0} by adding Gaussian noise over TT timesteps.
+The goal of the model is to learn a denoising function ϵθ​(zt,t,c)\epsilon_{\theta}(z_{t},t,c) that predicts the added noise ϵ\epsilon, conditioned on the text prompt cc and timestep tt.
+The training objective minimizes the mean squared error ℒdiff\mathcal{L}_{\text{diff}} between the true and the predicted noise.
+During inference, the model samples zT∼𝒩⁡(0,I)z_{T}\sim\mathcal{N}(0,I) and iteratively denoises it to obtain z0z_{0}, which is then decoded by the VAE to produce the final video.
+CogVideoX employs a transformer-based architecture (MM-DiT) as a denoiser ϵθ\epsilon_{\theta}.
+It uses bidirectional spatio-temporal attention to model dependencies across frames.
+Representation alignment. Diffusion Transformers (DiTs), including those used in CogVideoX, learn internal representations during the denoising process. However, these representations often lag behind those learned by self-supervised visual encoders in terms of semantic richness and discriminative power. REPresentation Alignment (REPA) addresses this gap by introducing a simple yet effective regularization that aligns the hidden states of the diffusion model with pretrained visual features (Yu et al., 2025).
+Originally, REPA was proposed for image models:
+Let x∗x^{*} be a clean input frame and ℰ\mathcal{E} a pretrained visual encoder (e.g., DINOv2). The encoder produces a patch-wise representation 𝐘∗=ℰ⁡(x∗)∈ℝN×De\mathbf{Y}^{*}=\mathcal{E}(x^{*})\in\mathbb{R}^{N\times D_{e}}, where NN is the number of patches and DeD_{e} the embedding dimension. During training, the image diffusion model 𝒟ξ\mathcal{D}_{\xi} processes a noisy latent input zsz_{s} along with condition cc and timestep ss and produces hidden states 𝐇s=𝒟ξ​(zs,s,c)\mathbf{H}_{s}=\mathcal{D}_{\xi}(z_{s},s,c). These are projected via a small trainable network 𝒫ϕ\mathcal{P}_{\phi} to match the dimensionality of 𝐘∗\mathbf{Y}^{*}.
+REPA encourages alignment by maximizing the similarity between corresponding patches:
+ℒREPA​(ξ,ϕ)=−𝔼x∗,ϵ,s​[1N​∑n=1Nsim​(𝐘n∗,𝒫ϕ​(𝐇s,n))],\mathcal{L}_{\text{REPA}}(\xi,\phi)=-\mathbb{E}_{x^{*},\epsilon,s}\left[\frac{1}{N}\sum_{n=1}^{N}\text{sim}\left(\mathbf{Y}^{*}_{n},\mathcal{P}_{\phi}(\mathbf{H}_{s,n})\right)\right],
+(1)
+where sim​(⋅,⋅)\text{sim}(\cdot,\cdot) denotes cosine similarity. This loss is added to the standard diffusion objective:
+ℒtotal=ℒdiff+λ​ℒREPA,\mathcal{L}_{\text{total}}=\mathcal{L}_{\text{diff}}+\lambda\mathcal{L}_{\text{REPA}},
+(2)
+with λ\lambda controlling the strength of alignment. Empirically, REPA improves convergence speed and generation quality, especially when applied to early transformer layers. However, in case of video models aligning each latent frame independently may lead to temporal inconsistencies, motivating extensions such as cross-frame alignment (Hwang et al., 2025).
+V
+M
+ψ
+F
+ω
+V
+M
+ψ
+P
+ζ
+Figure 2: Overview of our motion-centric fine-tuning framework. Stage 1 trains a motion-aware teacher by extracting features from a pretrained video encoder and supervising them with ground-truth optical flow. Stage 2 aligns the latent features of the video diffusion model (MM-DiT) to the motion-specific subspace via a soft relational alignment loss. This two-stage process internalizes motion understanding without requiring external conditioning or simulation at inference time.
+3.2 Motion-Centric Fine-Tuning
+Our goal is to internalize motion understanding within the diffusion model by aligning its latent features to a motion-specific subspace. We achieve this through a two-stage fine-tuning framework: (i) learning motion-centric features from a pretrained video encoder, and (ii) aligning the diffusion model’s hidden states to this motion subspace via soft relational alignment. This approach avoids reliance on external simulators or conditioning inputs, and instead distills dynamic structure directly into the generative model.
+Stage 1: Learning motion-centric features.
+The objective of this stage is to extract features that encode motion dynamics, disentangled from static appearance and context. This is a challenging task: motion is inherently relational, emerging from temporal changes across frames, whereas appearance is directly observable in individual frames. Consequently, features extracted from pretrained video encoders often entangle motion with appearance, object identity, and scene semantics (Assran et al., 2023; Wang et al., 2021; Zhu et al., 2020). Without explicit supervision, there is no guarantee that learned representations isolate motion-specific information.
+To address this, we construct a motion-specific subspace by supervising a projection of pretrained video features to predict optical flow. Given a video clip x0∈ℝF×H×W×Cx_{0}\in\mathbb{R}^{F\times H\times W\times C}, we extract spatiotemporal features 𝐒=𝒱⁡(x0)∈ℝF′′×H′′×W′′×Dv\mathbf{S}=\mathcal{V}(x_{0})\in\mathbb{R}^{F^{\prime\prime}\times H^{\prime\prime}\times W^{\prime\prime}\times D_{v}} using a frozen video encoder 𝒱\mathcal{V}, e.g. VideoMAEv2. These features are projected into a lower-dimensional space via a learnable head ℳψ\mathcal{M}_{\psi}:
+𝐌=ℳψ​(𝐒)∈ℝF′′×H′′×W′′×Dm,Dm≪Dv.\mathbf{M}=\mathcal{M}_{\psi}(\mathbf{S})\in\mathbb{R}^{F^{\prime\prime}\times H^{\prime\prime}\times W^{\prime\prime}\times D_{m}},\quad D_{m}\ll D_{v}.
+(3)
+This dimensionality bottleneck is critical. By compressing the feature space, we constrain the model to retain only the most salient information relevant to the downstream task. Prior work has shown that such compression promotes abstraction and suppresses irrelevant appearance cues (Yang et al., 2025a; Yang et al., 2024; Lew et al., 2025). In our case, it biases the representation toward motion by limiting capacity for encoding static content.
+To enforce motion specificity, we supervise 𝐌\mathbf{M} using ground-truth optical flow 𝒪\mathcal{O} computed between consecutive frames of x0x_{0}. A lightweight decoder ℱω\mathcal{F}_{\omega} maps 𝐌\mathbf{M} to predicted flow 𝒪^=ℱω​(𝐌)\hat{\mathcal{O}}=\mathcal{F}_{\omega}(\mathbf{M}), and the training objective is:
+ℒflow​(ψ,ω)=‖𝒪^−𝒪‖1.\mathcal{L}_{\text{flow}}(\psi,\omega)=\left\|\hat{\mathcal{O}}-\mathcal{O}\right\|_{1}.
+(4)
+Optical flow provides dense, low-level supervision that directly encodes pixel-wise motion. By forcing the compressed features to predict flow, we constrain the subspace to encode dynamic structure rather than static semantics. This approach is supported by recent work in motion-aware video modeling, which demonstrates that flow-based supervision improves temporal coherence and physical plausibility (Koroglu et al., 2025; Yang et al., 2024; Lew et al., 2025).
+In summary, this stage constructs a motion-specific subspace by (i) compressing high-dimensional video features to suppress appearance, and (ii) enforcing motion supervision via optical flow prediction. The resulting features serve as a distilled representation of dynamics, which we use as a target for aligning the diffusion model in Stage 2.
+Stage 2: Aligning diffusion features to motion.
+To internalize motion dynamics within the generative model, we align the latent features of the video diffusion model to the motion-specific subspace learned in Stage 1. We adopt a soft relational alignment strategy based on the Token Relation Distillation loss introduced in VideoREPA paper (Zhang et al., 2025b), which matches the pairwise similarity structure of token-level features across space and time.
+Consider latent features of the diffusion model 𝐘t∈ℝF~×H~×W~×D~\mathbf{Y}_{t}\in\mathbb{R}^{\tilde{F}\times\tilde{H}\times\tilde{W}\times\tilde{D}} extracted from a noisy input ztz_{t}. We apply a small projection network 𝒫ζ\mathcal{P}_{\zeta} to obtain the tensor 𝐙∈ℝF′′×H′′×W′′×Dm\mathbf{Z}\in\mathbb{R}^{F^{\prime\prime}\times H^{\prime\prime}\times W^{\prime\prime}\times D_{m}} of the same size as 𝐌\mathbf{M}, output of ℳψ\mathcal{M}_{\psi}. We denote the corresponding spatial features of ff-th latent frame as 𝐙f\mathbf{Z}_{f} and 𝐌f\mathbf{M}_{f}, respectively, 1≤f≤F′′1\leq f\leq F^{\prime\prime}. We reshape them to token matrices 𝐙f♭,𝐌f♭∈ℝH′′⋅W′′×Dm\mathbf{Z}_{f}^{\flat},\mathbf{M}_{f}^{\flat}\in\mathbb{R}^{H^{\prime\prime}\cdot W^{\prime\prime}\times D_{m}}. The spatial similarity matrix for frame ff is defined as:
+SZspatial​(f)​[i,j]=sim​(𝐙f,i,𝐙f,j),SMspatial​(f)​[i,j]=sim​(𝐌f,i,𝐌f,j),S_{Z}^{\text{spatial}}(f)[i,j]=\text{sim}(\mathbf{Z}_{f,i},\mathbf{Z}_{f,j}),\quad S_{M}^{\text{spatial}}(f)[i,j]=\text{sim}(\mathbf{M}_{f,i},\mathbf{M}_{f,j}),
+(5)
+where 𝐙f,i,𝐌f,i∈ℝDm\mathbf{Z}_{f,i},\mathbf{M}_{f,i}\in\mathbb{R}^{D_{m}} denote the ii-th token of 𝐙f♭\mathbf{Z}_{f}^{\flat} and 𝐌f♭\mathbf{M}_{f}^{\flat}, 1≤i,j≤H′′⋅W′′1\leq i,j\leq H^{\prime\prime}\cdot W^{\prime\prime}.
+For temporal similarity, we flatten all frames into a sequence of F′′⋅H′′⋅W′′F^{\prime\prime}\cdot H^{\prime\prime}\cdot W^{\prime\prime} tokens and compute cross-frame similarities. Let 𝐙(i)\mathbf{Z}^{(i)} and 𝐌(i)\mathbf{M}^{(i)} denote the ii-th token in the full sequence. The temporal similarity matrices are:
+SZtemporal​[i,j]=sim​(𝐙(i),𝐙(j)),SMtemporal​[i,j]=sim​(𝐌(i),𝐌(j)).S_{Z}^{\text{temporal}}[i,j]=\text{sim}(\mathbf{Z}^{(i)},\mathbf{Z}^{(j)}),\quad S_{M}^{\text{temporal}}[i,j]=\text{sim}(\mathbf{M}^{(i)},\mathbf{M}^{(j)}).
+(6)
+As in Sec. 3.1, we employ cosine similarity as the sim​(⋅,⋅)\text{sim}(\cdot,\cdot) function.
+To emphasize inter-frame dynamics, we exclude intra-frame pairs and apply a temporal weighting scheme. Namely, let Δi​j\Delta_{ij} denote the distance between frames that tokens with indices ii and jj belong to, and define the temporal weight matrix WW:
+Wi​j={exp⁡(−Δi​jτ),if ​Δi​j≠00,otherwiseW_{ij}=\begin{cases}\exp\left(-\frac{\Delta_{ij}}{\tau}\right),&\text{if }\Delta_{ij}\neq 0\\
+0,&\text{otherwise}\end{cases}
+(7)
+where τ\tau is a temperature hyperparameter. The final alignment loss combines spatial and weighted temporal components:
+ℒalign​(θ,ζ)=1F′′​∑f=1F′′‖SZspatial​(f)−SMspatial​(f)‖1+‖W⊙SZtemporal−W⊙SMtemporal‖1,\mathcal{L}_{\text{align}}(\theta,\zeta)=\frac{1}{F^{\prime\prime}}\sum_{f=1}^{F^{\prime\prime}}\left\|S_{Z}^{\text{spatial}}(f)-S_{M}^{\text{spatial}}(f)\right\|_{1}+\left\|W\odot S_{Z}^{\text{temporal}}-W\odot S_{M}^{\text{temporal}}\right\|_{1},
+(8)
+where ⊙\odot denotes element-wise multiplication and ∥⋅∥1\|\cdot\|_{1} is the mean absolute error. This formulation extends the original Token Relation Distillation loss by introducing temporal weighting WW which prioritizes temporal consistency in the local vicinity of frame. The final training objective equals
+ℒtotal=ℒdiff+λ​ℒalign,\mathcal{L}_{\text{total}}=\mathcal{L}_{\text{diff}}+\lambda\mathcal{L}_{\text{align}},
+(9)
+where λ\lambda controls the strength of motion supervision. This strategy enables the diffusion model to internalize motion dynamics without requiring external conditioning or compromising the stability.
+4 Experimental Setup
+We detail the implementation of our motion-centric fine-tuning framework, including model architecture, training configurations, and optimization strategies.
+4.1 Model and Training Configuration.
+We build upon CogVideoX-2B (Yang et al., 2025b), a transformer-based latent video diffusion model composed of MM-DiT blocks with joint spatio-temporal attention. CogVideoX operates in the latent space of a 3D VAE compressing input videos by a factor of 4 along the temporal axis.
+Stage 1: Learning motion-centric features.
+For motion supervision, we use VideoMAEv2 (Wang et al., 2023) as a frozen video encoder to extract spatiotemporal features. In Stage 1, these features are compressed using a 3D convolutional network that reduces the channel dimension from 768 to 64 while preserving temporal structure, encouraging the retention of motion-relevant information. The compressed features are then decoded into dense optical flow using a lightweight transposed convolutional network that progressively upsamples spatial resolution in a UNet-like fashion. This setup ensures that the compressed features capture dynamic structure, as they are explicitly trained to regress RAFT-computed ground-truth flow using L1 loss. All VideoMAEv2 weights remain frozen during this stage. We train this stage using the AdamW optimizer with a learning rate of 1×10−41\times 10^{-4}, β1=0.9\beta_{1}{=}0.9, β2=0.95\beta_{2}{=}0.95, and weight decay of 1×10−31\times 10^{-3}. Training is conducted for 50,000 iterations using four NVIDIA H100 GPUs (80GB VRAM each) with a batch size of 128.
+Stage 2: Aligning diffusion features to motion.
+In Stage 2, we align the latent features of CogVideoX to the motion-specific subspace learned in Stage 1. We use a lightweight MLP projector that maps high-dimensional MM-DiT features (1920 channels) to a compact 64-dimensional space via a 4-layer MLP with SiLU activations. The projected features are temporally upsampled and spatially downsampled using a convolutional head. This transformation ensures compatibility with the motion subspace dimensions while preserving relational structure. The alignment is applied to the 18th MM-DiT layer, and optimized using our soft relational alignment loss with temporal weighting. We set λ=0.5\lambda{=}0.5 and τ=10.0\tau{=}10.0, and train using AdamW with a learning rate of 2×10−62\times 10^{-6} and batch size 32. Training is conducted for 4000 iterations using four NVIDIA H100 GPUs (80GB VRAM each). We use the AdamW optimizer with a learning rate of 2×10−62\times 10^{-6}, a batch size of 32, and enable mixed precision training via PyTorch AMP.
+Dataset.
+For fine-tuning our models we used a 350K subset of the video dataset used by Open-Sora Plan (Lin et al., 2024a), along with a set of 16K synthetic video samples generated by the Wan2.1 14B model, with prompts sourced from the same set as for the Open-Sora Plan dataset.
+5 Results
+5.1 Comparison with Baselines
+We evaluate our method across three complementary axes of video generation: (i) physical plausibility, using the VideoPhy (Bansal et al., 2025a) and VideoPhy2 (Bansal et al., 2025b) benchmarks; (ii) general generation quality, using VBench (Huang et al., 2024) and VBench-2.0 (Zheng et al., 2025); and (iii) perceptual realism, via a blind user study. Each evaluation targets a distinct aspect of generative fidelity, from adherence to physical laws to semantic alignment and human preference.
+VideoPhy2.
+This recent benchmark evaluates physical plausibility while focusing on action-centric scenarios involving human–object interactions. Videos are generated from 591 extended prompts, and scored using the VideoPhy2-AutoEval model. This model predicts two metrics on a 5-point scale: Semantic Adherence (SA) which measures how well the video matches the prompt and Physical Commonsense (PC) which assesses whether the motion and interactions are physically plausible. The primary metric is the Joint score, defined as the fraction of videos rated ≥\geq 4 on both SA and PC dimensions.
+Tab. 2 highlights the importance of holistic evaluation: a degenerate static baseline, which simply repeats the first frame, achieves a deceptively high PC score by avoiding motion violations, but fails on SA, resulting in a low Joint score.
+Table 1: VideoPhy2 results. We report semantic adherence (SA) and physical correctness (PC).
+Our model achieves highest joint score and demonstrates better trade-off than alternatives.
+Method
+SA
+PC
+Joint
+CogVideoX-2B
+27.1
+64.5
+22.3
+Static baseline
+15.6
+91.0
+15.1
+CogVideoX-2B (FT)
+26.4
+73.1
+22.8
+VideoREPA-2B (paper)
+21.0
+72.5
+–
+VideoREPA-2B (reimpl.)
+26.1
+73.3
+23.0
+MoAlign-2B (ours)
+28.8
+75.0
+24.9
+Table 2: VideoPhy results.
+While fine-tuning on our data lowers SA across models, our method maintains a competitive SA and achieves the highest PC scores across all four interaction types, demonstrating robust physical modeling through motion-centric alignment.
+Method
+Solid–Solid
+Solid–Fluid
+Fluid–Fluid
+Overall
+SA
+PC
+SA
+PC
+SA
+PC
+SA
+PC
+CogVideoX-2B
+24.7
+16.9
+67.5
+24.8
+69.0
+40.0
+49.8
+23.9
+CogVideoX-2B (FT)
+22.5
+29.6
+62.1
+34.5
+58.2
+45.5
+44.9
+34.1
+VideoREPA-2B (reimpl.)
+23.2
+31.0
+66.9
+39.3
+54.6
+52.7
+46.7
+37.9
+MoAlign-2B (ours)
+24.7
+31.7
+66.9
+40.7
+67.3
+56.4
+49.3
+39.4
+We compare our MoAlign method against the base model CogVideoX-2B and recent VideoREPA approach that aimed to improve physical plausibility.
+To decouple the effect of training data and different alignment methods, we also finetuned the base model on the same dataset and with the same training budget, this checkpoint is referred to as FT. As shown in Tab. 2, our training data has marginal effect on Joint score.
+Compared to the base model, MoAlign-2B achieves improvement both for individual dimensions and Joint score.
+Since Zhang et al. (2025b) have not reported the Joint score for their VideoREPA method, we reimplemented it and evaluated independently in the same setup.
+While VideoREPA-2B improves PC, it suffers from a noticeable drop in SA, resulting in a lower gain in Joint score than our method.
+This suggests that alignment to entangled features may improve physical realism at the cost of prompt fidelity. In contrast, our method aligns to disentangled motion features, improving both motion realism and semantic alignment. This indicates that internalizing dynamic structure via motion-specific supervision leads to more coherent and faithful video generation.
+VideoPhy.
+The second benchmark focuses on material-centric interactions across three categories: solid–solid, solid–fluid, and fluid–fluid. Videos are generated from 343 prompts. Scoring is performed using the VideoConPhysics auto-rater, which evaluates SA and PC dimensions.
+In contrast with VideoPhy2, extended prompts were not standardized in this benchmark.
+Therefore we opted for sampling videos from all models with the short prompts provided by Bansal et al. (2025a).
+As shown in Tab. 2, we observe a consistent trend across all method: finetuning on our data tends to reduce SA scores compared to the base model. We attribute this to the shortage of relevant examples in the dataset. At the same time, PC reflects the plausibility of generated physics irrespective of the fact if it follows the textual prompt.
+Notably, our method exhibits the lowest dip in SA among all finetuned variants while achieving the highest PC scores across all interaction types.
+This proves that the proposed MoAlign training strategy overcomes the limitations of training data better than other considered methods.
+VBench and VBench-2.0.
+To ensure that improvements in physical plausibility do not come at the cost of overall video quality, we evaluate all methods with two other commonly used toolkits.
+VBench focuses more on perceptual characteristics such as aesthetics, temporal smoothness, object-scene consistency, etc., while its second version targets intrinsic faithfulness of generated videos.
+We report the aggregated metrics for both benchmarks in Tab. 3.
+Please refer to the Supplementary for more fine-grained results.
+First of all, we note that all methods keep the VBench Total score approximately constant which suggests that none of them worsens the technical quality of generations.
+For VBench-2.0, VideoREPA is on par with the base model in terms of Total score, while our method brings noticeable improvement.
+This gain is achieved mainly by means of Commonsense and Human Fidelity metrics which cover, among others, such dimensions as instance preservation, dynamic spatial relationship, and human anatomy – highly important aspects for physical plausibility.
+The significant drop of Physics score for all funetuned models has the same explanation as in VideoPhy case: our training data lacks samples related to thermotics and materials which are pivotal for this category.
+Table 3: General video quality. All methods maintain the original technical quality, as indicated by VBench. On VBench-2.0 MoAlign demonstrates improvement in Total score, mainly driven by improved instance preservation, dynamic spatial relationship and human anatomy.
+Model
+VBench
+VBench-2.0
+Total
+Quality
+Semantic
+Total
+Creativity
+Commonsense
+Controllability
+Human Fidelity
+Physics
+CogVideoX-2B
+80.6
+81.6
+76.6
+54.9
+52.8
+60.2
+26.6
+81.1
+53.9
+CogVideoX-2B (FT)
+80.3
+81.1
+77.1
+54.7
+58.7
+60.8
+25.6
+83.4
+44.9
+VideoREPA-2B
+80.5
+81.3
+77.2
+55.0
+56.9
+61.4
+25.9
+85.4
+45.1
+MoAlign-2B (ours)
+81.3
+82.0
+78.2
+55.9
+52.8
+65.5
+25.7
+86.7
+48.8
+User study.
+To complement automated metrics, we conduct a blind user study to assess temporal coherence and physical plausibility from a human perspective. We compare three models: the base CogVideoX-2B, VideoREPA-2B, and our MoAlign-2B. For each model, we generate 50 videos using extended prompts sampled from a mix of VBench-2.0 and VideoPhy2, and collect 672 pairwise preferences in side-by-side comparisons.
+Table 4: Ablation study. Both proposed components are important for the performance of our method, as measured by VideoPhy2.
+Method
+SA
+PC
+Joint
+REPA loss
+25.7
+71.9
+22.3
+CogVideoX (FT)
+26.4
+73.1
+22.8
+VideoREPA
+26.1
+73.3
+23.0
+MoAlign w/o motion features
+27.8
+73.8
+23.5
+MoAlign w/o soft-TRD loss
+28.2
+74.4
+24.1
+MoAlign (ours)
+28.8
+75.0
+24.9
+Table 5: Layer for alignment. Impact of the feature alignment layer on model quality based on VidePhy2 scores.
+Layer
+SA
+PC
+Joint
+10
+27.3
+71.9
+23.2
+12
+27.6
+71.7
+22.9
+14
+27.1
+71.6
+23.1
+16
+28.2
+73.9
+24.2
+18
+28.8
+75.0
+24.9
+20
+27.1
+73.2
+23.8
+22
+27.6
+72.8
+23.4
+Table 6: User study. Our results are preferred over those from the baselines.
+Comparison
+MoAlign
+Baseline
+vs. CogVideoX-2B
+68%
+32%
+vs. VideoREPA-2B
+78%
+22%
+As shown in Tab. 6, our method is preferred significantly more often in both comparisons, indicating that motion-centric alignment not only improves physical plausibility and automated scores, but also enhances perceived realism and prompt fidelity. These results confirm that our framework leads to more coherent and visually compelling video generation, as validated by human judgment.
+We provide examples of videos used for the user study in the Supplementary.
+5.2 Ablation Study
+We also conducted experiments to isolate the contributions of our method.
+First, we considered a modification of MoAlign that employs untouched feature extractor from VideoMAEv2 for supervision.
+Second, we try vanilla TRD loss without weighting based on distance between frames, i.e. τ→∞\tau\to\infty in Eq. 7.
+Note that these two ablations done simultaneously result in the VideoREPA method.
+Additionally, we report the performance of classical REPA alignment, which pushes internal diffusion features towards those from VideoMAEv2 instead of distilling their self-relational structure.
+Following Zhang et al. (2025b), we use VideoPhy2 for the evaluation of ablated models.
+Results are reported in Tab. 5.
+As shown, both our proposed components are important for the performance, and both of them individually improve the VideoREPA baseline.
+Notably, REPA loss provides the worst results and cannot even surpass simple finetuning of the diffusion model on our data.
+Prior works noted the sensitivity of alignment results to the selection of the layer from denoising network ϵθ\epsilon_{\theta} for extraction of latent features (Leng et al., 2025; Zhang et al., 2025b).
+Therefore, we also examined several layers and chose the 18-th transformer block of CogVideoX for our MoAlign method, see Tab. 5.
+5.3 Qualitative Results
+We show a qualitative comparison in Figure 3. Our MoAlign accurately depicts both the source and target glasses throughout the video, with a clear and coherent pouring motion. In contrast, CogVideoX fails to represent the scene structure, omitting key elements like the second glass and the liquid flow. VideoREPA partially captures the target glass but lacks temporal consistency in the pouring dynamics. This example highlights our model’s ability to preserve scene semantics and physical realism. Additional qualitative comparisons are provided in appendix A.1
+CogVideoX
+VideoREPA
+MoAlign
+Prompt: Glycerin from a clear glass is poured into a glass of water
+Figure 3: Qualitative results. MoAlign shows both glasses and a coherent pouring motion, while baselines miss key elements or exhibit inconsistent fluid behavior.
+6 Conclusion and Future Work
+In this work we presented a method for improving temporal coherence and physical plausibility in pretrained video diffusion models.
+Our pipeline called MoAlign is based on the trainable alignment of internal diffusion features to motion-specific representations extracted from original videos.
+We demonstrated that such representations result in better quality than general features extracted from a pretrained self-supervised video encoder.
+Also, we showed that such alignment works better if it prioritizes local vicinity of each frame over long-range temporal dependencies.
+We evaluated our approach with four recent and commonly used benchmarks, as well as a user preference study.
+In our experiments we found that several quality metrics were hurt for all finetuning-based methods that we tried.
+We attribute that to the limitations of our training dataset, and suggest that MoAlign may further benefit from better data curation.
+Nevertheless, our method demonstrated stronger resilience to shortcomings of the collected dataset than the baselines.
+As a downside of our method, we noted that sometimes it improves the physical commonsense at the expense of reduced motion in the generated videos.
+We consider this limitation as a viable direction for future work.
+References
+Assran et al. (2023)
+Mahmoud Assran, Quentin Duval, Ishan Misra, Piotr Bojanowski, Pascal Vincent, Michael Rabbat, Yann LeCun, and Nicolas Ballas.
+Self-supervised learning from images with a joint-embedding predictive architecture.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition, pp.  15619–15629, 2023.
+Bansal et al. (2025a)
+Hritik Bansal, Zongyu Lin, Tianyi Xie, Zeshun Zong, Michal Yarom, Yonatan Bitton, Chenfanfu Jiang, Yizhou Sun, Kai-Wei Chang, and Aditya Grover.
+Videophy: Evaluating physical commonsense for video generation.
+In The Thirteenth International Conference on Learning Representations, 2025a.
+URL https://openreview.net/forum?id=9D2QvO1uWj.
+Bansal et al. (2025b)
+Hritik Bansal, Clark Peng, Yonatan Bitton, Roman Goldenberg, Aditya Grover, and Kai-Wei Chang.
+Videophy-2: A challenging action-centric physical commonsense evaluation in video generation.
+arXiv preprint arXiv:2503.06800, 2025b.
+Bian et al. (2025)
+Yuxuan Bian, Ailing Zeng, Xuan Ju, Xian Liu, Zhaoyang Zhang, Wei Liu, and Qiang Xu.
+Motioncraft: Crafting whole-body motion with plug-and-play multimodal controls.
+In Proceedings of the AAAI Conference on Artificial Intelligence, volume 39, pp.  1880–1888, 2025.
+Blattmann et al. (2023a)
+Andreas Blattmann, Tim Dockhorn, Sumith Kulal, Daniel Mendelevitch, Maciej Kilian, Dominik Lorenz, Yam Levi, Zion English, Vikram Voleti, Adam Letts, et al.
+Stable video diffusion: Scaling latent video diffusion models to large datasets.
+arXiv preprint arXiv:2311.15127, 2023a.
+Blattmann et al. (2023b)
+Andreas Blattmann, Robin Rombach, Huan Ling, Tim Dockhorn, Seung Wook Kim, Sanja Fidler, and Karsten Kreis.
+Align your latents: High-resolution video synthesis with latent diffusion models.
+In Proceedings of the IEEE/CVF conference on computer vision and pattern recognition, pp.  22563–22575, 2023b.
+Chen et al. (2025a)
+Junsong Chen, Yuyang Zhao, Jincheng Yu, Ruihang Chu, Junyu Chen, Shuai Yang, Xianbang Wang, Yicheng Pan, Daquan Zhou, Huan Ling, et al.
+Sana-video: Efficient video generation with block linear diffusion transformer.
+arXiv preprint arXiv:2509.24695, 2025a.
+Chen et al. (2025b)
+Yunuo Chen, Junli Cao, Anil Kag, Vidit Goel, Sergei Korolev, Chenfanfu Jiang, Sergey Tulyakov, and Jian Ren.
+Towards physical understanding in video generation: A 3d point regularization approach.
+arXiv preprint arXiv:2502.03639, 2025b.
+Esser et al. (2023)
+Patrick Esser, Johnathan Chiu, Parmida Atighehchian, Jonathan Granskog, and Anastasis Germanidis.
+Structure and content-guided video synthesis with diffusion models.
+In Proceedings of the IEEE/CVF international conference on computer vision, pp.  7346–7356, 2023.
+Geng et al. (2025)
+Daniel Geng, Charles Herrmann, Junhwa Hur, Forrester Cole, Serena Zhang, Tobias Pfaff, Tatiana Lopez-Guevara, Yusuf Aytar, Michael Rubinstein, Chen Sun, et al.
+Motion prompting: Controlling video generation with motion trajectories.
+In Proceedings of the Computer Vision and Pattern Recognition Conference, pp.  1–12, 2025.
+Geyer et al. (2023)
+Michal Geyer, Omer Bar-Tal, Shai Bagon, and Tali Dekel.
+Tokenflow: Consistent diffusion features for consistent video editing.
+In The Twelfth International Conference on Learning Representations, 2023.
+Ghafoorian et al. (2025)
+Mohsen Ghafoorian, Denis Korzhenkov, and Amirhossein Habibian.
+Attention surgery: An efficient recipe to linearize your video diffusion transformer.
+arXiv preprint arXiv:2509.24899, 2025.
+Ho et al. (2022)
+Jonathan Ho, Tim Salimans, Alexey Gritsenko, William Chan, Mohammad Norouzi, and David J Fleet.
+Video diffusion models.
+Advances in neural information processing systems, 35:8633–8646, 2022.
+Hong et al. (2023)
+Wenyi Hong, Ming Ding, Wendi Zheng, Xinghan Liu, and Jie Tang.
+Cogvideo: Large-scale pretraining for text-to-video generation via transformers.
+In The Eleventh International Conference on Learning Representations, 2023.
+URL https://openreview.net/forum?id=rB6TpjAuSRy.
+Huang et al. (2024)
+Ziqi Huang, Yinan He, Jiashuo Yu, Fan Zhang, Chenyang Si, Yuming Jiang, Yuanhan Zhang, Tianxing Wu, Qingyang Jin, Nattapol Chanpaisit, et al.
+Vbench: Comprehensive benchmark suite for video generative models.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition, pp.  21807–21818, 2024.
+Hwang et al. (2025)
+Sungwon Hwang, Hyojin Jang, Kinam Kim, Minho Park, and Jaegul Choo.
+Cross-frame representation alignment for fine-tuning video diffusion models.
+arXiv preprint arXiv:2506.09229, 2025.
+Jin et al. (2025)
+Yang Jin, Zhicheng Sun, Ningyuan Li, Kun Xu, Kun Xu, Hao Jiang, Nan Zhuang, Quzhe Huang, Yang Song, Yadong MU, and Zhouchen Lin.
+Pyramidal flow matching for efficient video generative modeling.
+In The Thirteenth International Conference on Learning Representations, 2025.
+URL https://openreview.net/forum?id=66NzcRQuOq.
+Karjauv et al. (2024)
+Adil Karjauv, Noor Fathima, Ioannis Lelekas, Fatih Porikli, Amir Ghodrati, and Amirhossein Habibian.
+Movie: Mobile diffusion for video editing.
+arXiv preprint arXiv:2412.06578, 2024.
+Kim et al. (2025)
+Kinam Kim, Junha Hyung, and Jaegul Choo.
+Temporal in-context fine-tuning for versatile control of video diffusion models.
+arXiv preprint arXiv:2506.00996, 2025.
+Koroglu et al. (2025)
+Mathis Koroglu, Hugo Caselles-Dupré, Guillaume Jeanneret, and Matthieu Cord.
+Onlyflow: Optical flow based motion conditioning for video diffusion models.
+In Proceedings of the Computer Vision and Pattern Recognition Conference, pp.  6226–6236, 2025.
+Lab (2025)
+Tencent AI Lab.
+Hunyuanvideo: A systematic framework for large video generation model.
+arXiv preprint arXiv:2412.03603, 2025.
+URL https://arxiv.org/abs/2412.03603.
+Leng et al. (2025)
+Xingjian Leng, Jaskirat Singh, Yunzhong Hou, Zhenchang Xing, Saining Xie, and Liang Zheng.
+Repa-e: Unlocking vae for end-to-end tuning with latent diffusion transformers.
+In ICCV, 2025.
+Lew et al. (2025)
+Jaihyun Lew, Jooyoung Choi, Chaehun Shin, Dahuin Jung, and Sungroh Yoon.
+Disentangled motion modeling for video frame interpolation.
+In Proceedings of the AAAI Conference on Artificial Intelligence, volume 39, pp.  4607–4615, 2025.
+Lin et al. (2024a)
+Bin Lin, Yunyang Ge, Xinhua Cheng, et al.
+Open-sora plan: Open-source large video generation model.
+arXiv preprint arXiv:2412.00131, 2024a.
+URL https://arxiv.org/abs/2412.00131.
+Lin et al. (2024b)
+Jiajing Lin, Zhenzhong Wang, Yongjie Hou, Yuzhou Tang, and Min Jiang.
+Phy124: Fast physics-driven 4d content generation from a single image.
+arXiv preprint arXiv:2409.07179, 2024b.
+Lin et al. (2024c)
+Jiajing Lin, Zhenzhong Wang, Shu Jiang, Yongjie Hou, and Min Jiang.
+Phys4dgen: A physics-driven framework for controllable and efficient 4d content generation from a single image.
+arXiv e-prints, pp.  arXiv–2411, 2024c.
+Lin et al. (2025)
+Wang Lin, Liyu Jia, Wentao Hu, Kaihang Pan, Zhongqi Yue, Wei Zhao, Jingyuan Chen, Fei Wu, and Hanwang Zhang.
+Reasoning physical video generation with diffusion timestep tokens via reinforcement learning.
+arXiv preprint arXiv:2504.15932, 2025.
+Liu et al. (2024)
+Shaowei Liu, Zhongzheng Ren, Saurabh Gupta, and Shenlong Wang.
+Physgen: Rigid-body physics-grounded image-to-video generation.
+In European Conference on Computer Vision, pp.  360–378. Springer, 2024.
+Liu et al. (2025)
+Zhuoman Liu, Weicai Ye, Yan Luximon, Pengfei Wan, and Di Zhang.
+Unleashing the potential of multi-modal foundation models and video diffusion for 4d dynamic physical scene simulation.
+In Proceedings of the Computer Vision and Pattern Recognition Conference (CVPR), 2025.
+Montanaro et al. (2024)
+Antonio Montanaro, Luca Savant Aira, Emanuele Aiello, Diego Valsesia, and Enrico Magli.
+Motioncraft: Physics-based zero-shot video generation.
+Advances in Neural Information Processing Systems, 37:123155–123181, 2024.
+OpenAI (2024)
+OpenAI.
+Video generation models as world simulators, 2024.
+Shi et al. (2025)
+Qingyu Shi, Jianzong Wu, Jinbin Bai, Jiangning Zhang, Lu Qi, Yunhai Tong, and Xiangtai Li.
+Decouple and track: Benchmarking and improving video diffusion transformers for motion transfer.
+In ICCV, 2025.
+Terauchi & Yanai (2021)
+Kento Terauchi and Keiji Yanai.
+Pose sequence generation with a gcn and an initial pose generator.
+In Asian Conference on Pattern Recognition, pp.  417–430. Springer, 2021.
+Wan et al. (2025)
+Team Wan et al.
+Wan: Open and advanced large-scale video generative models.
+arXiv preprint arXiv:2503.20314, 2025.
+URL https://arxiv.org/abs/2503.20314.
+Wang et al. (2025)
+Jing Wang, Ao Ma, Ke Cao, Jun Zheng, Zhanjie Zhang, Jiasong Feng, Shanyuan Liu, Yuhang Ma, Bo Cheng, Dawei Leng, et al.
+Wisa: World simulator assistant for physics-aware text-to-video generation.
+arXiv preprint arXiv:2503.08153, 2025.
+Wang et al. (2023)
+Limin Wang, Bingkun Huang, Zhiyu Zhao, Zhan Tong, Yinan He, Yi Wang, Yali Wang, and Yu Qiao.
+Videomae v2: Scaling video masked autoencoders with dual masking.
+In Proceedings of the IEEE/CVF conference on computer vision and pattern recognition, pp.  14549–14560, 2023.
+Wang et al. (2021)
+Tan Wang, Zhongqi Yue, Jianqiang Huang, Qianru Sun, and Hanwang Zhang.
+Self-supervised learning disentangled group representation as feature.
+Advances in Neural Information Processing Systems, 34:18225–18240, 2021.
+Xie et al. (2024)
+Tianyi Xie, Zeshun Zong, Yuxing Qiu, Xuan Li, Yutao Feng, Yin Yang, and Chenfanfu Jiang.
+Physgaussian: Physics-integrated 3d gaussians for generative dynamics.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition, pp.  4389–4398, 2024.
+Xie et al. (2025)
+Tianyi Xie, Yiwei Zhao, Ying Jiang, and Chenfanfu Jiang.
+Physanimator: Physics-guided generative cartoon animation.
+In Proceedings of the Computer Vision and Pattern Recognition Conference, pp.  10793–10804, 2025.
+Xue et al. (2025)
+Qiyao Xue, Xiangyu Yin, Boyuan Yang, and Wei Gao.
+Phyt2v: Llm-guided iterative self-refinement for physics-grounded text-to-video generation.
+In Proceedings of the Computer Vision and Pattern Recognition Conference, pp.  18826–18836, 2025.
+Yahia et al. (2024)
+Haitam Ben Yahia, Denis Korzhenkov, Ioannis Lelekas, Amir Ghodrati, and Amirhossein Habibian.
+Mobile video diffusion.
+arXiv preprint arXiv:2412.07583, 2024.
+Yang et al. (2024)
+Haosen Yang, Deng Huang, Bin Wen, Jiannan Wu, Hongxun Yao, Yi Jiang, Xiatian Zhu, and Zehuan Yuan.
+Motionmae: Self-supervised video representation learning with motion-aware masked autoencoders.
+In BMVC, 2024.
+Yang et al. (2025a)
+Jiange Yang, Yansong Shi, Haoyi Zhu, Mingyu Liu, Kaijing Ma, Yating Wang, Gangshan Wu, Tong He, and Limin Wang.
+Como: Learning continuous latent motion from internet videos for scalable robot learning.
+arXiv preprint arXiv:2505.17006, 2025a.
+Yang et al. (2025b)
+Zhuoyi Yang, Jiayan Teng, Wendi Zheng, Ming Ding, Shiyu Huang, Jiazheng Xu, Yuanming Yang, Wenyi Hong, Xiaohan Zhang, Guanyu Feng, Da Yin, Yuxuan.Zhang, Weihan Wang, Yean Cheng, Bin Xu, Xiaotao Gu, Yuxiao Dong, and Jie Tang.
+Cogvideox: Text-to-video diffusion models with an expert transformer.
+In The Thirteenth International Conference on Learning Representations, 2025b.
+URL https://openreview.net/forum?id=LQzN6TRFg9.
+Yu et al. (2025)
+Sihyun Yu, Sangkyung Kwak, Huiwon Jang, Jongheon Jeong, Jonathan Huang, Jinwoo Shin, and Saining Xie.
+Representation alignment for generation: Training diffusion transformers is easier than you think.
+In The Thirteenth International Conference on Learning Representations, 2025.
+URL https://openreview.net/forum?id=DJSZGGZYVi.
+Zhang et al. (2025a)
+Lingyun Zhang, Yu Xie, Yanwei Fu, and Ping Chen.
+Concept replacer: Replacing sensitive concepts in diffusion models via precision localization.
+In Proceedings of the Computer Vision and Pattern Recognition Conference, pp.  8172–8181, 2025a.
+Zhang et al. (2024)
+Tianyuan Zhang, Hong-Xing Yu, Rundi Wu, Brandon Y Feng, Changxi Zheng, Noah Snavely, Jiajun Wu, and William T Freeman.
+Physdreamer: Physics-based interaction with 3d objects via video generation.
+In European Conference on Computer Vision, pp.  388–406. Springer, 2024.
+Zhang et al. (2025b)
+Xiangdong Zhang, Jiaqi Liao, Shaofeng Zhang, Fanqing Meng, Xiangpeng Wan, Junchi Yan, and Yu Cheng.
+Videorepa: Learning physics for video generation through relational alignment with foundation models.
+In NeurIPS, 2025b.
+Zhang et al. (2025c)
+Zhenghao Zhang, Junchao Liao, Menghao Li, Zuozhuo Dai, Bingxue Qiu, Siyu Zhu, Long Qin, and Weizhi Wang.
+Tora: Trajectory-oriented diffusion transformer for video generation.
+In Proceedings of the Computer Vision and Pattern Recognition Conference, pp.  2063–2073, 2025c.
+Zheng et al. (2025)
+Dian Zheng, Ziqi Huang, Hongbo Liu, Kai Zou, Yinan He, Fan Zhang, Yuanhan Zhang, Jingwen He, Wei-Shi Zheng, Yu Qiao, et al.
+Vbench-2.0: Advancing video generation benchmark suite for intrinsic faithfulness.
+arXiv preprint arXiv:2503.21755, 2025.
+Zhu et al. (2020)
+Yizhe Zhu, Martin Renqiang Min, Asim Kadav, and Hans Peter Graf.
+S3vae: Self-supervised sequential vae for representation disentanglement and data generation.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition, pp.  6538–6547, 2020.
+Appendix A Appendix
+CogVideoX
+VideoREPA
+MoAlign
+Prompt: A man is jumping
+CogVideoX
+VideoREPA
+MoAlign
+Prompt: A person is eating pudding with a spoon
+CogVideoX
+VideoREPA
+MoAlign
+Prompt: A person is squeezing ketchup onto a plate
+Figure A.1: Qualitative comparison across methods for three prompts. In the first video, our method (MoAlign) preserves realistic human motion without deformation. In the second, it captures accurate hand-mouth interaction while baselines fail to represent the subject. In the third, it models physically plausible ketchup flow, unlike the erratic behavior seen in baselines. See supplementary videos for full comparisons.
+The Appendix consists of the following sections:
+Qualitative results (Sec. A.1), VBench and VBench-2.0 full results (Sec. A.2), Stage 1 training details (Sec. A.3), and Stage 2 training details (Sec. A.4). Sec. A.5 provides details about usage of LLMs in this project.
+A.1 Qualitative Results
+We present qualitative comparisons in Figure A.1 across three scenarios involving human motion, object manipulation, and fluid dynamics. In each case, our method demonstrates superior temporal coherence and physical plausibility compared to existing baselines.
+In the first video, depicting a man jumping, our method produces smooth and anatomically consistent motion. The subject maintains realistic posture and limb articulation throughout the sequence. In contrast, both CogVideoX and VideoREPA exhibit noticeable distortions, including unnatural body twisting and implausible joint movements.
+In the second video, where a person is eating pudding with a spoon, our model accurately captures the interaction: the spoon visibly scoops pudding, and the subject’s mouth moves in coordination. The baselines fail to preserve this interaction — the person is either missing or the spoon disappears mid-sequence, breaking temporal and semantic consistency.
+In the third video, showing a man squeezing ketchup onto a plate, our method correctly models the accumulation of ketchup over time. The quantity on the plate increases as expected. Conversely, the baselines display erratic behavior: ketchup appears, disappears, and even flows back into the bottle, violating intuitive physical dynamics.
+To facilitate further comparison, we include eight video files in the supplementary material. Each file contains a grid of six videos arranged in two rows and three columns. Each row corresponds to a different prompt, and each column shows the output from one of the three methods: CogVideoX, VideoREPA, and our MoAlign. This layout allows viewers to easily compare the outputs across methods for the same prompt and observe differences in motion consistency, semantic fidelity, and physical realism.
+A.2 VBench and VBench-2.0 Results
+We present fine-grained results on the benchmarks in Tabs. A.2, A.2, A.5, A.5, and A.5.
+Table A.1: VBench results (part 1/2): consistency, motion, object-level metrics.
+Method
+Subject
+Consistency
+Background
+Consistency
+Temporal
+Flickering
+Motion
+Smoothness
+Dynamic
+Degree
+Aesthetic
+Quality
+Imaging
+Quality
+Object
+Class
+Multiple
+Objects
+Human
+Action
+CogVideoX-2B
+92.9
+94.7
+97.1
+97.6
+70.3
+62.9
+63.2
+86.8
+66.8
+97.2
+CogVideoX (FT)
+95.2
+96.0
+98.8
+98.2
+48.1
+62.5
+60.1
+88.8
+66.2
+96.2
+VideoREPA
+95.7
+96.3
+98.9
+98.2
+44.4
+63.2
+61.1
+88.2
+71.1
+96.2
+MoAlign (ours)
+95.8
+96.4
+99.0
+98.4
+42.2
+64.5
+64.5
+89.6
+75.2
+98.4
+Table A.2: VBench results (part 2/2): appearance, style, and overall scores.
+Method
+Color
+Spatial
+Relationship
+Scene
+Appearance
+Style
+Temporal
+Style
+Overall
+Consistency
+Quality
+Score
+Semantic
+Score
+Total
+Score
+CogVideoX-2B
+78.6
+71.8
+50.8
+24.5
+24.4
+26.7
+81.6
+76.6
+80.6
+CogVideoX (FT)
+84.4
+69.6
+52.4
+24.4
+24.4
+26.3
+81.1
+77.1
+80.3
+VideoREPA
+83.8
+69.1
+50.2
+24.6
+24.4
+26.4
+81.3
+77.2
+80.5
+MoAlign (ours)
+80.4
+75.4
+49.9
+24.2
+24.3
+26.4
+82.0
+78.2
+81.3
+Table A.3: VBench-2.0 results (part 1/3).
+Method
+Human
+Identity
+Dynamic Spatial
+Relationship
+Complex
+Landscape
+Instance
+Preservation
+Multi-View
+Consistency
+Human
+Clothes
+Dynamic
+Attribute
+Complex
+Plot
+CogVideoX-2B
+75.1
+19.8
+14.0
+84.8
+20.3
+85.6
+23.8
+8.1
+CogVideoX (FT)
+79.7
+18.8
+13.3
+91.8
+8.7
+88.1
+17.6
+9.2
+VideoREPA
+81.9
+22.2
+15.1
+92.4
+6.3
+90.4
+16.5
+8.5
+MoAlign
+80.6
+26.1
+16.2
+95.3
+10.0
+94.2
+16.5
+8.6
+Table A.4: VBench-2.0 results (part 2/3).
+Method
+Mechanics
+Human
+Anatomy
+Composition
+Human
+Interaction
+Motion
+Rationality
+Material
+Diversity
+Motion Order
+Understanding
+CogVideoX-2B
+64.2
+82.6
+55.6
+60.3
+35.6
+68.1
+50.0
+10.1
+CogVideoX (FT)
+57.5
+82.3
+54.9
+64.7
+29.9
+58.5
+62.6
+9.9
+VideoREPA
+55.6
+84.0
+55.6
+66.3
+30.5
+61.5
+58.2
+10.6
+MoAlign
+57.9
+85.3
+53.3
+64.7
+35.6
+64.6
+52.3
+8.9
+Table A.5: VBench-2.0 results (part 3/3).
+Method
+Camera
+Motion
+Thermotics
+Creativity
+Score
+Commonsense
+Score
+Controllability
+Score
+Human Fidelity
+Score
+Physics
+Score
+Total
+Score
+CogVideoX-2B
+49.7
+63.0
+52.8
+60.2
+26.6
+81.1
+53.9
+54.9
+CogVideoX (FT)
+45.7
+54.7
+58.7
+60.8
+25.6
+83.4
+44.9
+54.7
+VideoREPA
+42.3
+57.1
+56.9
+61.4
+25.9
+85.4
+45.1
+55.0
+MoAlign
+38.9
+62.8
+52.8
+65.5
+25.7
+86.7
+48.8
+55.9
+A.3 Stage 1 training details
+To learn a motion-centric representation disentangled from static appearance, we have a two-stage network to predict ground-truth optical flow from features extracted by a frozen VideoMAEv2 encoder. The encoder outputs token-level features of dimension 768768, which are passed through a 3D convolutional compressor that reduces them to a 6464-dimensional subspace. This compression network consists of two convolutional layers: the first is a temporal convolution with kernel size (3,1,1)(3,1,1) and padding (1,0,0)(1,0,0), which captures motion patterns across frames and maps the input to 256256 channels. The second is a pointwise (1×1×1)(1\times 1\times 1) convolution that compresses the channel dimension to 6464. Both layers are followed by SiLU activations. The input to this network is of shape [B,768,24,H,W][B,768,24,H,W], and the output is [B,64,24,H,W][B,64,24,H,W], representing our learned motion subspace optimized to retain dynamic structure while suppressing static semantics.
+The compressed features are then fed into a flow prediction network designed to regress dense optical flow maps. This network begins with a 3D convolution that refines the temporal resolution from 2424 to 2323 using a kernel of (2,3,3)(2,3,3) and padding (0,1,1)(0,1,1), followed by a ReLU activation. It then applies two stages of spatial upsampling using transposed convolutions: the first upsamples by 2×2\times with a kernel of (1,4,4)(1,4,4) and stride (1,2,2)(1,2,2), mapping to 3232 channels; the second upsamples again by 2×2\times to 1616 channels. Each transposed convolution is followed by a ReLU. A final 3D convolution with kernel size 33 and padding 11 produces the flow vectors with 22 output channels. The resulting tensor is interpolated to a fixed shape of [B,2,23,128,192][B,2,23,128,192] using trilinear interpolation, and then permuted to [B,23,2,128,192][B,23,2,128,192] for compatibility with the ground-truth flow format.
+The model is trained using L1 loss against RAFT-computed ground-truth flow, with all VideoMAEv2 weights kept frozen. We use the AdamW optimizer with a learning rate of 1×10−41\times 10^{-4}, β1=0.9\beta_{1}=0.9, β2=0.95\beta_{2}=0.95, and weight decay of 1×10−31\times 10^{-3}. Training is conducted for 50,00050{,}000 iterations on four NVIDIA H100 GPUs (80GB VRAM each), with a batch size of 128128 and mixed precision enabled via PyTorch AMP. Input videos are resized to 160×240160\times 240 and truncated to 4949 frames, with center cropping applied to ensure consistent input dimensions. Validation is performed every 10001000 steps using a held-out set.
+A.4 Stage 2 training details
+In the second stage, we align the latent features of the CogVideoX diffusion model to the motion-centric subspace learned in Stage 1. This is achieved by introducing a lightweight projection network that maps internal representations from CogVideoX to the same 6464-dimensional space used for motion supervision. Specifically, we extract hidden states from the 1818th MM-DiT block of CogVideoX and pass them through a temporal-spatial projection head. This head first applies a temporal convolution stack consisting of a (3,1,1)(3,1,1) 3D convolution followed by a SiLU activation, and then a pointwise (1×1×1)(1\times 1\times 1) convolution with another SiLU activation. These layers reduce the input channel dimension from 19201920 to 256256 and then to 6464, preserving temporal structure while compressing appearance information.
+After temporal processing, the features are interpolated along the time axis by a factor of 22 using trilinear interpolation. The resulting tensor is then passed through a spatial downsampling layer to match with the spatial dimension of the videomae compressed features. This layer is a single 3×33\times 3 convolution with stride 33. This operation reduces the spatial resolution by approximately 3×3\times, yielding a final output of shape that is compatible with the motion subspace.
+During training, we freeze the VideoMAEv2 encoder and the motion compressor from Stage 1, and optimize only the CogVideoX transformer and the projection head. The training objective combines the standard denoising loss from the diffusion model with a soft relational alignment loss that matches the pairwise similarity structure of the projected features to those from the motion subspace. We use a temporal weighting scheme with τ=10\tau=10 to emphasize long-range inter-frame consistency. The alignment loss is weighted by a factor of 0.50.5 and added to the diffusion loss. Training is performed using AdamW with a learning rate of 2×10−62\times 10^{-6}, batch size 3232, and mixed precision enabled. The model is trained for 40004000 steps on four NVIDIA H100 GPUs (80GB VRAM each), with validation conducted every 500500 steps using a held-out set of prompts.
+A.5 Use of Large Language Models
+We used Microsoft Copilot (a large language model) to aid in polishing the writing of this submission. The model was employed solely for improving clarity and readability; all ideas, technical content, and conclusions are our own.
+Experimental support, please
+view the build logs
+for errors. Generated by
+L
+A
+T
+E
+xml
+.
+Instructions for reporting errors
+We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile
+support. To report errors in the HTML that will help us improve conversion and rendering, choose any of the
+methods listed below:
+Click the "Report Issue" (
+) button, located in the page header.
+Tip: You can select the relevant text first, to include it in your report.
+Our team has already identified the following issues. We appreciate your time reviewing and reporting rendering errors we
+may not have found yet. Your efforts will help us improve the HTML versions for all readers, because disability
+should not be a barrier to accessing research. Thank you for your continued support in championing open access for
+all.
+Have a free development cycle? Help support accessibility at arXiv! Our collaborators at LaTeXML maintain a list of packages that need conversion, and welcome developer contributions.
+We gratefully acknowledge support from our major funders,
+member institutions, ,
+and all contributors.
+About ·
+Help ·
+Contact ·
+Subscribe ·
+Copyright ·
+Privacy ·
+Accessibility ·
+Operational Status (opens in new tab)

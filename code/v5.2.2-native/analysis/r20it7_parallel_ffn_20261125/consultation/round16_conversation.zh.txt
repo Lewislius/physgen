@@ -1,0 +1,28 @@
+===== round16_semantic_history.zh.txt =====
+继续共同候选讨论，当前72115训练已完成、正常40生成到约20，无新官方分数、四组16未开始；不改任务、不提交IT8。此前source-word-query原型已实际改为官方chat模板v2并通过小Qwen实际反向/精度/私有参数/完整词映射18cache检查，非质量证据。模板关闭指令控制保留system/user/assistant包裹、system正文置空，不插入新的实质中性提示。没有按样本切换request回退。
+
+新增视频证据：
+- VP011与VP017都要求unicycle，当前和native都生成前后两轮的自行车。
+- VP012要求mallet，当前和native都生成tennis racket；actual R确实写mallet/impact/rebound。
+- VP018要求chain拖拽heavy load，当前主要是工程车举/放铲斗，没有明确链条拖地外部重物，native也类似。
+- VP019请求thrown flight/wobble/off-target landing，但当前和native都停在尖端近景，没有落地。标枪看得清不是过程改善。
+- VP020手/衣领/领结比旧IT7更可辨，仍从已成形领结开始，主要调整，没有清楚完整系结步骤；领结纹理/形状也不稳定。
+- VP013确有瓶盖与瓶口分离，尚有不自然帽形变；VP016探针/虫/叶都保留，minimal twitch的低运动不能误判stall。
+不能只把这些归因“R公共化”；也不能仅凭normal归因双FFN。
+
+我去读了真实旧记录，不能把native caption LoRA从历史里当作未经试过的新发现：
+experiments/physical_content_v7/r11a_v2/DESIGN.zh.txt与既有67214评分：
+旧模型是shared-first-image I2V、all30 caption Q/K/V/O rank32，caption适配训400而SA/FFN LoRA只训272，与当前纯T2V不同。
+同16：normal SA3.0625/PC3.625/Joint4；text_adapter_off SA3.125/PC3.5/Joint3。
+实际变化仅002 SA normal2→off3；010与015 PC normal分别4/5→off3/4。故旧适配有PC/Joint贡献而没有SA净收益，不能用它担保新SA。不是新的Q/K-only-r16对照，也不是当前MQ成绩。
+
+我的具体取舍：完整源词在预训练Qwen私有尾层理解/增强，继续作为提取主候选；native caption Q/K LoRA-r16仅作语义协同候选，V/O冻结可让caption和物理原词锚点仍处在同一官方值基底，不新造文本值，也不恢复Qwen→caption bias。其作用是让“unicycle/mallet/lands/close-up”等请求词在物理模块参与后获得恰当读取。这个冻结的理由是两类内容的接口坐标一致性，不是冻结就安全。caption V/O解冻会给语义表达更多自由，但其原生值又和物理读出固定V/O锚点发生适配分离；而1600/400下是否值得暂无证据。
+
+请你具体选：新T2V中先 Q/K-only、全Q/K/V/O、还是不加caption LoRA？考虑旧实际得失、当前语义失误、源读取/执行如何配合，不要只附和我，也不要说一句原生值冻结就保画质。如果你有更好的合规语义—物理融合，给精确操作和预训练依据；不要恢复旧负收益routing/freevisual/跨帧邻域值/独立S预测器/回读head，不为工作量硬堆。
+
+再核对根基：新source-word-query仍可能学公共特征，不能以schema/mask/有梯度证明解决。我目前的正面设计是把逐词增强放到预训练语言尾层，原词身份和完整R上下文一同保留，再用同词native值与Qwen内容形成实际FFN条件；caption与physical从step1共同适配，过程只监督最终生成。还缺哪些具体、合规且有根据的设计才能让正确物理内容在画面上体现，而非公共修正？请给你最强的可执行建议，若它实际又是旧方案或会走视觉捷径，明确拒绝，别只给一项aux重建。
+
+最后诊断边界：当前swap是固定16依次whole-donor，既夹带donor request语境，也有物理近似的配对（如wood bending←ruler fracture、curb cycle←vehicle traction、drill←saw）。不能用同分单独证明不用R；但旧mean接近normal、主体擦除和off等证据仍严肃，不能拿此开脱。以后若R-only定稿，swap要真的仅换原完整R/其对应native词值，固定目标caption/time/noise，不故意损坏donor、无wrong训练margin；有用性首要是normal确实比off/mean有可见过程和共同指标收益，不是把wrong弄坏。
+
+仍只有两种具体FFN融合候选：现MQ的独立physical FFN条件-minus-同一reference，或C的当前native FFN增量实现；不存在未定义的B。等实际40/60/16再选，不预排IT9。目标同时40PC>=3.9 SA>=3.25 Joint>=13且质量/过程达标，不以PC假高分自我安慰。
+

@@ -1,0 +1,281 @@
+===== IT9_round73_full_size_entry.zh.txt =====
+第73轮：实际核验第72轮疑点，随后请审新全尺寸检查入口，至多3个真实问题。
+1）你的cat dtype报错判断不成立。实际PyTorch torch.cat(FP32,BF16)返回FP32，已运行验证；而且官方Wan rope_apply最后明确return torch.stack(output).float()，这里videoQ/K实际已经FP32，与物理Q/K相同。此前真实外层BF16组件/小整模型通过也包含此路径。不能按这个假bug额外降精度。
+2）实际本地Wan.modules.attention.flash_attention签名有softmax_scale，第127、143行分别原样传给Flash3/Flash2。不是别的fallback attention包装。CUDA256具体能力与误差仍须实际GPU验证；新入口用实际16个query对全部真实keys做kernel与显式FP32精度探针，不把全视频NxN展开，不分段生成。
+3）source_mean通过解析同值V attention得到相同结果，推理专用，没有训练梯度语义；报告已明确等价off，不拿它当新内容效用证明。enhancement_off仍用完整冻结R，报告同样已明确，并未声称关闭全部物理。
+4）实际cfg已有全部优化器/噪声键，没有当前KeyError。你建议的有限数范围校验合理，已补seed、sigma范围、weight_decay、gradient_clip；不堆新测试矩阵。
+以下新全尺寸入口尚未运行CUDA，仅--describe通过。它实际跑4次原1600/b4更新（标签1/2/3/201，201只是控制流程模拟不是训练201步），检查五层完整R增强/读取/物理pair实际梯度，并取各关键参数至少16个分散输出行、全部输入列验证实际更新。保留真实空T5支路与已存在process梯度范围校准、真实保存恢复、2步CFG有限值，不解码评分、不复用检查权重。你审查其逻辑是否与刚才真实模型一致，别把CPU单元检查当CUDA已通过。任何错误需具体给失败条件，不提新备选架构，不要求无价值的大评测。
+
+FILE experiments/physical_content_r20i10/check_full_model.py
+"""Disposable full-size IT10 integration check, never quality/score evidence.
+
+Uses the actual original data and production training/sampling APIs. A guard
+rejects the wrong GPU before any foundation is loaded. No check weights are
+retained or reused for formal training.
+"""
+import argparse
+import json
+import math
+from pathlib import Path
+import random
+import sys
+import time
+
+import torch
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT))
+from experiments.physical_content_r20i10.physical_content.factory import build_runtime, validate_config
+from experiments.physical_content_r20i10.physical_content.conditions import source_condition, swap_reasoning
+from experiments.physical_content_r20i10.runtime import TrainingSession
+from experiments.physical_content_r20i10.sampling import sample
+from experiments.physical_content_r20i9.check_full_model import checkpoint_roundtrip
+from experiments.physical_content_r20i9.physical_content.objectives import video_objective
+from experiments.physical_content_r20i7.physical_content.data import TrainingData, CachedReasoning
+from experiments.physical_content_r20i7.physical_content.objectives import flow_task
+from experiments.physical_content_r20i7.runtime import gpu_guard
+
+
+def initializers(model):
+    for depth, site in zip(model.sites, model.physical_sites):
+        native = model.wan.blocks[depth]
+        if hasattr(site, 'ffn'):
+            raise ValueError('A private physical FFN reappeared')
+        for name in ('q', 'k', 'v', 'o'):
+            actual, reference = getattr(site.reader, name), getattr(native.cross_attn, name)
+            torch.testing.assert_close(actual.weight, reference.weight.float(), atol=0, rtol=0)
+            if actual.weight.data_ptr() == reference.weight.data_ptr() or not actual.weight.requires_grad:
+                raise ValueError('Independent physical reader is aliased or frozen')
+    for depth, module in zip(model.association_sites, model.associations):
+        reference = model.wan.blocks[depth].self_attn.k.base.weight
+        torch.testing.assert_close(module.key.weight, reference.float(), atol=0, rtol=0)
+        if module.key.weight.data_ptr() == reference.data_ptr() or not module.key.weight.requires_grad:
+            raise ValueError('Destination physical K is aliased or frozen')
+        if bool(module.query.weight.count_nonzero()):
+            raise ValueError('The physical-query entry must initially be zero')
+    for enhancement in model.enhancements:
+        for name, value in model.extractor.foundation.layers[-1].named_parameters():
+            copied = dict(enhancement.block.named_parameters())[name]
+            torch.testing.assert_close(copied, value.float(), atol=0, rtol=0)
+            if copied.data_ptr() == value.data_ptr() or not copied.requires_grad:
+                raise ValueError('Complete-R enhancement is aliased or frozen')
+
+
+@torch.no_grad()
+def head_precision_probe(arguments):
+    """Actual kernel vs explicit FP32 on16 queries and ALL valid video keys.
+
+    This numerical probe does not partition a training or generation input.
+    Production continues to process the complete video in one attention.
+    """
+    from wan.modules.model import flash_attention, rope_apply
+    native, state, modulation, lengths, grid, freqs, context, read = arguments
+    attention = native.self_attn
+    shift, scale, *_ = (native.modulation.unsqueeze(0) + modulation.float()).unbind(2)
+    features = native.norm1(state).float() * (1 + scale) + shift
+    shape = (*state.shape[:2], attention.num_heads, attention.head_dim)
+    q = rope_apply(attention.norm_q(attention.q(features)).reshape(shape), grid, freqs)
+    k = rope_apply(attention.norm_k(attention.k(features)).reshape(shape), grid, freqs)
+    v = attention.v(features).reshape(shape)
+    indices = torch.linspace(0, int(lengths[0])-1, 16, device=q.device).long().unique()
+    q = q[:, indices]
+    original = flash_attention(q=q, k=k, v=v, k_lens=lengths,
+        window_size=attention.window_size, softmax_scale=1/math.sqrt(attention.head_dim))
+    expanded = flash_attention(q=torch.cat((q, torch.zeros_like(q)), -1),
+        k=torch.cat((k, torch.zeros_like(k)), -1),
+        v=torch.cat((v, torch.zeros_like(v)), -1), k_lens=lengths,
+        window_size=attention.window_size, softmax_scale=1/math.sqrt(attention.head_dim))[..., :attention.head_dim]
+    # The existing Flash wrapper converts all operands to BF16. Reference
+    # the same quantized inputs, accumulating the explicit small score in FP32.
+    with torch.autocast(state.device.type, enabled=False):
+        qf, kf, vf = (value.to(torch.bfloat16).float().transpose(1, 2) for value in (q, k, v))
+        logits = qf @ kf.transpose(-1, -2) / math.sqrt(attention.head_dim)
+        logits[..., int(lengths[0]):] = float('-inf')
+        reference = (logits.softmax(-1) @ vf).transpose(1, 2)
+        native_error = float((original.float()-reference).square().mean().sqrt())
+        expanded_error = float((expanded.float()-reference).square().mean().sqrt())
+        scale = float(reference.square().mean().sqrt())
+    if (not math.isfinite(expanded_error)
+            or expanded_error > max(2*native_error, 2e-5*max(scale, 1.))):
+        raise ValueError('Expanded-head CUDA error exceeds the measured native precision range')
+    return dict(queries=len(indices),all_valid_keys=int(lengths[0]),native_head_dim=attention.head_dim,
+        expanded_head_dim=2*attention.head_dim,reference_rms=scale,
+        original_vs_FP32_rms=native_error,expanded_vs_FP32_rms=expanded_error,
+        interpretation='Numerical CUDA interface evidence, not a perceptual quality bound')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--config', type=Path, required=True)
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--describe', action='store_true')
+    args = parser.parse_args()
+    cfg = json.loads(args.config.read_text())
+    validate_config(cfg)
+    if (cfg['model']['wan_width'], cfg['model']['qwen_width']) != (3072, 4096):
+        raise ValueError('Check the actual official full-size foundations')
+    if args.describe:
+        print(json.dumps(dict(schema=cfg['version'],actual_discarded_updates=4,
+            update_labels=[1, 2, 3, 201],original_samples=1600,batch=4,
+            full_foundations_loaded=False,check_weights_retained=False,formal_training_started=False)))
+        return
+    if args.output.exists():
+        raise FileExistsError('Preserve existing full-size evidence')
+    gpu = gpu_guard()
+    torch.set_num_threads(4)
+    torch.manual_seed(cfg['train']['seed'])
+    torch.cuda.manual_seed_all(cfg['train']['seed'])
+    random.seed(cfg['train']['seed'])
+    began = time.monotonic()
+    model, tokenizer = build_runtime(cfg)
+    model.train()
+    initializers(model)
+    data, evidence = TrainingData(cfg), CachedReasoning(cfg)
+    cached = torch.load(cfg['paths']['unconditional_text_cache'],map_location='cpu',weights_only=True)
+    null_text = cached['null_text'].float().to('cuda')
+    del cached
+    session = TrainingSession(model,cfg['train'],cfg['loss'],data,evidence,tokenizer,null_text)
+    item = data.get(0)
+    if tuple(item['latent'].shape) != (1, 48, 21, 30, 52):
+        raise ValueError('Check the real81-frame full-video geometry')
+    actual = source_condition(evidence.input(item))
+    if model.physical_knowledge_enabled:
+        actual, _, _ = session.physical_knowledge.attach(actual, item)
+    absent = source_condition(evidence.input(item, drop=True))
+    seconds = float(item['times'][0, -1]-item['times'][0, 0])
+    tokens = tokenizer(actual,target_request=item['caption'],presentation_seconds=seconds)
+    def prepare(mode='normal', source=actual, source_tokens=tokens):
+        return model.prepare_content(source,item['text'],video_times=item['times'],
+            target_request=item['caption'],source_tokens=source_tokens,mode=mode)
+    noise = torch.randn_like(item['latent'])
+    task = flow_task(item['latent'],noise,.5)
+    model.eval()
+    captured = []
+    handle = model.associations[0].register_forward_pre_hook(lambda module, arguments: captured.append(arguments))
+    try:
+        with torch.no_grad(), torch.autocast('cuda',dtype=torch.bfloat16,cache_enabled=False):
+            off = model(task.noisy,.5,prepare('off'))
+    finally:
+        handle.remove()
+    if len(captured) != 1:
+        raise ValueError('The null physical path did not use the common expanded backend')
+    with torch.autocast('cuda',dtype=torch.bfloat16,cache_enabled=False):
+        precision = head_precision_probe(captured.pop())
+    with torch.no_grad(), torch.autocast('cuda',dtype=torch.bfloat16,cache_enabled=False):
+        initial = model(task.noisy,.5,prepare())
+        torch.testing.assert_close(initial,off,atol=0,rtol=0)
+        count = math.prod(n//p for n,p in zip(item['latent'].shape[2:],model.wan.patch_size))
+        native = model.wan([task.noisy[0]],torch.full((1,count),500.,device='cuda'),[item['text']],count)[0][None]
+        native_error = dict(max=float((initial-native).abs().max()),
+            rms=float((initial-native).square().mean().sqrt()),native_rms=float(native.square().mean().sqrt()))
+        if native_error['rms'] > .01*max(native_error['native_rms'],1e-4):
+            raise ValueError('Initial complete prediction differs materially from the official native path')
+    del off, initial, native, task
+    named = dict(model.named_parameters())
+    watched = []
+    for index in range(5):
+        watched += [f'associations.{index}.query.weight', f'associations.{index}.key.weight',
+            f'physical_sites.{index}.reader.content.weight', f'physical_sites.{index}.reader.caption_query.weight',
+            f'physical_sites.{index}.reader.v.weight', f'physical_sites.{index}.reader.o.weight',
+            f'enhancements.{index}.block.self_attn.q_proj.weight', f'enhancements.{index}.block.mlp.up_proj.weight']
+    def sampled_rows(parameter):
+        return parameter.detach()[::max(1, parameter.shape[0]//16)]
+    rows = []
+    for label in (1, 2, 3, 201):
+        if label == 201:
+            session.completed, session.cursor = 200, 800
+        before = {name: sampled_rows(named[name]).clone() for name in watched}
+        row = session.step()
+        row['actual_optimizer_update_number'] = len(rows)+1
+        changes = {}
+        for name in watched:
+            delta = sampled_rows(named[name])-before[name]
+            changes[name] = dict(sampled_row_count=delta.shape[0],
+                changed=bool(delta.count_nonzero()),rms=float(delta.square().mean().sqrt()))
+        row['sampled_actual_parameter_updates'] = changes
+        if label == 201 and not all(value['changed'] for value in changes.values()):
+            raise ValueError('A declared path has gradients but no actual sampled parameter update')
+        del before, delta
+        rows.append(row)
+        if label >= 3:
+            for index in range(5):
+                for name in (f'associations.{index}.query.weight',f'associations.{index}.key.weight',
+                    f'physical_sites.{index}.reader.content.weight',f'physical_sites.{index}.reader.caption_query.weight',
+                    f'enhancements.{index}.block.self_attn.q_proj.weight',f'enhancements.{index}.block.mlp.up_proj.weight'):
+                    grad = named[name].grad
+                    if grad is None or not bool(torch.isfinite(grad).all()) or not float(grad.norm()) > 0:
+                        raise ValueError('Actual full-size generation misses this learned path: '+name)
+        print(f'Discarded check {len(rows)}/4, update label{label}, total={row["total"]:.5f}',flush=True)
+    resume = checkpoint_roundtrip(session,args.output.parent/'temporary_checks')
+    model.train()
+    selected_names = [f'physical_sites.{i}.reader.content.weight' for i in (0, 4)] + [
+        'associations.0.query.weight','wan.blocks.0.self_attn.v.lora_b']
+    selected = [named[name] for name in selected_names]
+    calibration = []
+    for sigma in (.1, .5):
+        task = flow_task(item['latent'],noise,sigma)
+        with torch.autocast('cuda',dtype=torch.bfloat16,cache_enabled=False):
+            prediction = model(task.noisy,sigma,prepare())
+            _, parts = video_objective(prediction,task,item['latent'],item['valid'],update=32,
+                process_weight=cfg['loss']['process']['weight'],process_warmup=cfg['loss']['process']['warmup_updates'])
+        gen = torch.autograd.grad(parts['generation'],selected,retain_graph=True)
+        proc = torch.autograd.grad(parts['weighted_process'],selected)
+        gradients = {}
+        for name, g, p in zip(selected_names,gen,proc):
+            if not bool(torch.isfinite(g).all() and torch.isfinite(p).all()) or not float(g.norm()) > 0 or not float(p.norm()) > 0:
+                raise ValueError('Generation/process does not reach an actual full-size path: '+name)
+            gradients[name] = dict(generation=float(g.norm()),process=float(p.norm()),ratio=float(p.norm()/g.norm()))
+        calibration.append(dict(sigma=sigma,gradients=gradients))
+        del prediction, parts, gen, proc, task
+    model.zero_grad(set_to_none=True)
+    task = flow_task(item['latent'],noise,.5)
+    with torch.autocast('cuda',dtype=torch.bfloat16,cache_enabled=False):
+        content = model.prepare_content(absent,null_text,video_times=item['times'],target_request='')
+        prediction = model(task.noisy,.5,content)
+        loss, _ = video_objective(prediction,task,item['latent'],item['valid'],update=32,physical_present=False)
+    loss.backward()
+    if not float(named['wan.blocks.0.self_attn.v.lora_b'].grad.norm()) > 0:
+        raise ValueError('Actual empty-T5 CFG arm does not update native visual LoRA')
+    if any(p.grad is not None for name,p in named.items() if not name.startswith('wan.')):
+        raise ValueError('Joint-null incorrectly executes learned physics')
+    model.zero_grad(set_to_none=True)
+    del content, prediction, loss
+    model.eval()
+    with torch.no_grad(), torch.autocast('cuda',dtype=torch.bfloat16,cache_enabled=False):
+        modes = {mode:model(task.noisy,.5,prepare(mode)) for mode in
+            ['normal','off','source_mean_values','physical_enhancement_off','semantic_query_off','physical_vo_initial']}
+        torch.testing.assert_close(modes['source_mean_values'],modes['off'],atol=0,rtol=0)
+        effects = {mode:float((prediction-modes['normal']).square().mean().sqrt())
+            for mode,prediction in modes.items() if mode != 'normal'}
+        if not all(bool(torch.isfinite(prediction).all()) for prediction in modes.values()):
+            raise ValueError('A full-size inference condition is nonfinite')
+        donor = source_condition(evidence.input(data.get(1)))
+        swapped = swap_reasoning(actual,donor)
+        other = tokenizer(swapped,target_request=item['caption'],presentation_seconds=seconds)
+        changed = model(task.noisy,.5,prepare(source=swapped,source_tokens=other))
+        effects['reasoning_swapped'] = float((changed-modes['normal']).square().mean().sqrt())
+        latent = sample(model,noise,actual,absent,item['text'],null_text,dict(steps=2,shift=5.,cfg=5.),
+            video_times=item['times'],target_request=item['caption'],tokenizer=tokenizer)
+        if not bool(torch.isfinite(latent).all()):
+            raise ValueError('Actual whole-video two-pass CFG sample is nonfinite')
+    report = dict(status='full_size_complete_R_pair_score_integration_passed',schema=cfg['version'],
+        runtime_configuration=cfg,actual_gpu=gpu,elapsed_seconds=time.monotonic()-began,
+        peak_gib=torch.cuda.max_memory_allocated()/2**30,head_precision=precision,
+        initial_native_prediction_error=native_error,initial_normal_and_off_exactly_equal=True,
+        original1600_batch4=True,actual_discarded_updates=4,update_labels=[1,2,3,201],
+        simulated_201_not_201_trained_updates=True,generation_updates=rows,
+        actual_parameter_update_scope='At least16 spread output rows and all input columns per critical matrix per site; full gradients checked separately',
+        process_gradients=calibration,checkpoint_roundtrip=resume,
+        source_mean_and_off_equal=True,actual_empty_T5_joint_null_updates_native_only=True,
+        inference_prediction_rms_changes=effects,full_size_two_step_CFG_finite=True,
+        learned_parameters=sum(named[name].numel() for name in model.learned_names),
+        check_weights_retained=False,formal_training_started=False,video_quality_or_metrics_proven=False)
+    args.output.parent.mkdir(parents=True,exist_ok=True)
+    args.output.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
+    print(json.dumps({key:report[key] for key in ['status','actual_gpu','peak_gib','learned_parameters']}),flush=True)
+
+
+if __name__ == '__main__':
+    main()
+

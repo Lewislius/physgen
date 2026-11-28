@@ -1,0 +1,27 @@
+用户刚明确撤回IT10的全部设计，要求只在已评测IT9基础上完善。IT10检查72239已从QUEUED取消，零训练。不得改名恢复完整R/no-MQ/独立physical-pair分数等IT10架构；只保留用户明确选择的Qwen复制层输入位置修正。现有A72214、B恢复72238保留，不能动旧源码/缓存/权重/视频。现在共同设计IT9修正版，不提交新训练直到具体设计和代码检查完成。
+
+用户问：B normal/off/swap的PC均为4，是否物理分支不够强，如何有效增强且协调画质/SA/Joint？目标固定40同时PC>=3.9、SA>=3.25、Joint>=13，画面至少原生水平；1600/batch4/200+200，Wan2.2固定，仍95%joint5%joint-null、两路CFG5。最终600等要过40质量门槛，不能新大评测。
+
+实际证据：B paired16 normal3.25/4/J5，off3/4/J3，swap3.1875/4/J5。PC normal相对off或swap各3升3降10平。normal相对off SA4升0降12平，J+2。这是这16没有净PC收益，不是“每例完全相同/分支绝对无效”。native16 3.0625/4.25/J3；off仍有联合训练视觉LoRA，并非独立LoRA-only，不能把nativePC优势全部归为画面更简单/评估器，也不能已证实LoRA坏。固定40原生3.05/3.85/J7，A3.1/3.675/J9，B3.1/3.75/J10；未达目标。
+
+A law-on完整控制16：normal3/4/J4，off3.0625/3.9375/J4，swap3.0625/4.0625/J3，mean3.0625/3.875/J3，readerV/O恢复初值2.9375/4.125/J3，循环关闭2.875/4.0625/J2。A换R仍保留正确law；B从无law，不可跨A/B归因law。B其余控制尚待恢复补齐。不要虚构逐层推理deltaRMS；现有只有全局预测变化/训练梯度。source_mean仍保留当前例的推理内容。当前评测全用同一expanded prompt，没做short/expanded控制；不能因此认定caption压住R。
+
+画面实际已逐帧缩略看原生40+A60+B60和120控制视频。共同失败：木条直着抬而非弓形；尺子无连续弯曲后断裂；瓶盖不移除；独轮车生成自行车；汽车沿墙开不撞；气球不膨胀；玻璃未明确整片抬起；刷漆把栏杆空隙涂成整片绿。少数新增额外小腿/槌头分离已核原尺寸。A关闭循环在VP038工具/栅栏显著更糊，正常较清楚，但正常仍涂平缝隙，PC5不是真物理。不能以增加PC5交换主体/动作消失。
+
+IT9实际计算（不是先前已否决IT7输入FFN版本）：
+1) 冻结Qwen两个独立64MQ：request+R给语义MQ，仅调物理查询；独立R-only给物理MQ，保留完整R原文memory。A可选law独立读，B全无law。原始Qwen不训练。五层增强器各自复制Qwen最后层Q/K/V/O、norm和SwiGLU，MQ每轮重读完整R并更新两轮，输出是实际R读取，不是自由MQ残差；然后原R词地址从64条件融合取内容。这不是“逐词因果”。
+2) 已确认输入接口：extractor目前返回Qwen.last_hidden_state（最后层之后且finalnorm后的特征），却送进复制的最后层input_norm/QKVO。将修为physicalMQ、完整R memory、融合地址用最后decoder的真实输入hidden_states[-2]；contextualMQ因进入新跨模型映射而继续finalnormalized输出，避免无必要改变语义路径。保持MQ64+64与既有记忆/骨架，不采用被撤回IT10。
+3) 物理读取（各Wan深度独立全宽）：key=N_R+key_update(C_R)，value=V_l(N_R * E_l(C_R))，video当前位置query也可读contextual64得到query_addition。V/O本来就已可训练且同层Wan初始化，无额外bias。E初始0，是唯一中性入口。不能再提“打开V/O”冒充新改动。Qwen执行内容由增强/融合而来，native词值是乘法载体。
+4) 私有物理FFN与原生FFN独立，同层Wan初始化。令u=LN_phi(h)*(1+fc)+fs，du=[LN_phi(h+read)-LN_phi(h)]*(1+fc)，a=Wup_phi u，da=Wup_phi du。delta=Wdown_phi[GELU(a+da)-GELU(a)]*fg。两项均用当前私有参数且双向反传，无source时严格0。原生FFN照常。这个h+read经LN会消掉均值和沿h的缩放方向，无法仅从read幅度判断响应强弱；不声称已测是主因。
+5) 同一read再给真实下一层nativeSA的Q增量：dq=Wq_private[LN(h_next+read)-LN(h_next)]*(1+native_scale)，过当前norm_q的FP32响应差；nativeK/V/O照常。不是IT10额外pair分数，没有物理双QK点积。两个注入动作共用read。
+6) FM.8+细粒tail.2+已有actual-state normalizedKL过程.1，warmup32。后者含空间/相邻实状态，不是接触标签，不新加未来任务。LoRA从1 joint训练。
+
+GPT当前具体判断和候选，供你推翻/改进：
+A. 必须先实际修正Qwen输入匹配，保持语义MQ分支不无故变化，并测真实尾层input hook对齐、MQ梯度和原基础权重冻结。它不自动解决PC，但不能带已知输入不匹配继续加容量。
+B. 不是把现有delta乘2或提高CFG。需要判断“只有逐位置物理FFN+下一层Q改变”是否能把推理内容执行成可见过程。一个待你批判的实质方向是让独立物理副本具备预训练Wan的实际时空交互，在同一当前参数的条件/无条件计算之间取差，再让本层FFN转成响应，而不是新增随机全视频混合器。风险是额外全视频值混合正是历史负收益族，成本和颜色结构影响不能回避；若不能给出与旧IT2/IT6/fullmix失败不同的有效机制，应拒绝。
+C. 另一待批判方向是取消native_R逐通道乘法对Qwen内容的符号/尺度扭曲，改为由完整推理形成适配Wan的条件，仍通过原生语言载体和独立物理FFN执行。只“native+Qwen残差”以前用过，并不足以构成新物理执行设计；也可能重演IT7自由值写入，不可轻率选。
+D. 上述两项不默认采纳。你必须提出你自己的具体有依据的增强/融合/注入设计，可修改IT9物理支路，但必须解释为何能提升PC的接触/结果/完成度且不重演自由视觉写入。允许有用Expert/已核实物理概念标签作为参考，但不能造k类槽/对象/接触/事件token、硬阶段、未知因果标签，也不能把完整原始R压没。不要只给诊断清单或再说大模型更多数据。
+
+约束：无物体槽/框/轨迹/光流/帧差分/RGB损失/物理教师/蒸馏/RL/critic/评分奖励/margin/ranking/末态额外FM/前清后纯噪声/独立未来预测器。无gate/clamp/RMS上限/正交硬零均值/幅度回退，无sigma物理强度调度。旧local_execution/caption routing/free visual/detailhead/无约束全视频混合不能机械恢复。已被用户否决NativeContentInteraction（视觉FFN激活乘来源向量）不能改名回来。所有模块功能命名，不叫算子/网络模块；用常见中文。
+
+请最多1800中文字：先纠正强度推论，再与GPT两个候选逐个辩论，提出你自己的1个具体优先设计（给出能落地的计算、初始化、训练信号、成本与失败方式）。不要承诺虚构达标概率，也不要把单元梯度当物理收益。我们随后继续对话选同一个IT9修正版。

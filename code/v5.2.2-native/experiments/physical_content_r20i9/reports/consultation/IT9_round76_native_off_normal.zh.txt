@@ -1,0 +1,19 @@
+继续共同设计同一个已实现的IT10候选，不另开版本，不修改正在排队72239的冻结检查源码。
+
+用户刚再次追问：为什么A/B40的PC低于匹配原生？我补做了原生→off→normal的实际配对分解，全部相同扩写caption/原FP32noise/CFG5/Euler50/81帧24fps，off保留各自训练后的native visual LoRA。
+固定40：native SA3.05/PC3.85/J7；A3.1/3.675/J9；B3.1/3.75/J10。A PC4胜11负25平（总分少7），B3胜7负30平（少4）。
+同一固定16：native3.0625/4.25/J3；Aoff3.0625/3.9375/J4，Anormal3.00/4.00/J4；Boff3.00/4.00/J3，Bnormal3.25/4.00/J5。
+因此推理时物理分支并非唯一退分位置。B开启物理有SA+0.25/J+2但PC净0；A只补回1个PC总分，SA少1、J不变。off不是独立训练LoRA-only模型，所以不能直接推断“LoRA本身有害”或声称已证实补偿机制。
+
+额外画面边界：许多原生高PC例也缺动作，B004裂口较明显、B019末段更接近直杆，却PC各比native低1；B008有额外小腿、B012槌头分离却未由PC完整反映。不能以评分噪声抹掉当前失败，也不能把每个1分差当已证实视觉退化。多数指定接触/作用/结果在三组都没有完成。当前source_read梯度约0.06而privateFFN约0.007，不可套旧IT7的cycle0.93/write-read44x根因。
+
+GPT的具体判断/候选：联合nativeLoRA的一个可能压力来自私有FFN差分和旧Q增量对视觉状态的改写，主干可能与其共同适配；这只是机制假设。当前IT10已删除这两条执行，改完整R双向增强（5份独立Qwen最后层，从真实prefinal输入，两轮）→同R原生语言值N_R+独立全宽E(C_R)→实际native caption更新c_i参与查询→在下一层真正原生SA加入纯物理pair A(read_i)·B(read_j)，没有视觉-物理QK交叉项，原生视频V/O/FFN承载生成。A零/B同层nativeK初值；constant-read在实际softmax中等于off，没有公共FFN外观写入。所有native视觉LoRA和物理参数仍从第一步在同一优化器；A1/reader2/增强3步实际学习。主FM.8/tail.2+现有normalized spatial/joint-state-pair process.1，仍对实际最终预测并同时回传nativeLoRA与物理模块。原1600/batch4/200+200/95joint5joint-null/CFG5不变。
+
+我倾向不凭off退分再加入冻结、降低nativeLoRA或伪“质量保护”损失，因为这些没有独立证据；应检验新内容/执行是否让联合适配不再依赖公共外观修正。但是这一版仍可能学习错误的物理关联，nativeLoRA也仍可能偏离基座，不能说删私有FFN就已经解决。
+
+请你作为共同设计者具体评估（最多1800字）：
+1. 这项原生/off/normal新证据，是否迫使我们在正式400前对IT10作一个真正必要、符合限制的架构/训练修正？若有，给明确数据流/梯度/实际生成用途，说明相比已经实现的候选新增解决了什么，不能靠冻更多/调小强度/关分支。若没有新依据，请直接解释目前候选为何是对联合适配压力的实质修正，以及哪一项风险仍只能由自身真实结果检验，不要为增加工作量硬造模块。
+2. 你是否同意保留nativeLoRA从首步与physics共同训练，而不从这组off结果武断恢复旧的200步只训物理？说明依据与风险，不报拍脑袋收益概率。
+3. 只用已声明normal40/60和off/swapped/enhancement_off/semantic_query_off四组16，如何区分新版本的原生路径退分、物理净收益、具体R收益？没有控制40、没有swap×semantic_off交叉组，不要推断它们；原生比较40由39条匹配旧视频+修正VP040新视频组成。输入4条修订的收益不全算架构。是否需要改变候选必须依据真实问题，不只继续检查维度。
+
+限制：no NativeContentInteraction（已被用户否决），无自由visual MLP/旧负收益local_execution/caption routing/detail head/σ调度；不加gate/clamp/输出限幅/硬去均值正交、wrong-margin、RGB/帧差、教师蒸馏、critic/RL、前清后噪任务、轨迹框/物体事件slot。完整R不丢，不把单词叫物理因果，不新增全量Qwen预处理/下载。当前没有任何IT10质量/评分，72239仍排队、未正式训练。最多IT10。

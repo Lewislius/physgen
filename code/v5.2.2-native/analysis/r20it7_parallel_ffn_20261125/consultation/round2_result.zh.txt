@@ -1,0 +1,59 @@
+先撤回上一轮主推 A：冻结原生视觉 LoRA、3072/14336→64 内容瓶颈、把 \(U'=U+CW_O\) 说成非输入偏移、私加 learned null/pair dropout、手工连接词 pair、欠拟合降 rank、把 60 误当帧数、把冻结基座当 SA 保证——这些都不成立。下面不再维护 A。
+
+**对 A–E 的结论**
+
+A. 不够。若 \(G\) 是帧级池化后加到 K，所有空间位置共享同一场景偏置，容易变成“主体存在性/全局外观”路由；地址可把原生值选错，画面仍可能绕过 reasoning。修正只能是：\(G\) 只进每词 query residual，K/V 只用原生 \(N_k\)，最终读 \(m\) 用每位置 \(h_{t,n}\)，不做帧平均。仍不保证；swap-G 不掉即失败。
+
+B. 双向关系不是因果信息，只是状态条件 reader；新增的是选择性，不是因果标签。跨时间同词关联会错绑重复词、多实例、左右手/相似物体；无 slot 无法保证。最强反例：两个相似物体互相污染 \(G\)，\(m\) 路由到错词，值仍是原生，语义却错。它可能只是更复杂 reader；只有 swap-G、mean-m、词序打乱能证伪。
+
+C. 线性 \(g\) 若标量就是公共增益；全 14336 通道可减轻但不能消除公共均值。线性化去掉 GELU 二阶项，可能弱于旧非线性响应；无界 \(g\) 可放大并擦除。实质改善只能是：\(g\in\mathbb R^{14336}\) 逐位置、独立 U/D 原生初始化、单侧零初始化保证恒等起点、U/D 独立训练；不能靠 gate/clamp。最强反例仍是 \(g\) 均值通道大，delta 成全局外观偏移，主体消失但 PC 高。
+
+D. 单视频-单caption-单reasoning 没有因果标签；FM 可忽略 R。我不加掩词重构/对比/错误条件监督：它们只能学语言先验或公共统计，400 步下更危险。提高利用率的实际路径是执行重构：Qwen 只做地址、native 值做内容、每位置查询、全词数据驱动关系、物理输出侧。若 swap-G/mean-m 不掉，判失败；这不是保证。
+
+E. 语义支路应只重路由原生 reasoning 值，不新增自由视觉 value；它可把 caption 缺的动作/结果词带入 attention，帮助 SA/PC。但它可能只学通用细节增益，SA 升 PC 不升；或过强擦除。物理支路独立输出侧，避免语义支路独自承担 PC。最强反例：caption 已含全部物体，reasoning 冗余，语义支路退化为 detail boost，SA/PC 交换。
+
+**主推：对上方计算的实质修正（原生值路由 + 输出侧全通道物理算子）**
+
+站点 \(l\)：\(x_j=n_j+P_lq_j\)，\(P_l\in\mathbb R^{3072\times4096}\)，全宽；用已缓存同词对做岭回归初始化 \(P_l\)，再训练，不新增数据。所有 attention 用 24 头×128，不做 64 维全局瓶颈。
+
+视频证据：
+\[
+g_{t,j}=\sum_n \mathrm{softmax}_n\frac{\langle h_{t,n}W_Q,x_jW_K\rangle}{\sqrt{128}}h_{t,n}W_V .
+\]
+同词跨时间：
+\[
+\tilde g_{t,j}=g_{t,j}+\sum_{t'}\mathrm{softmax}_{t'}\frac{\langle g_{t,j}W_{tq},g_{t',j}W_{tk}\rangle}{\sqrt{128}}g_{t',j}W_{tv}.
+\]
+有向词关系：
+\[
+e_{t,j}=\sum_k \mathrm{softmax}_k\frac{\langle x_jW_{q1}+\tilde g_{t,j}W_g,\;n_kW_{k1}\rangle}{\sqrt{128}}n_k .
+\]
+这里 Qwen/\(G\) 只进地址，值只用原生 \(n_k\)，不是自由向量写入。当前视频位置读关系：
+\[
+m_{t,n}=\sum_j \mathrm{softmax}_j\frac{\langle h_{t,n}W_{q2},e_{t,j}W_{k2}\rangle}{\sqrt{128}}e_{t,j}W_{v2}.
+\]
+语义支路只把原生 reasoning 值加回：
+\[
+s_{t,n}=\sum_j \beta_{t,n,j}n_j,\quad
+\beta_{t,n,j}=\mathrm{softmax}_j\frac{\langle h_{t,n}W_{q3},e_{t,j}W_{k3}\rangle}{\sqrt{128}}.
+\]
+\(s\) 加回原生 cross-attention 输出，输出投影零初始化；Qwen/\(G\) 只进 \(\beta\)，不作为新画面 value。
+
+物理支路独立、输出侧：
+\[
+a_{t,n}=\mathrm{GELU}(U_{\rm phys}h_{t,n}),\quad
+g_{t,n}=M_l(m_{t,n})\in\mathbb R^{14336},
+\]
+\[
+\delta_{t,n}=D_{\rm phys}(a_{t,n}\odot g_{t,n}),\quad
+y_{t,n}=y_{\rm nat}(h_{t,n})+\delta_{t,n}.
+\]
+\(U_{\rm phys}/D_{\rm phys}\) 从原生 up/down 初始化并独立训练；\(M_l\) 无 bias；\(g\) 零初始化，\(D\) 非零，保证初始恒等但不是推理回退；无 gate/clamp。原生 FFN 输入不额外加物理条件。保持 95% joint / 5% joint-null，匹配原两路 CFG5；用真实空字符串 T5 编码，不学 null；不加 pair dropout；原生视觉 LoRA 与物理模块从第一步联合训练。
+
+监督沿用 FM/tail 和最终 latent 相邻状态 process KL，不新增物理标签、不做 RGB/帧差。
+
+参数与计算：\(P_l\) 约 12.6M/层，全宽 attention 约 37M/层，\(M_l\) 约 44M/层，U/D 约 88M/层（原生初始化）；总新增约 0.7–0.9B。前向多约 3 次 3072 维 attention 和 1 次 14336 通道乘加。400 更新=1600 样本只够学低秩路由和粗修正，不能学新物理；若 \(m\) 近均匀或 swap-G 无差，应判失败。
+
+最强反例：\(g\) 的公共均值通道主导，delta 成全局外观偏移，出现空白墙/主体消失但 PC 高；跨时间同词把不同实例混在一起；语义支路只学通用细节增益，SA/PC 交换。必须人工拒绝任何高 PC 但空白/主体消失的点。最少证伪：同 checkpoint 固定 40，做 swap-G、mean-m、Qwen-only/native-only、16 paired 与全 40/60 的 normal/off/swapped/mean。
+
+与 IT7 的增量：Qwen 不进 FFN 输入 value，只做地址；物理在输出侧独立通道，不是 \(up(h)+up(read)\) 的输入偏移。与在训 MQ 的增量：MQ 是同词 native V 乘 Qwen 内容并复制完整 FFN；这里 Qwen 只做跨词原生值路由，\(g\) 是逐位置全 14336 通道调制。复制 FFN 本身不是创新；若 swap-G/mean-m 不掉，额外价值就是零。

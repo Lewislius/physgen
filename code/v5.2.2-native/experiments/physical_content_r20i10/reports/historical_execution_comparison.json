@@ -1,0 +1,287 @@
+{
+  "utc": "2026-11-27T21:09:09.282386+00:00",
+  "scope": "Historical implementation and measured control evidence for next iteration; no running architecture changed.",
+  "BT_new": {
+    "source": {
+      "physical_content/architecture.py": {
+        "snapshot": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20bt_new/snapshots/20261117T161215Z/physical_content/architecture.py",
+        "exists": true,
+        "workspace_matches_snapshot": true
+      },
+      "physical_content/video_branch.py": {
+        "snapshot": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20bt_new/snapshots/20261117T161215Z/physical_content/video_branch.py",
+        "exists": true,
+        "workspace_matches_snapshot": true
+      },
+      "physical_content/native_residual.py": {
+        "snapshot": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20bt_new/snapshots/20261117T161215Z/physical_content/native_residual.py",
+        "exists": true,
+        "workspace_matches_snapshot": true
+      }
+    },
+    "observed_mechanism": "Five independent same-depth private full video blocks at2/8/14/20/26. Each processes the actual corresponding native input. No serial physical stream. A learned output map writes each entire private state after the native block.",
+    "physical_condition_off": "Disables the C read but retains private video attention/caption/FFN/output.",
+    "paired16": {
+      "normal_sa": 3.375,
+      "normal_pc": 3.9375,
+      "normal_joint": 7,
+      "condition_off_sa": 3.3125,
+      "condition_off_pc": 4.0,
+      "condition_off_joint": 7,
+      "all_physics_off_sa": 3.125,
+      "all_physics_off_pc": 3.875,
+      "all_physics_off_joint": 4
+    },
+    "interpretation": "Additional video processing has a measurable combined benefit. These16 controls do not isolate a positive PC contribution from the physical C content.",
+    "initialization_learning_path": "Both the whole-state output and direct conditional output start at zero; generic video writing can begin before nested source execution learns."
+  },
+  "FT": {
+    "source": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20f/physical_content/grounded_physics.py",
+    "observed_mechanism": "Private video block evaluated with and without source-conditioned Q/K; optional video-to-source pooling feedback. Difference is added after native execution.",
+    "measured_video_binding_off": "Same paired16 SA3.25, PC3.9375 normal versus4.0 with binding off, sameJoint5; no isolated positive PC evidence for this feedback."
+  },
+  "GT": {
+    "source": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20g/physical_content/grounded_physics.py",
+    "observed_mechanism": "FT-style private reference-relative execution; removes video-to-source pooling, adds source modulation of native FFN features.",
+    "measured_features": "Paired16 normalPC4.125 vs4.0 with feature execution off; normalSA3.0625 vs3.1875. This is a PC/SA tradeoff, not uniform gain."
+  },
+  "DT": {
+    "source_snapshot": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20d/snapshots/20261115T221021Z",
+    "verified_workspace_matches_snapshot": [
+      "physical_content/architecture.py",
+      "physical_content/native_physics_attention.py"
+    ],
+    "scores_source": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20d/reports/final_decision.json",
+    "observed_mechanism": "Physical read multiplies the local native Q/K, then independent zero-initialized full-width maps change Q/K before native RMS normalization and RoPE. Native video V/O, caption attention and FFN execute once; no physical FFN feature modulation.",
+    "reported_training_and_text": "Its design records first128 physical-only then272 with native video LoRA; v5 text uses original-caption excerpts rather than additional generated physical laws. The snapshot mechanism is verified, but this entry does not independently revalidate all historical text caches.",
+    "main40": {
+      "sa": 3.025,
+      "pc": 3.55,
+      "joint": 9
+    },
+    "paired16": {
+      "normal": {
+        "sa": 3.25,
+        "pc": 3.8125,
+        "joint": 5
+      },
+      "off": {
+        "sa": 3.0,
+        "pc": 3.8125,
+        "joint": 4
+      },
+      "reasoning_swapped": {
+        "sa": 3.0625,
+        "pc": 3.625,
+        "joint": 3
+      }
+    },
+    "interpretation": "Native-attention conditioning is historical, not a new invention. Correct-condition versus swapped scores differ, but normal versus off PC is unchanged. The branch can be condition-sensitive without producing a positive net PC effect; do not equate sensitivity with physical benefit.",
+    "difference_from_current_IT10": "Current IT10 uses complete reasoning-only online frozen Qwen encoding, its copied last-layer enhancement, native reasoning values modulated by that content, actual native Q/K projections plus FFN feature execution, full training of five actual native SA/FFN blocks, and joint learning from the first update. These are real differences, not an isolated experiment demonstrating which change fixes DT.",
+    "followup_implication": "Current physical_attention_off and physical_features_off controls must establish whether both execution roles contribute to useful visible processes. If only semantic appearance changes, further widening the same attention route has no established basis. Do not modify a live run or predeclare the next formal architecture from this comparison."
+  },
+  "current_IT10": {
+    "source": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i10/snapshots/fresh400_1600_joint_blk96_20261127T185145Z",
+    "measured_status": "formally training; step100 four-case visual review completed, subjects retained but requested processes remain incomplete; final quality and metric gains not measured",
+    "changes": "Native video adaptation uses the actual five generation blocks. A content-conditioned reader feeds their actual attention and FFN, with no additional whole-video-output branch. Qwen content projection receives the first generation update; upstream source/reader receive gradients from the second update.",
+    "remaining_question": "The adapted native generator may still explain gains without using specific reasoning. Compare normal/off/swapped/source-mean and actual action processes; connectivity does not settle this."
+  },
+  "model_weights_changed": false,
+  "training_changed": false,
+  "ET": {
+    "source_snapshot": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20e/snapshots/20261116T015816Z",
+    "verified_workspace_matches_snapshot": [
+      "physical_content/architecture.py",
+      "physical_content/native_physics_execution.py"
+    ],
+    "main40": {
+      "sa": 3.025,
+      "pc": 3.425,
+      "joint": 8
+    },
+    "paired16": {
+      "physical_feature_off": {
+        "source": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20e/inference_outputs/r20et_native_physical_execution400/step0400_seed42/controls/physical_feature_off/videophy40/scores.json",
+        "normal": {
+          "sa": 3.125,
+          "pc": 3.625,
+          "joint": 4
+        },
+        "control": {
+          "sa": 3.125,
+          "pc": 3.8125,
+          "joint": 4
+        },
+        "pc_wins": 1,
+        "pc_ties": 11,
+        "pc_losses": 4
+      },
+      "no_c": {
+        "source": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20e/inference_outputs/r20et_native_physical_execution400/step0400_seed42/controls/no_c/videophy40/scores.json",
+        "normal": {
+          "sa": 3.125,
+          "pc": 3.625,
+          "joint": 4
+        },
+        "control": {
+          "sa": 3.125,
+          "pc": 3.875,
+          "joint": 3
+        },
+        "pc_wins": 3,
+        "pc_ties": 6,
+        "pc_losses": 7
+      },
+      "reasoning_swapped": {
+        "source": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20e/inference_outputs/r20et_native_physical_execution400/step0400_seed42/controls/reasoning_swapped/videophy40/scores.json",
+        "normal": {
+          "sa": 3.125,
+          "pc": 3.625,
+          "joint": 4
+        },
+        "control": {
+          "sa": 3.0,
+          "pc": 3.75,
+          "joint": 4
+        },
+        "pc_wins": 2,
+        "pc_ties": 10,
+        "pc_losses": 4
+      }
+    },
+    "observed_mechanism": "DT Q/K conditioning plus a second physical read after caption attention. A separate zero-initialized projection of read times local state produces tanh gains that multiply native FFN preactivations before GELU. The native base uses the previous physical-only128/joint-LoRA272 schedule.",
+    "measured_implication": "ET feature modulation had a negative PC contribution on the measured16: normal3.625 versus feature-off3.8125, one win/four losses, sameSA3.125 andJoint4. Do not present Q/K plus native FFN conditioning itself as untried or inherently beneficial.",
+    "difference_from_current_IT10": "Current IT10 conditions already formed native nonlinear FFN features, uses actual native projection matrices instead of independent feature-gain matrices, trains five native SA/FFN blocks jointly from update1, and processes complete reasoning through the corrected frozen-Qwen/copy-layer path. These changes require their own measured evidence; removing tanh or changing activation location alone is not proof of improvement.",
+    "followup_implication": "Compare the current feature-off control to normal for PC and SA/Joint as well as visible changes. If content-conditioned channel scaling remains harmful, do not make the next formal version another gain/capacity variant of ET. Distinguish actual subject/process repair from additional generic visual adaptation.",
+    "no_live_architecture_changed": true,
+    "visual_followup": {
+      "utc": "2026-11-27T21:09:09.282235+00:00",
+      "actual_viewed": true,
+      "VP015": {
+        "normal_scores": {
+          "sa": 3,
+          "pc": 4
+        },
+        "feature_off_scores": {
+          "sa": 3,
+          "pc": 3
+        },
+        "frames_reviewed": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62,
+          63,
+          64,
+          65,
+          66,
+          67,
+          68,
+          69,
+          70,
+          71,
+          72,
+          73,
+          74,
+          75,
+          76,
+          77,
+          78,
+          79,
+          80
+        ],
+        "frame_width": 208,
+        "sheet": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/analysis/t2v_40_60_all_versions_20261127/visual_review/ET_feature_comparison/dense/VP015.png",
+        "sources": {
+          "ET-feature-off": "experiments/physical_content_r20e/inference_outputs/r20et_native_physical_execution400/step0400_seed42/controls/physical_feature_off/videophy40/cases/VP015/planned.mp4",
+          "ET-normal": "experiments/physical_content_r20e/inference_outputs/r20et_native_physical_execution400/step0400_seed42/videophy40/cases/VP015/planned.mp4"
+        },
+        "observation": "Both render a boat/water close-up with the rower outside the visible scene. Feature-off keeps a clear oar above the water; normal largely lacks an identifiable blade/shaft throughout the sampled chronology apart from a small blue element near the far left early on. Neither shows a clear rower-driven lift followed by blade dripping. Normal higherPC is not convincing evidence that physical feature execution repaired the requested process."
+      },
+      "VP027": {
+        "normal_scores": {
+          "sa": 4,
+          "pc": 4
+        },
+        "feature_off_scores": {
+          "sa": 4,
+          "pc": 5
+        },
+        "frames_reviewed": [
+          0,
+          16,
+          32,
+          48,
+          64,
+          80
+        ],
+        "sheet": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/analysis/t2v_40_60_all_versions_20261127/visual_review/ET_feature_comparison/VP027.png",
+        "sources": {
+          "ET-feature-off": "experiments/physical_content_r20e/inference_outputs/r20et_native_physical_execution400/step0400_seed42/controls/physical_feature_off/videophy40/cases/VP027/planned.mp4",
+          "ET-normal": "experiments/physical_content_r20e/inference_outputs/r20et_native_physical_execution400/step0400_seed42/videophy40/cases/VP027/planned.mp4"
+        },
+        "observation": "Both show hand contact and dough deformation, retaining recognizable objects. Feature-off ends in a more regular round flattened shape, normal in a less regular lump; visible hand-skin texture is patchy in both. These six frames cannot certify all transitions or the specific source of the one-pointPC difference."
+      },
+      "interpretation": "The sole positive PC difference from enabling ET feature execution on the paired16 is VP015; its actual frames do not establish a real process gain. Retain this failure alongside the numerical control, not as a success to copy."
+    }
+  }
+}

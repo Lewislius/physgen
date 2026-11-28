@@ -1,0 +1,51 @@
+{
+  "status": "Derived from the actual frozen model paths, not measured effect claims",
+  "source_files": [
+    "physical_content/whole_reasoning_model.py",
+    "physical_content/wan_base.py",
+    "physical_content/physics_reading.py"
+  ],
+  "existing_three_cells": {
+    "normal": {
+      "physical_FFN_and_reader": true,
+      "next_native_Q_association": true
+    },
+    "physical_association_off": {
+      "physical_FFN_and_reader": true,
+      "next_native_Q_association": false
+    },
+    "off": {
+      "physical_FFN_and_reader": false,
+      "next_native_Q_association": false
+    }
+  },
+  "all_cells_retain": "Same learned native video LoRA, caption, checkpoint, noise and sampling. Other source modules only affect native output through these physical paths.",
+  "existing_comparisons": [
+    {
+      "contrast": "physical_association_off minus off",
+      "meaning": "Net physical-reader/private-FFN branch contribution when every extra Q association is absent; not the FFN matrices in isolation."
+    },
+    {
+      "contrast": "normal minus physical_association_off",
+      "meaning": "Net added Q association contribution in the presence of the trained reader/private FFN."
+    },
+    {
+      "contrast": "normal minus off",
+      "meaning": "Combined physical path contribution with this checkpoint; not official native versus fine-tuned LoRA."
+    }
+  ],
+  "missing_cell": {
+    "physical_FFN_and_reader": false,
+    "next_native_Q_association": true,
+    "purpose_if_needed": "Only needed to isolate Q without the FFN output and quantify interactions; do not add it by default before the existing three-cell results."
+  },
+  "source_mean_values": {
+    "actual_code_operation": "Every projected execution value in one layer is replaced by that source sequence mean before softmax-weighted reading.",
+    "mathematical_effect": "Because attention weights sum to one, the final source read equals O(mean(V)) for all video positions at that layer, independent of the source-reader Q/K, semantic-query addition and time-query addition. The private FFN and subsequent Q association still depend on current video state.",
+    "permitted_inference": "If actual video quality/process and scores are comparable, location/time-selective source reading has no demonstrated extra benefit over this source-dependent global value in this checkpoint.",
+    "not_proved": "Does not prove raw content collapsed, reasoning has no information, or videos are identical merely because scores match."
+  },
+  "A_law_swap_limit": "A law-on swaps R while retaining the correct target law; B without law provides the cleaner view of R dependence without a truthful law fallback.",
+  "new_evaluations_submitted": false,
+  "runtime_modified": false
+}

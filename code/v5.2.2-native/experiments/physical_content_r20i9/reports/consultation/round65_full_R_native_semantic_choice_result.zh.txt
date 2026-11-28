@@ -1,0 +1,52 @@
+先接受三点纠正并撤回。
+
+1. **撤回“石头可读锤、锤不能被读”**。现有 Q 关联是对所有视频 token 的状态相关调制；K/V 虽由原生矩阵计算，其输入 state 已受本层和此前物理 FFN、之前层影响，不能说 K/V 只有原生外观、不含物理，原生预训练 K 也可能编码接触状态。我没有查看 VP050 的 Q/K，把“先飞散”归因“key 没物理接触”是过度推断。
+
+2. **撤回“16 更容易”当事实**。16 是预定子集，未验证更容易；SA/Joint 正收益只针对该 checkpoint 这 16，不能泛化 PC 更好；40 比官方原生多 Joint 也不是对私有 FFN 的单独归因。
+
+3. **撤回“c_i 挂上就解决角色”**。h 已含 c_i，contextual64 也给 query 语义，W_cap(c_i) 是冗余路径；原生 c_i 也可能主体分配错误，不能当正确角色标签；caption Q/O LoRA 同样可能影响物理，不能说“不直接绑定所以没意义”。
+
+## 三条中选 B
+
+**A 完整 R + contextual64 + c_i**：两套语义条件叠加。h 已含 c_i，contextual64 已含 request+caption 语义，再加 W_cap(c_i) 等于从 h 里再线性提一遍 caption；W_cap 与 contextual query addition 可能重复或互相抵消，小数据下竞争学习，冗余最大。不选。
+
+**C 完整 R + contextual64，不加 c_i**：最小改动，保留历史 MQ 的 SA 收益，没有撤 contextual64 的信息损失风险。但物理 query 仍只有全局 contextual64，不是逐视频位置的 caption 读取；角色错位没有新条件，完整 R 直接增强只改物理内容，不改“哪个视频 token 读哪些词”的语义定位。它最保守，但可能不足以处理 A57/VP050 的角色错位。
+
+**B 完整 R + 用 c_i 替换 contextual64**：去掉重复的全局语义 MQ 注意力，只保留原生当前视频 token 的 caption 读取作为物理 query 语义条件；同时去掉 physical64 压缩再回词。两套 MQ 中转都撤下，减少小数据下学习随机 suffix query 的负担。风险是历史 MQ 曾有 SA 收益，本版无专门 MQoff，撤 contextual64 不是实证更优；c_i 可能主体分配错误；request 语义可能丢失。**我选 B，但把 C 保留为可关闭的单变量回退**：若 B 的 16 显示 SA 净降或 swap/source_mean 变差，下一版回 C，不并版。这不是预排三个正式版本，只是 B 失败后的单变量回退。
+
+## B 的物理 query 公式与初始化
+
+完整 R 子词状态直接双向增强：两轮，每轮 R 双向 self-attn 残差 → 可选 R 读完整 law cross-attn 残差（law 缺席直接没有）→ 一次预训练 SwiGLU 残差；\(\Phi\) 自带残差，外面不加 H；保留真实源位置、GQA、RMS、SwiGLU；索引按原 chat 位置→保留子集→原词最后子词逐级映射。去掉 physical64 压缩再回词，contextual64 不再进入物理 query。
+
+物理 query：
+
+\[
+q_{\rm phys,i}=Q_l(\mathrm{norm}(h_i))+W_{{\rm cap},l}\big(\mathrm{RMSNorm}(c_i)\big).
+\]
+
+\(c_i\) 是原生 caption cross-attn 对当前视频位置已经算出的 3072 宽更新；\(W_{{\rm cap},l}\) 五层独立、3072→3072、无 bias，复制同层 native Q 权重、非零初始化；\(\mathrm{RMSNorm}\) 无 affine 或 affine 初始化为 1、冻结。**不声称这是完美预训练匹配**：Wan Q 原本输入是归一化视频状态，c_i 是 attention 输出，分布不同；加 RMSNorm 只是把两项拉到可比尺度，W_cap 复制 Q 只是借方向，不是等价。
+
+初始化比较：由于 E 零入口，read=0，第一步生成等于原生，物理 query 对生成无梯度；W_cap 零或复制在首步都没有生成梯度，差异只在第二步 E 非零、物理 query 开始影响选词时。复制 Q + RMSNorm 使第二步一开始 c_i 就以与 Q(norm(h)) 相近的尺度进入，角色信息早参与；零初始化则第二步从纯 Q(norm(h)) 开始，c_i 逐渐进入，更稳但 400 步内可能过慢。我选复制初始化 + 冻结 RMSNorm，并保留 W_cap 可关闭对照；若第二步 c_i 主导、swap 变差，改零初始化或删 W_cap，不叠输出 gate。
+
+执行值仍来自完整 R 增强内容 \(C_{R,j}\)：
+
+\[
+K_j=\mathrm{norm}_k(K(N_{R,j}+\mathrm{key\_update}(C_{R,j}))),\quad
+V_j=V_l(N_{R,j}*E_l(C_{R,j})),
+\]
+
+E 零初始化，唯一执行入口；read 进本层私有 FFN 条件差分，并调下一真实原生 block 的 Q；原生 caption、视觉 LoRA、视频 K/V/O、FFN 不变。不新增 K 条件化、不加 caption Q/O、不加新 CE、不加来源门、不加第二 reader。
+
+## 对“锤未落石先散”能提供什么
+
+**没有保证先后。** B 只提供两件事：完整 R 直接增强让 \(C_R\) 保留完整因果表述，不经 64 压缩；c_i 让物理 query 知道当前视频 token 在原生 caption 里读到什么，可能让锤/石 token 的 query 更像各自角色。它不能保证“接触先于碎裂”被执行。
+
+现有监督：FM 同索引全帧去噪、tail 末端、process 是最终 clean latent 同帧/相邻 pair KL。它们约束每帧外观和相邻状态一致，但不直接监督“接触”这个语义事件的先后；process 不知道哪帧是接触。模型只能从训练视频中接触与碎裂的时序共现学习：若数据中一致，可能学到；若原生先验强、c_i 角色错、C_R 公共，文字条件不足。不能承诺光靠更多文字层解决。
+
+## 等现有 16 的决策与最强反例
+
+必须等：B 无 law 的 normal/off、association_off/off、source_mean、swap、physical_vo_initial、physical_iterations_off。association_off≈off 则物理 reader/FFN 净贡献小，先改 source/融合，不加 B；normal 明显优于 association_off 则 Q 关联有贡献，保留；source_mean≈normal 则内容公共，先改完整 R 增强；swap 弱则 R 依赖弱，先改 source；B 的 SA 若净降，回 C 单变量。
+
+**最强反例**：c_i 把人物和球搞错，物理 query 继承错误角色，A57 人物仍飞出；完整 R 增强的 \(C_R\) 仍公共；E 公共，read 成全局偏移；law 高频词被所有 token 读；VP050 锤仍高举石先散，VP038 栏杆空隙仍被涂成连续绿面。此时拒绝 B，不加 K、不加 caption LoRA，先改 read 形成或执行器。
+
+本轮不提交 IT10，不承诺 SA≥3.25、PC≥3.9、Joint≥13。

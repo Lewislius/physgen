@@ -1,0 +1,56 @@
+{
+  "checked_utc": "2026-11-27T19:53:39.519278+00:00",
+  "primary_source": "https://arxiv.org/html/2512.05564v1",
+  "locations": [
+    "Table 1",
+    "Table 3",
+    "Table 4",
+    "Appendix A.3",
+    "Appendix A.5"
+  ],
+  "paper_training": {
+    "videos": 20000,
+    "updates": 8000,
+    "global_batch": 16
+  },
+  "paper_generation_prompts": "official VideoPhy2 upsampled captions",
+  "paper_pass_threshold": 4,
+  "paper_joint_definition": "SA>=4 and PC>=4 for the same video",
+  "paper_results_percent": {
+    "Wan2.1-1.3B_plus_ProPhy": {
+      "ALL600": {
+        "sa": 32.0,
+        "pc": 65.0,
+        "joint": 26.5
+      },
+      "HARD180": {
+        "sa": 12.2,
+        "pc": 48.9,
+        "joint": 7.2
+      }
+    },
+    "CogVideoX-5B_plus_ProPhy": {
+      "ALL600": {
+        "sa": 32.2,
+        "pc": 72.5,
+        "joint": 26.7
+      },
+      "HARD180": {
+        "sa": 11.7,
+        "pc": 52.8,
+        "joint": 6.1
+      }
+    }
+  },
+  "our_current_conditions": {
+    "foundation": "Wan2.2-TI2V-5B",
+    "unique_training_videos": 1600,
+    "updates": 400,
+    "effective_batch": 4,
+    "generation_prompts": "original, not expanded"
+  },
+  "comparison_rule": "Paper rows are aggregate external references with different foundations, training and generation prompts. Keep them labelled; they are not local paired-case baselines.",
+  "design_use": "Corresponding-layer initialization and jointly learned physical content are relevant references. Do not equate extra branches or expert count with proven benefit. The paper also uses category and VLM alignment supervision; adding an expert alone is not its full method.",
+  "training_changed": false,
+  "new_evaluation_submitted": false
+}

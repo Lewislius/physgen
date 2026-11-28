@@ -1,0 +1,48 @@
+workspace: ALL-IN-ONE
+project: wan-animate
+max_restarts: 0
+resources:
+  resource_pool: ada-48g
+  slots_per_trial: 1
+  is_single_node: true
+  shm_size: 34359738368
+bind_mounts:
+- host_path: /mount/HOME/liuzhirui
+  container_path: /home/liuzhirui
+- host_path: /mount/NAS1/public
+  container_path: /run/determined/NAS1/public
+environment:
+  image: 10.130.130.5:8192/lab-dev:latest
+  environment_variables:
+  - OMP_NUM_THREADS=4
+  - PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+  - HF_HUB_OFFLINE=1
+  - TRANSFORMERS_OFFLINE=1
+  - HF_DATASETS_OFFLINE=1
+  - PYTHONUNBUFFERED=1
+  - WAN_CODE=/home/liuzhirui/model/Wan2.2
+  - WAN_CKPT=/home/liuzhirui/model/Wan2.2/Wan2.2-TI2V-5B
+  - QWEN_CKPT=/home/liuzhirui/model/Qwen3-VL/Qwen3-VL-8B-Instruct
+  - GPU_POLICY=ada48
+checkpoint_storage:
+  type: shared_fs
+  host_path: /mount/HOME/liuzhirui
+  storage_path: Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i5_2/determined_checkpoints
+  save_experiment_best: 0
+  save_trial_best: 0
+  save_trial_latest: 0
+searcher:
+  name: single
+  metric: completed
+  max_length:
+    epochs: 1
+  smaller_is_better: false
+name: physical-r20it5-2-resume-eval-ada48-20261120T165012Z
+description: User-authorized migration of unfinished IT5.2 generation and scoring
+  from blk-96g to one ada-48g GPU. Keep trained400 checkpoint, model code, same sampler,
+  and completed videos; --skip-train, resume main40 then no_c/wrong_reasoning/coupled_cfg
+  paired16. Only GPU acceptance guard changed from original frozen source. No H100.
+entrypoint: bash /home/liuzhirui/Project/physGen/code/v5.2.2-native/tools/runtime_python.sh
+  /home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i5_2/snapshots/eval_ada48_20261120T165012Z/run_candidate.py
+  --config /home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i5_2/snapshots/eval_ada48_20261120T165012Z/configs/r20it5.yaml
+  --skip-train

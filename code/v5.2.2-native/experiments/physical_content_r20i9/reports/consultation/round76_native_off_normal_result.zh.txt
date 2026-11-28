@@ -1,0 +1,44 @@
+先按实际数字分解，不作过度推断。
+
+## 1. 这组证据是否要求在正式400前改IT10
+
+**不要求加新架构模块，但它确认了一件事：A/B的PC退分不能只归给物理分支开启，IT10删私有FFN差分和旧Q增量是实质修正，不是重命名。**
+
+固定16分解：native 3.0625/4.25/J3；Aoff 3.0625/3.9375/J4，Anormal 3.00/4.00/J4；Boff 3.00/4.00/J3，Bnormal 3.25/4.00/J5。
+
+- A：native→Aoff，SA不变，PC−0.3125，J+1；Aoff→Anormal，PC+0.0625，SA−0.0625，J不变。说明A的联合适配状态在关物理时PC已低于native，物理开启几乎没补回；SA损失来自物理开启。
+- B：native→Boff，SA−0.0625，PC−0.25，J−1；Boff→Bnormal，SA+0.25，PC0，J+1。说明B的联合适配状态在关物理时PC已低0.25，物理开启带来SA/J净收益但PC没变。
+
+off不是独立训练的LoRA-only，所以不能推断“LoRA本身有害”。但它说明：物理分支不是唯一退分位置；native visual LoRA与物理模块联合训练后的权重状态，即使推理关物理，PC仍低于native。这可能是LoRA适配扩写caption的视觉风格、训练流程偏差、或物理分支在训练中影响了LoRA梯度，现有数据不能分。
+
+IT10的实质修正在这里：老IT9的私有FFN差分 \(F(h+read)-F(h)\) 即使read公共，也能通过h产生逐位置视觉改写；旧Q增量有视觉—物理交叉项。IT10删除这两条，物理只进入下一层原生SA的独立pair分数：read完全相同时，pair对每行是常数，softmax行常数被消去，等价off。这直接封住了“公共read直接改写视觉”的路径，不是靠冻结、降低强度或关分支。
+
+但IT10仍不能保证PC回到native：reader V/O和E仍可能学出逐位置差异，pair仍可能学出错误的注意力重分配；native LoRA仍可能与物理共同适配偏离基座。这两条只能由IT10自己的40/60和off/native看，加架构不能提前消除。
+
+**所以不需要在400前加模块、冻结LoRA、加质量保护损失。** 这些没有独立证据，且属于防御性设计。IT10已经是对联合适配压力的一次实质执行改写。
+
+## 2. 是否保留native LoRA从首步共同训练
+
+**同意保留，不恢复旧的200步只训物理。**
+
+依据：off不是独立LoRA-only，不能证明LoRA有害；B的16上物理开启相对off有SA+0.25、J+1、PC0，说明联合训练不是纯负；A相反，物理开启SA−0.0625、PC+0.0625、J0，说明物理净收益在A上不稳定。这些是同一checkpoint的off对照，不是独立LoRA训练，不能把A/B差异归因LoRA训练时序。
+
+风险：native LoRA仍可能偏离基座，PC可能仍低于native；分开训练会引入新的训练协议偏差，且无法由现有off结果支持。保留首步共同训练是更干净的对照。
+
+## 3. 如何用已声明控制区分退分、净收益、具体R收益
+
+只看现有 normal40/60、off16、swapped16、enhancement_off16、semantic_query_off16，不推断 swap×semantic_off 交叉，不要求新矩阵。
+
+- **native vs normal40**：整体退分。若normal的SA/J高于native但PC低，说明物理/Joint收益与PC退分共存；若SA/J也低，物理路径没有补偿。注意native比较40含VP040新视频，不能把全部差异当架构。
+- **off16 vs native16**：同checkpoint关物理，看联合训练后的基础状态。若off16 PC≈native16，退分主要来自物理开启；若off16 PC已低，退分至少部分来自联合训练/LoRA/训练流程，不能单独归因物理。这是当前最重要的分解，必须实际做，不能由A/B的off推IT10。
+- **normal16 vs off16**：物理净收益。若SA/J净正、PC净0或负，说明物理提升语义/过程但未提升PC；若SA/J也负，物理在16上无净收益，pair路径不值得保留。
+- **swapped16 vs normal16**：具体R依赖。若swap的SA/J明显低于normal，且差异集中在R明确写局部作用/结果的案例，支持R；若差异小，不证明R无用，但说明当前R区分不足。B的swap SA仅低0.0625，PC总分相同、逐例3升3降10平，说明R依赖弱，不能拿评分相同直接判无用，也不能说已用上。
+- **enhancement_off16 vs normal16**：完整R双向增强的贡献。若差异小，文本增强没转化为可测输出。
+- **semantic_query_off16 vs normal16**：c_i查询的贡献。若差异小，native caption位置语义不是关键。
+- **输入4条修订**：VP040等是输入修复，收益不全算架构；native比较40含修正VP040，normal40若引用同修正才可比。
+
+没有swap×semantic_off，不能交叉推断c_i是否swap差异来源；只能分别看主效应。
+
+## 结论
+
+IT10当前候选不需要在400前改架构；它已经把公共read直接写视觉的路径删掉，这是对off退分机制的实质修正。必须保留native LoRA首步共同训练，因为off不是独立LoRA-only，不能归因。剩余最大风险是pair路径读出的位置差异不足或错误，以及LoRA仍与物理共同偏离基座；这两条只能由IT10自己的normal40/60、off16对native16、swapped16、enhancement_off16、semantic_query_off16和实际画面检验，不能靠再加模块保证。不承诺PC3.9/SA3.25；72239仍排队、未正式训练，当前没有IT10质量/评分。

@@ -64,10 +64,10 @@ def main():
     # Exercise the most expensive, joint phase; none of these weights is saved.
     model.set_phase(cfg['train']['interface_updates'])
     opt = torch.optim.AdamW(model.optim_groups(), betas=(.9, .999), eps=1e-8, foreach=False)
-    sequence = json.loads(Path(cfg['train']['sample_sequence']).read_text())
     # A nonempty positive condition exercises every reader. Empty inputs are
     # valid training cases but cannot establish key/query gradient coverage.
-    sample = TrainingData(cfg).get(sequence['drop'].index(False))
+    data = TrainingData(cfg)
+    sample = data.get(data.selected_drops.index(False))
     evidence = Teacher(cfg).input(sample)
     sigma, noise = torch.tensor(.5, device='cuda'), torch.randn_like(sample['latent'])
     required = ['enhancement.seed', 'enhancement.block.cross.q.weight',

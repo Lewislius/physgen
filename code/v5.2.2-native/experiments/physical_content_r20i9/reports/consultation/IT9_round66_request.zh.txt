@@ -1,0 +1,15 @@
+第66轮。选择B作为收敛候选有意义，但不是实测胜出。继续完善预训练初始化这个实质问题，不无限叠分支。
+
+先纠正65：tail不是“最后一段时间”，这里现有fine_tail=True是高误差局部区域，末段FM早已被用户删掉。也不能说现有query只有全局contextual64：q本身有逐视频位置的h，context64注意力也由每个q分别查询；换c_i的价值只能是更明确复用原生当前caption更新/去重，不是从全局query变成位置query。
+
+新增A同权重off16已完成：A正常SA3.0/PC4.0/J4，off3.0625/3.9375/J4。SA正常004−1、016+1、018−1，其他同；PC004+1、009−1、017+1、018−1、038+1，其他同。A正常是加law，off禁用整条物理仍留同一个A的visual LoRA。A/B不同训练，不是单一law开关。B分支有SA/Joint正收益不能外推成A也净好。A without-law60尚待现有任务，不新加大矩阵。
+
+我重新读了实际代码：当前两个enhancement/fusion都复制text_model.layers[-1]，但输入是frozen Qwen模型已经经过最终RMSNorm的last_hidden_state，不是最后层实际输入；跨注意力改用也没有原生RoPE。不能声称这是同一预训练函数初始化。候选完整R自注意力更应该修正这个分布位置。
+
+具体新建议：冻结Qwen对完整R-only无MQ后缀运行，取最后一层的实际输入hidden_state（prefinal block，非最终RMSNorm后的表示）；enhancement复制同一最后层的Q/K/V/O、q/k norms、input_layernorm、post_attention_layernorm、SwiGLU。保留该完整R原有绝对源位置并用原生Qwen RoPE；先做两轮双向R self-attn残差，每轮可选R读同样prefinal位置的Law状态，再一次FFN残差。最终再经复制的Qwen最终norm，映射回R原词末子词地址，供现有Wan物理reader。Qwen原本所有权重仍冻结，五个增强块的副本各自训练。这样比把已final-norm H再丢进复制最后层，更接近它的预训练输入分布。只是双向和循环后依旧不是原生函数，必须承认。可用causal-mask单层+finalnorm精确对照原Qwen来证明初始化位置对应，但这不是生成收益证据。
+
+没有MQ后缀，frozen foundation可以no_grad运行；不需要对frozen Qwen回传MQ梯度，不新增全量Qwen缓存。这是取消MQ后的自然实现结果，不以省参数取代物理能力。
+
+语义query初始化：我不接受无依据给RMSNorm(c_i)后强行与Q(norm(h))等幅，可能把本来很小/噪声的caption更新放大；c_i本来是对应native O后的3072向量，而Q原输入不是c_i。候选W_cap无bias、全宽；可复制同层Q但直接用c_i保留其实际幅度，或零初始化后第二步起学习。不要说非零复制必然快、零必然400步学不动。E零本来保证第一步read=0，两种W_cap第一步均无生成梯度；需要检查实际第二步后学习路径，而不是叠冻结RMSNorm冒称有保障。
+
+请批判这套prefinal取值/实际Qwen源RoPE/最后norm的设计，明确如何保留完整源位置、哪些层的状态/参数对齐。law是可选知识，不独立变成video V；原R self-attn和law cross-attn不能误重复FFN。再给W_cap初始化的明确建议及理由。不要提出再来R11回退；最多IT10，单候选充分思考后才训练。最终仍等现有source/association控制来决定执行部分，不先删私有FFN或Q关联，也不新增K调制。

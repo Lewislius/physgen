@@ -1,0 +1,559 @@
+Source: https://arxiv.org/html/2604.08121
+
+Uni-ViGU: Towards Unified Video Generation and Understanding via A Diffusion-Based Video Generator [Preview]
+Skip to main content
+Report GitHub Issue
+×
+Title:
+Content selection saved. Describe the issue below:
+Description:
+Submit without GitHub
+Submit in GitHub
+Why HTML?
+Report Issue
+Back to Abstract
+Download PDF
+Contents
+Reading mode
+Colour theme
+Abstract
+1 Introduction
+2 Preliminary
+Process of Video Generation.
+Architecture of Video Generator
+3 Method
+3.1 Unifying Text and Video Generation via Uni-Flow
+Continuous Flow Matching for Video.
+Discrete Flow Matching for Text.
+Unified Flow Matching.
+3.2 Modality-Driven Mixture-of-Experts Architecture
+3.3 Training and Inference
+Bidirectional Training.
+Inference.
+4 Experiment
+4.1 Implementation Details
+Dataset.
+Training Setup.
+4.2 Results on Joint Video-Text Generation
+5 Related Work
+Unified Multimodal Understanding and Generation
+Video Generation Models
+Diffusion-Based Language Modeling
+6 Conclusion
+References
+License: CC BY 4.0
+arXiv:2604.08121v1 [cs.CV] 09 Apr 2026
+Uni-ViGU: Towards Unified Video Generation and Understanding via A Diffusion-Based Video Generator [Preview]
+Luozheng Qin
+††thanks: Equal contribution
+Affiliation: Shanghai Academy of AI for Science
+Jia Gong
+††thanks: Corresponding author
+Affiliation: Shanghai Academy of AI for Science
+Qian Qiao
+Affiliation: Independent Researcher
+Tianjiao Li
+Affiliation: Singapore University of Technology and Design
+Li Xu
+Affiliation: Singapore University of Technology and Design
+Haoyu Pan
+Affiliation: Shanghai Academy of AI for Science
+Chao Qu
+Affiliation: Shanghai Academy of AI for Science
+Affiliation: Fudan University
+Zhiyu Tan
+Affiliation: Shanghai Academy of AI for Science
+Affiliation: Fudan University
+Hao Li
+Affiliation: Fudan University
+Abstract
+Unified multimodal models integrating visual understanding and generation face a fundamental challenge: visual generation incurs substantially higher computational costs than understanding, particularly for video. This imbalance motivates us to invert the conventional paradigm: rather than extending understanding-centric MLLMs to support generation, we propose Uni-ViGU, a framework that unifies video generation and understanding by extending a video generator as the foundation. We introduce a unified flow method that performs continuous flow matching for video and discrete flow matching for text within a single process, enabling coherent multimodal generation. We further propose a modality-driven MoE-based framework that augments Transformer blocks with lightweight layers for text generation while preserving generative priors. To repurpose generation knowledge for understanding, we design a bidirectional training mechanism with two stages: Knowledge Recall reconstructs input prompts to leverage learned text-video correspondences, while Capability Refinement fine-tunes on detailed captions to establish discriminative shared representations. Experiments demonstrate that Uni-ViGU achieves competitive performance on both video generation and understanding, validating generation-centric architectures as a scalable path toward unified multimodal intelligence. Project
+Page and Code: https://fr0zencrane.github.io/uni-vigu-page/.
+1 Introduction
+Unified multimodal models Wu et al. (2025); Xie et al. (2024); Deng et al. (2025a); Qin et al. (2025) aim to integrate image (and video) understanding and generation within a single framework. Such unification holds great promise for streamlining model design Wang et al. (2022); Bao et al. (2023); Lu et al. (), enabling representation sharing across tasks Team et al. (2023); Wang et al. (2023), and scaling toward general-purpose visual intelligence Team (2024). Motivated by these advantages, a growing body of research has explored diverse architectural paradigms in search of an effective and principled unified solution.
+To achieve this unification, early approaches Wu et al. (2025); Chen et al. (2025b); Team et al. (2025) formulate image generation as an autoregressive sequence prediction problem within multimodal large language models (MLLMs). However, such causal generation often yields limited visual fidelity Li et al. (2025); Ak et al. (2020).
+To overcome this limitation, subsequent methods Xie et al. (2024); Tong et al. (2025); Chen et al. (2025a); Yang et al. (2026); Pan et al. (2025) reformulate MLLMs Hui et al. (2024); AI@Meta (2024); Li et al. (2023) within a diffusion framework. Specifically, they freeze a pretrained MLLM and introduce a set of learnable query tokens, which serve as the interface to enable diffusion-based image or video generation.
+While this strategy substantially improves generation quality, the decoupled training paradigm prevents generation objectives from directly benefiting visual understanding.
+To bridge this gap, recent work Deng et al. (2025b); Liang et al. (2025) proposes a dual-tower unified framework to couples understanding and generation. Specifically, in addition to an MLLM for visual understanding, it trains a duplicated MLLM as a generator, and integrates the two branches via cross-attention to achieve more tightly unified multi-modal models.
+Despite these advances, effectively unifying visual understanding and generation remains challenging. A fundamental obstacle lies in the substantially higher computational cost of visual generation compared to visual understanding. In particular, diffusion-based generation models rely on amounts of iterative denoising steps, resulting in significant token consumption and computational overhead. For instance, generating a single image may require thousands of tokens (e.g., 4096 tokens with 50 denoising iterations for a 1024×10241024\times 1024 image in FLUX.1 devBlack Forest Labs (2024)). When extended to video generation, this cost increases dramatically due to temporal expansion across frames, easily reaching millions of tokens per sample (e.g., 73,920 tokens with 40-50 repeated steps for a 5-second 720P video in Wan2.2Wan et al. (2025)). Such prohibitive complexity substantially increases both training and inference costs, making it difficult to scale MLLMs to support high-quality visual generation alongside visual understanding, particularly when extending from static images to videos.
+These prohibitive costs motivate a natural inversion of perspective:
+rather than asking how understanding-centric MLLMs can be extended to support generation, can generation-centric models themselves serve as the architectural foundation for unified multi-modal intelligence?
+From a developmental standpoint, humans acquire visual perceptual abilities prior to developing the linguistic capacity to articulate what they perceive O’Doherty et al. (2026); Yeung and Werker (2009); Wang et al. (2021). This asymmetry suggests that strong generative visual priors may constitute a more natural foundation for unifying understanding and generation.
+From a computational perspective, the imbalance is equally pronounced: synthesizing even a short video can require processing millions of tokens, whereas generating long-form text typically involves orders of magnitude fewer tokens. This disparity underscores that visual generation dominates the computational cost in multimodal systems, further suggesting that extending a video generator toward unified intelligence may offer a more scalable and principled path.
+Motivated by these observations, we propose Uni-ViGU, a diffusion-based framework that unifies video generation and understanding by extending a video generator as the unified foundation.
+Specifically, to achieve this paradigm, the first challenge is how to enable a video generator to produce coherent text. Modern video generation models Zheng et al. (2024); Wan et al. (2025); Ho et al. (2022); Yang et al. () are typically built on diffusion frameworks that iteratively denoise Gaussian noise into video samples, whereas text generation Hui et al. (2024); Touvron et al. (2023); Guo et al. (2025) mainly relies on autoregressive token prediction. This architectural mismatch makes direct integration non-trivial. Drawing inspiration from recent advances in diffusion-based language modeling Gong et al. (); Gong et al. (); Lipman et al. (2024), we introduce a unified flow method that simultaneously performs continuous flow matching for video generation and discrete flow matching for text generation. This formulation enables a single generative process to produce both modalities, preserving the strengths of diffusion-based video synthesis while extending the model to text generation.
+Building on this architecture, we ask a deeper question: can the knowledge embedded in video generators be repurposed for video understanding? Our key intuition is that if generation learns a mapping from text to video, then understanding can be viewed as the reverse process. Exploiting this duality may substantially reduce the difficulty of learning video understanding.
+To this end, we propose a modality-driven MoE-based unified framework that augments each Transformer block of the original video generator with lightweight linear layers for text generation. This design preserves strong generative priors in the pretrained KV layers, while disentangling video and text generation via different FFN layers to maximize performance.
+We further introduce a bidirectional training mechanism with two stages: Knowledge Recall and Capability Refinement. In the Knowledge Recall stage, the model reconstructs input prompts under heavy dropout, encouraging reuse of learned text–video correspondences. Since generation typically relies on coarse prompts whereas understanding demands fine-grained semantics, we then perform Capability Refinement by fine-tuning the model to produce detailed video captions, enforcing a more discriminative shared space and improving semantically grounded video understanding.
+2 Preliminary
+In this work, we build our unified model on top of WAN2.1 Wan et al. (2025), a state-of-the-art and efficient text-to-video generator. For completeness, we briefly summarize its core design to contextualize our framework. Notably, since WAN2.1 adopts a standard latent diffusion paradigm, our method can naturally be extended to other video generation models following similar architectures.
+Process of Video Generation.
+Modern video generators Wan et al. (2025); Ho et al. (2022); Yang et al. () (including WAN2.1) predominantly rely on diffusion processes, synthesizing videos by iteratively denoising Gaussian noise into high-quality outputs. To improve efficiency, this procedure is typically performed in the latent space via a variational autoencoder (VAE), which compresses pixel-level information into a compact representation, thereby reducing the computational cost of modeling high-dimensional video data.
+Training. Given a video xx, it is first encoded into a latent representation z1=ℰ⁡(x)z_{1}=\mathcal{E}(x) via the VAE encoder ℰ\mathcal{E}. The model then learns the diffusion process by constructing a sequence of intermediate latents {zt}t=01\{z_{t}\}_{t=0}^{1} between z1z_{1} and a Gaussian noise sample z0∼𝒩⁡(0,I)z_{0}\sim\mathcal{N}(0,I). Specifically, WAN2.1 follows flow matching Lipman et al. (); Esser et al. (2024) (a variant of diffusion methods) and defines ztz_{t} through linear interpolation:
+zt=(1−t)​z0+t​z1,t∼𝒰⁡(0,1).z_{t}=(1-t)z_{0}+tz_{1},\quad t\sim\mathcal{U}(0,1).
+(1)
+This formulation defines a transport path from noise z0z_{0} to data z1z_{1} with a constant velocity u=z1−z0u=z_{1}-z_{0}.
+A neural network vθv_{\theta} is then trained to predict this target velocity uu, conditioned on the text prompt cc, the intermediate latent ztz_{t}, and the time step tt:
+ℒFM=𝔼x,z0,t,c​[‖vθ​(zt,t,c)−(z1−z0)‖22],z1=ℰ⁡(x).\mathcal{L}_{\mathrm{FM}}=\mathbb{E}_{x,\,z_{0},\,t,\,c}\left[\left\|v_{\theta}(z_{t},t,c)-(z_{1}-z_{0})\right\|_{2}^{2}\right],\quad z_{1}=\mathcal{E}(x).
+(2)
+Inference.
+At test time, generation begins from Gaussian noise z0∼𝒩⁡(0,I)z_{0}\sim\mathcal{N}(0,I). The model then iteratively denoises the latent using the learned velocity field:
+zt+Δ​t=zt+Δ​t​vθ​(zt,t,c),z0∼𝒩⁡(0,I).z_{t+\Delta t}=z_{t}+\Delta t\,v_{\theta}(z_{t},t,c),\quad z_{0}\sim\mathcal{N}(0,I).
+(3)
+By recurrently applying this update from t=0t=0 to t=1t=1, the process produces the final latent z1z_{1}, which is decoded into the output video x^=𝒟⁡(z1)\hat{x}=\mathcal{D}(z_{1}) via the decoder of VAE.
+Architecture of Video Generator
+The video generation framework comprises three key components: a VAE for compression, a text encoder for conditioning, and a diffusion model for generation.
+VAE. WAN2.1 adopts a causal VAE that decomposes a video into a set of chunks and then uses 3D convolution layers to sequentially encode each chunk into a compact latent representation. In general, it maps a video xx of shape (T×H×W)(T\times H\times W) to a sequence of latent features {zi}i=1L\{z_{i}\}_{i=1}^{L}, where the length TT equals to (1+T/4)×H/16×W/16(1+T/4)\times H/16\times W/16, the dimension of ziz_{i} equals to 1536.
+Text Encoder.
+WAN2.1 adopts a pretrained text encoder (umT5 Chung et al. (2023)) transforms input text yy into embeddings c=Enc​(y)c=\text{Enc}(y), whose dimension equals to 4096.
+Figure 1: The DiT architecture of WAN and Uni-ViGU
+Diffusion Backbone.
+WAN2.1 adopts Diffusion Transformers (DiT) as its diffusion model. DiT is composed of multiple transformer blocks, each containing a self-attention layer, a cross-attention layer, and an FNN layer. As shown in the left of Figure 1, given an input xx with initial hidden state h0h_{0}, each block updates the hidden representation as follows:
+h~k=CrossAttn​(SelfAttn​(hk),c),\tilde{h}_{k}=\text{CrossAttn}\!\big(\text{SelfAttn}(h_{k}),\;c\big),
+(4)
+hk+1=FNN​(h~k),h_{k+1}=\text{FNN}\!\big(\tilde{h}_{k}\big),
+(5)
+where cc denotes the text conditioning used as the key–value pair in the cross-attention layer. The self-attention module captures spatial and temporal dependencies within the video features, while cross-attention injects semantic information from the text prompt.
+3 Method
+Having reviewed the video generation process, we now introduce our generation-based unified framework that extends the video generator to support both video understanding and video generation within a single model. Section 3.1 describes how we unify text and video generation via a single uni-flow process. Section 3.2 presents our modality-driven MoE architecture for effectively learning this uni-flow process. Finally, Section 3.3 details our training and inference procedures.
+Figure 2: Overview of Uni-ViGU framework. We formulate unified multimodal generation via a uni-flow process, where video generation is modeled with continuous flow matching in the latent space, while text generation is modeled with discrete flow matching over token embeddings. Both modalities are jointly learned within a single Transformer backbone: self- and cross-attention layers are shared to enable cross-modal interaction and alignment, whereas modality-specific FFN branches are employed to capture domain-specific knowledge for video and text, respectively. This design allows the model to unify generation and understanding while preserving modality-specialized capacity.
+3.1 Unifying Text and Video Generation via Uni-Flow
+Our central goal is to endow a video generator with language reasoning and comprehension abilities. The key challenge lies in the fundamental mismatch between modalities: video exists in a continuous latent space naturally suited for diffusion, while text consists of discrete tokens traditionally generated via autoregressive prediction. To bridge this gap, as shown in Figure. 2, we propose a uni-flow process that performs continuous flow matching for video and discrete flow matching for text within a single generative process. We first describe each formulation independently, then show how they can be elegantly unified.
+Continuous Flow Matching for Video.
+As introduced in the Section. 2, video generation operates in the continuous latent space of a VAE. Given a video encoded as zv,1=ℰ⁡(x)z_{v,1}=\mathcal{E}(x) and noise zv,0∼𝒩⁡(0,I)z_{v,0}\sim\mathcal{N}(0,I), flow matching constructs a transport path via linear interpolation:
+zv,τ=(1−τ)​zv,0+τ​zv,1,τ∼𝒰⁡(0,1).z_{v,\tau}=(1-\tau)z_{v,0}+\tau z_{v,1},\quad\tau\sim\mathcal{U}(0,1).
+(6)
+The model learns to predict the velocity uv=zv,1−zv,0u_{v}=z_{v,1}-z_{v,0}, which defines a continuous vector field transporting Gaussian noise to the data distribution. At inference, an ODE solver integrates this field to generate videos. This continuous formulation is well-established and forms the backbone of modern video generators such as WAN2.1.
+Discrete Flow Matching for Text.
+Text generation presents a distinct challenge: the output space is inherently discrete (vocabulary tokens), yet we seek to model it within the same diffusion framework. Recent advances in discrete diffusion (Austin et al., 2021; Li et al., 2022) demonstrate that flow matching can be extended to discrete data by operating over token embeddings. Specifically, let y=(y1,…,yN)y=(y_{1},\ldots,y_{N}) denote a text sequence of NN tokens. We map each token to a continuous embedding via a learnable matrix E∈ℝV×dE\in\mathbb{R}^{V\times d}, yielding the text latent zt,1=(Ey1,…,EyN)∈ℝN×dz_{t,1}=(E_{y_{1}},\ldots,E_{y_{N}})\in\mathbb{R}^{N\times d}. We then apply flow matching in this embedding space:
+zt,τ=(1−τ)​zt,0+τ​zt,1,zt,0∼𝒩⁡(0,I),τ∼𝒰⁡(0,1).z_{t,\tau}=(1-\tau)z_{t,0}+\tau z_{t,1},\quad z_{t,0}\sim\mathcal{N}(0,I),\quad\tau\sim\mathcal{U}(0,1).
+(7)
+The model predicts the velocity ut=zt,1−zt,0u_{t}=z_{t,1}-z_{t,0}, learning to transport noise to the manifold of valid token embeddings. At inference, after integrating to obtain zt,1z_{t,1}, we decode to discrete tokens by computing similarity to the embedding matrix:
+y^i=arg⁡maxv∈𝒱⁡zt,1(i)⋅Ev,\hat{y}_{i}=\arg\max_{v\in\mathcal{V}}\;z_{t,1}^{(i)}\cdot E_{v},
+(8)
+where zt,1(i)z_{t,1}^{(i)} denotes the ii-th token embedding and 𝒱\mathcal{V} is the vocabulary.
+To facilitate stable training, we further encourage the token embeddings in 𝒱\mathcal{V} to align with the continuous video manifold.
+Unified Flow Matching.
+Building upon above formulation, we model the joint video-text distribution qdata​(zv,zt∣c)q_{\mathrm{data}}(z_{v},z_{t}\mid c) by simultaneously constructing flow matching paths for both modalities:
+zv,τv=(1−τv)​zv,0+τv​zv,1,zt,τt=(1−τt)​zt,0+τt​zt,1,z_{v,\tau_{v}}=(1-\tau_{v})z_{v,0}+\tau_{v}z_{v,1},\quad z_{t,\tau_{t}}=(1-\tau_{t})z_{t,0}+\tau_{t}z_{t,1},
+(9)
+where crucially, τv,τt∼𝒰⁡(0,1)\tau_{v},\tau_{t}\sim\mathcal{U}(0,1) are independently sampled. This independence is a key design: it allows the two modalities to progress through different stages of their respective denoising processes, enabling the model to learn cross-modal dependencies across all combinations of noise levels.
+With this design, a unified model fθf_{\theta}, condtioned on the prompt cc, jointly predicts both velocity fields:
+[v^v,v^t]=fθ​(zv,τv,zt,τt,τv,τt,c),[\hat{v}_{v},\hat{v}_{t}]=f_{\theta}(z_{v,\tau_{v}},z_{t,\tau_{t}},\tau_{v},\tau_{t},c),
+(10)
+optimized via the combined objective:
+ℒUFM=𝔼⁡[λv​‖v^v−uv‖22+λt​‖v^t−ut‖22],\mathcal{L}_{\mathrm{UFM}}=\mathbb{E}\left[\lambda_{v}\|\hat{v}_{v}-u_{v}\|_{2}^{2}+\lambda_{t}\|\hat{v}_{t}-u_{t}\|_{2}^{2}\right],
+(11)
+where λv=1.0\lambda_{v}=1.0 and λt=|zv|/|zt|\lambda_{t}=|z_{v}|/|z_{t}| normalize contributions by token count. This unified framework naturally accommodates both tasks: setting τv=1,τt=0\tau_{v}=1,\tau_{t}=0 enables video understanding (clean video, noisy text), while τv=0,τt=1\tau_{v}=0,\tau_{t}=1 enables video generation (noisy video, clean text).
+3.2 Modality-Driven Mixture-of-Experts Architecture
+Having established the unified flow matching framework, we now instantiate it using pretrained video generators. Our key observation is that video DiTs implicitly encode rich visual–semantic correspondences through large-scale text-to-video pretraining. We hypothesize that this learned alignment can be effectively repurposed for video-to-text generation with minimal architectural modifications. The central question then becomes: where does such transferable cross-modal knowledge reside within the network?
+To answer this, we revisit the functional roles of each component in a video DiT block. As discussed in Section. 2, a standard block consists of self-attention, cross-attention, and feed-forward network (FFN) layers, each serving distinct computational purposes. Given token representations h∈ℝn×dh\in\mathbb{R}^{n\times d}, attention computes:
+Attention​(h)=softmax​(Q​K⊤d)​V,Q,K,V=h​WQ,h​WK,h​WV,\text{Attention}(h)=\text{softmax}\left(\frac{QK^{\top}}{\sqrt{d}}\right)V,\quad Q,K,V=hW_{Q},hW_{K},hW_{V},
+(12)
+where each token aggregates information from all others, thereby capturing relational structure across the sequence. In contrast, FFN layers apply position-wise transformations:
+FFN​(hi)=W2⋅σ⁡(W1​hi+b1)+b2,\text{FFN}(h_{i})=W_{2}\cdot\sigma(W_{1}h_{i}+b_{1})+b_{2},
+(13)
+which process each token independently and thus primarily encode domain-specific knowledge. This functional decomposition reveals a natural division of labor: cross-modal alignment—being inherently relational—is predominantly captured by attention layers, whereas modality-specific generation patterns are governed by FFN layers.
+This analysis directly motivates our architectural design principle: share attention to preserve cross-modal alignment, while separating FFN layers to accommodate modality-specific generation. Concretely, as shown in the right of Figure. 1, attention operates over the concatenation of video and text tokens:
+[h~v;h~t]=Attention​([hv;ht]),[\tilde{h}_{v};\tilde{h}_{t}]=\text{Attention}([h_{v};h_{t}]),
+(14)
+enabling bidirectional cross-modal interaction through shared attention patterns. The resulting representations are then routed to modality-specific experts:
+hm′=FFNm​(h~m),m∈{v,t},h^{\prime}_{m}=\text{FFN}_{m}(\tilde{h}_{m}),\quad m\in\{v,t\},
+(15)
+where routing is deterministic based on modality identity. This can be viewed as a structured Mixture-of-Experts (MoE), but unlike conventional MoE architectures that rely on learned gating mechanisms (Jacobs et al., 1991; Dai et al., 2024), our design enforces explicit modality separation while fully preserving the shared relational reasoning learned during pretraining.
+The initialization strategy follows naturally from our goal of knowledge transfer. The video expert FFNv\text{FFN}_{v} retains pretrained weights to preserve generative priors, whereas the text expert FFNt\text{FFN}_{t} is newly initialized to support text generation. This asymmetric initialization, combined with the shared-attention design, yields three practical benefits: (1) attention parameters are fully shared across modalities, maximizing knowledge reuse; (2) FFN duplication incurs only minimal parameter overhead; and (3) the preserved pretrained components facilitate rapid convergence during training.
+3.3 Training and Inference
+Bidirectional Training.
+To enable effective knowledge reutilization and skill development, we propose a bidirectional two-stage training framework: the Knowledge Recall Stage and the Capability Refinement Stage.
+Specifically, we first initialize our model with a pretrained video generator (Wan2.1). We then train the model to learn video-text mappings during the Knowledge Recall Stage, followed by developing video understanding capabilities during the Capability Refinement Stage.
+Stage 1: Knowledge Recall.
+In this stage, the target text zt,1z_{t,1} is set identical to the conditioning prompt cc itself. Since the video generator has been pretrained to learn the mapping from prompt cc to video vv, the model should readily learn the reverse mapping from video vv to the target text (which equals cc), as this leverages the same correspondence already encoded in its parameters.
+However, if the conditioning prompt cc remains available during training, the model can trivially copy cc to predict zt,1z_{t,1} without actually extracting information from the video. To eliminate this shortcut, we apply condition dropout, dropping cc with probability pp. This forces the model to recover the text from the co-noised video latent zv,τvz_{v,\tau_{v}}, compelling it to leverage its pretrained text-to-video correspondences in the reverse direction. This stage serves as an efficient warm-up that rapidly adapts the model’s generative prior from single modality to the joint video-text unified flow matching formulation, establishing basic cross-modal alignment with minimal training cost.
+Furthermore, a substantial imbalance exists during model training: video latents contribute approximately 30K tokens, while the text sequence comprises only 256 tokens. Moreover, video generation has already been well modeled during pretraining, whereas text generation represents a novel task for the model. These observations jointly suggest that the text generation branch should receive greater optimization emphasis. Accordingly, we set λv=1.0\lambda_{v}=1.0 for video and λt=|zv|/|zt|\lambda_{t}=|z_{v}|/|z_{t}| for text, where |zv||z_{v}| and |zt||z_{t}| denote the number of video and text tokens, respectively. This token-count normalization ensures that each modality receives balanced per-token supervision.
+Stage 2: Capability Refinement.
+While Stage 1 activates cross-modal knowledge transfer, the conditioning prompt cc is typically a brief, coarse description, insufficient for fine-grained video understanding. In this stage, we replace the target text with detailed video captions that provide rich, semantically precise descriptions of the visual content.
+Since these detailed captions contain substantially more information than the conditioning prompt, the text generation branch can no longer rely on the cross-attention features from cc alone. Instead, it must actively attend to the video latent zv,τvz_{v,\tau_{v}} through the shared self-attention mechanism to recover fine-grained visual details, object attributes, spatial relationships, temporal dynamics, that are absent from the brief prompt but present in the video.
+This forces the model to develop genuine video comprehension capabilities, fully exploiting the bidirectional cross-modal interaction enabled by our unified framework and yielding deeply aligned multimodal representations.
+Inference.
+For video understanding, we fix zv,τv=zv,1z_{v,\tau_{v}}=z_{v,1} (clean video) and integrate the text flow from noise:
+zt,τ+Δ​τ=zt,τ+Δ​τ⋅v^t,zt,0∼𝒩⁡(0,I).z_{t,\tau+\Delta\tau}=z_{t,\tau}+\Delta\tau\cdot\hat{v}_{t},\quad z_{t,0}\sim\mathcal{N}(0,I).
+(16)
+The final zt,1z_{t,1} is decoded to tokens via embedding lookup.
+For video generation, we fix zt,τt=zt,1z_{t,\tau_{t}}=z_{t,1} (embedded prompt) and integrate the video flow:
+zv,τ+Δ​τ=zv,τ+Δ​τ⋅v^v,zv,0∼𝒩⁡(0,I).z_{v,\tau+\Delta\tau}=z_{v,\tau}+\Delta\tau\cdot\hat{v}_{v},\quad z_{v,0}\sim\mathcal{N}(0,I).
+(17)
+The final zv,1z_{v,1} is decoded to pixels via the VAE.
+This symmetric procedure realizes bidirectional video-text mapping within a single unified model.
+As for the joint video-text generation, both modalities are initialized from noise and denoised simultaneously. Specifically, we sample zv,0∼𝒩⁡(0,I)z_{v,0}\sim\mathcal{N}(0,I) and zt,0∼𝒩⁡(0,I)z_{t,0}\sim\mathcal{N}(0,I), and integrate both flows in parallel:
+zv,τ+Δ​τ=zv,τ+Δ​τ⋅v^v,zt,τ+Δ​τ=zt,τ+Δ​τ⋅v^t,z_{v,\tau+\Delta\tau}=z_{v,\tau}+\Delta\tau\cdot\hat{v}_{v},\quad z_{t,\tau+\Delta\tau}=z_{t,\tau}+\Delta\tau\cdot\hat{v}_{t},
+(18)
+where at each step the two streams are coupled through shared self-attention: the partially denoised text latents zt,τz_{t,\tau} provide progressively refined semantic guidance for video denoising, while the emerging video latents zv,τz_{v,\tau} supply visual context that steers text generation. As the flow progresses from τ=0\tau=0 to τ=1\tau=1, the two modalities co-evolve and mutually sharpen each other, yielding a coherent and deeply aligned video-text pair upon convergence.
+4 Experiment
+4.1 Implementation Details
+Dataset.
+To model the joint video-text distribution, Uni-ViGU is trained on meticulously curated video-text pairs following the two-stage bidirectional training framework described in Section 3.3.
+In Stage 1 (Knowledge Recall), the model is trained on 10K video-prompt pairs. As described in Section 3.3, the target text zt,1z_{t,1} is set identical to the conditioning prompt cc, and condition dropout is applied to prevent trivial copying.
+In Stage 2 (Capability Refinement), the model is further fine-tuned on an additional 10K video-prompt-detailed caption triples.
+It is conditioned on the brief prompt cc while its text generation target is replaced with a detailed caption that provides rich, semantically precise descriptions aligned with the video content.
+The training data is constructed as follows. We first prepare a set of conditioning prompts and use state-of-the-art video generators to synthesize videos from these prompts.
+A LLM is then employed to jointly comprehend each video-prompt pair and produce a detailed caption that faithfully covers every aspect described by the input prompt while substantially enriching the level of detail. We enforce token-length constraints on the paired data: conditioning prompts are restricted to 0-128 tokens and detailed captions to 128-256 tokens.
+This length separation ensures that the detailed caption cannot be trivially inferred from the conditioning prompt alone, establishing a solid foundation for training convergence and compelling the model to develop genuine video comprehension capabilities through the shared attention mechanism (Section 3.2).
+Training Setup.
+We initialize our model from the pretrained Wan2.1 Wan et al. (2025) video generator, as described in Section 2.
+The video expert FFNv\text{FFN}_{v} retains pretrained weights, while the text expert FFNt\text{FFN}_{t} is newly initialized (Section 3.2).
+Stage 1 is trained for 40K steps with a learning rate of 2×10−42\times 10^{-4}, and Stage 2 is trained for 60K steps with a learning rate of 5×10−55\times 10^{-5}.
+Both stages use the Adam optimizer with β1=0.90\beta_{1}=0.90 and β2=0.95\beta_{2}=0.95. The loss weights follow the token-count normalization scheme described in Section 3.3, with λv=1.0\lambda_{v}=1.0 and λt=|zv|/|zt|\lambda_{t}=|z_{v}|/|z_{t}|.
+The total training cost for Uni-ViGU is 16 H800 GPUs within one week.
+4.2 Results on Joint Video-Text Generation
+We mainly evaluate the joint generation capability of Uni-ViGU, where both video and text are simultaneously denoised from Gaussian noise.
+As described in Section 3.3 and illustrated in Figure 3, the two modalities co-evolve through shared attention module: the progressively denoised text latents provide increasingly precise semantic guidance for video generation, while the emerging video latents supply rich visual context that steers text generation.
+Through this mutual refinement process, the model produces high-quality videos paired with detailed captions that are substantially more descriptive and faithful to the visual content than the original conditioning prompts.
+Figure 3: Qualitative Results on Video-Text Joint Generation
+5 Related Work
+Unified Multimodal Understanding and Generation
+Integrating visual understanding and generation within a single model has gained significant attention. Early approaches cast image generation as autoregressive prediction in multimodal LLMs (MLLMs), mapping visual signals to discrete tokens via a shared vocabulary (Wu et al., 2025; Team, 2024; Xie et al., 2024; Jiao et al., 2025). However, discrete tokenization inevitably sacrifices high-frequency visual details. Subsequent methods (Tong et al., 2025; Chen et al., 2025a; Pan et al., 2025) preserve fidelity by retrofitting MLLMs with continuous diffusion modules, though their decoupled training prevents generation objectives from benefiting understanding. Recent dual-tower frameworks (Deng et al., 2025b; Liang et al., 2025) achieve tighter integration via cross-attention between understanding and generation branches.
+Despite this progress, a fundamental bottleneck remains: visual generation is far more computationally expensive than understanding, especially for video, where iterative denoising over millions of tokens makes extending understanding-centric MLLMs prohibitive. We invert this paradigm, rather than augmenting MLLMs for generation, we extend video generators to support understanding, leveraging their rich spatiotemporal priors as a more scalable foundation. The most related works are Bao et al. (2023); Li et al. (2026), which unify text and image generation via diffusion. However, a key distinction exists: our approach re-utilizes pretrained generation knowledge from diffusion-based video models rather than training generation from scratch. This enables us to achieve unified video understanding and generation with substantially lower computational overhead.
+Video Generation Models
+Video generation has undergone a paradigm shift from early 3D U-Net architectures (Blattmann et al., 2023) to Diffusion Transformers (DiTs) (Peebles and Xie, 2023; Brooks et al., 2024), which offer superior scalability for modeling complex temporal dynamics. Modern systems such as Wan (Wan et al., 2025), CogVideoX (Yang et al., ), and OpenSora (Zheng et al., 2024) demonstrate that DiT-based architectures can synthesize high-fidelity, long-form videos. Continuous flow matching (Lipman et al., 2022; Liu et al., 2022) has emerged as an efficient training formulation, enabling faster convergence than standard diffusion objectives.
+Crucially, these video generators learn rich text-to-video correspondences through large-scale pretraining: they must understand textual descriptions sufficiently well to synthesize semantically aligned visual content. However, this implicit visual-semantic knowledge remains confined to the generation pathway and is rarely exploited for explicit language-level comprehension. Our framework repurposes these learned correspondences bidirectionally, if generation learns mappings from text to video, understanding can leverage the reverse mapping, substantially reducing the difficulty of learning video comprehension from scratch.
+Diffusion-Based Language Modeling
+Autoregressive next-token prediction dominates text generation, yet its strict left-to-right causality conflicts with the non-causal denoising process of diffusion-based video synthesis. Recent advances demonstrate that diffusion frameworks can effectively model discrete text. Discrete state-space diffusion (Lou et al., 2023), masked diffusion language models (Sahoo et al., 2024), and discrete flow matching approaches (Gong et al., ; Lipman et al., 2024) show that non-autoregressive language modeling scales competitively with autoregressive baselines. LLaDA (Nie et al., 2025) and related methods further establish that diffusion-based text generation can achieve strong performance across diverse benchmarks.
+However, these diffusion language models are typically developed in isolation from visual synthesis. Our unified flow formulation bridges this gap by performing continuous flow matching for video and discrete flow matching for text within a single generative process. This alignment under a shared objective eliminates the architectural fragmentation caused by mismatched generation paradigms, enabling coherent joint optimization of both modalities.
+6 Conclusion
+In this work, we presented Uni-ViGU, a unified framework that extends pretrained video generators to support both video generation and understanding. Our key insight is that the rich visual-semantic correspondences learned during text-to-video pretraining can be repurposed for video understanding by treating it as the inverse of generation. We introduced a uni-flow formulation that unifies continuous flow matching for video and discrete flow matching for text, a modality-driven MoE architecture that shares attention while separating FFN layers, and a bidirectional training mechanism that progressively activates cross-modal knowledge transfer. Our generation-centric paradigm offers a principled and scalable alternative to understanding-centric approaches, opening promising directions for unified multi-modal intelligence.
+References
+[1]
+C. Wu, X. Chen, Z. Wu, Y. Ma, X. Liu, Z. Pan, W. Liu, Z. Xie, X. Yu, C. Ruan, et al. (2025)
+Janus: decoupling visual encoding for unified multimodal understanding and generation.
+In Proceedings of the Computer Vision and Pattern Recognition Conference,
+pp. 12966–12977.
+Cited by: §1,
+§1,
+§5.
+[2]
+J. Xie, W. Mao, Z. Bai, D. J. Zhang, W. Wang, K. Q. Lin, Y. Gu, Z. Chen, Z. Yang, and M. Z. Shou (2024)
+Show-o: one single transformer to unify multimodal understanding and generation.
+arXiv preprint arXiv:2408.12528.
+Cited by: §1,
+§1,
+§5.
+[3]
+C. Deng, D. Zhu, K. Li, C. Gou, F. Li, Z. Wang, S. Zhong, W. Yu, X. Nie, Z. Song, et al. (2025)
+Emerging properties in unified multimodal pretraining.
+arXiv preprint arXiv:2505.14683.
+Cited by: §1.
+[4]
+L. Qin, J. Gong, Y. Sun, T. Li, M. Yang, X. Yang, C. Qu, Z. Tan, and H. Li (2025)
+Uni-cot: towards unified chain-of-thought reasoning across text and vision.
+arXiv preprint arXiv:2508.05606.
+Cited by: §1.
+[5]
+P. Wang, A. Yang, R. Men, J. Lin, S. Bai, Z. Li, J. Ma, C. Zhou, J. Zhou, and H. Yang (2022)
+Ofa: unifying architectures, tasks, and modalities through a simple sequence-to-sequence learning framework.
+In International conference on machine learning,
+pp. 23318–23340.
+Cited by: §1.
+[6]
+F. Bao, S. Nie, K. Xue, C. Li, S. Pu, Y. Wang, G. Yue, Y. Cao, H. Su, and J. Zhu (2023)
+One transformer fits all distributions in multi-modal diffusion at scale.
+In International Conference on Machine Learning,
+pp. 1692–1717.
+Cited by: §1,
+§5.
+[7]
+J. Lu, C. Clark, R. Zellers, R. Mottaghi, and A. Kembhavi
+UNIFIED-io: a unified model for vision, language, and multi-modal tasks.
+In The Eleventh International Conference on Learning Representations,
+Cited by: §1.
+[8]
+G. Team, R. Anil, S. Borgeaud, J. Alayrac, J. Yu, R. Soricut, J. Schalkwyk, A. M. Dai, A. Hauth, K. Millican, et al. (2023)
+Gemini: a family of highly capable multimodal models.
+arXiv preprint arXiv:2312.11805.
+Cited by: §1.
+[9]
+W. Wang, H. Bao, L. Dong, J. Bjorck, Z. Peng, Q. Liu, K. Aggarwal, O. K. Mohammed, S. Singhal, S. Som, et al. (2023)
+Image as a foreign language: beit pretraining for vision and vision-language tasks.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition,
+pp. 19175–19186.
+Cited by: §1.
+[10]
+C. Team (2024)
+Chameleon: mixed-modal early-fusion foundation models.
+arXiv preprint arXiv:2405.09818.
+Cited by: §1,
+§5.
+[11]
+X. Chen, Z. Wu, X. Liu, Z. Pan, W. Liu, Z. Xie, X. Yu, and C. Ruan (2025)
+Janus-pro: unified multimodal understanding and generation with data and model scaling.
+arXiv preprint arXiv:2501.17811.
+Cited by: §1.
+[12]
+N. Team, C. Han, G. Li, J. Wu, Q. Sun, Y. Cai, Y. Peng, Z. Ge, D. Zhou, H. Tang, et al. (2025)
+Nextstep-1: toward autoregressive image generation with continuous tokens at scale.
+arXiv preprint arXiv:2508.10711.
+Cited by: §1.
+[13]
+Z. Li, T. Cheng, S. Chen, P. Sun, H. Shen, L. Ran, X. Chen, W. Liu, and X. Wang (2025)
+ControlAR: controllable image generation with autoregressive models.
+In International Conference on Learning Representations,
+Cited by: §1.
+[14]
+K. E. Ak, N. Xu, Z. Lin, and Y. Wang (2020)
+Incorporating reinforced adversarial learning in autoregressive image generation.
+In European conference on computer vision,
+pp. 18–34.
+Cited by: §1.
+[15]
+S. Tong, D. Fan, J. Li, Y. Xiong, X. Chen, K. Sinha, M. Rabbat, Y. LeCun, S. Xie, and Z. Liu (2025)
+Metamorph: multimodal understanding and generation via instruction tuning.
+In Proceedings of the IEEE/CVF International Conference on Computer Vision,
+pp. 17001–17012.
+Cited by: §1,
+§5.
+[16]
+J. Chen, Z. Xu, X. Pan, Y. Hu, C. Qin, T. Goldstein, L. Huang, T. Zhou, S. Xie, S. Savarese, et al. (2025)
+Blip3-o: a family of fully open unified multimodal models-architecture, training and dataset.
+arXiv preprint arXiv:2505.09568.
+Cited by: §1,
+§5.
+[17]
+H. Yang, Z. Tan, J. Gong, L. Qin, H. Chen, X. Yang, Y. Sun, Y. Lin, M. Yang, and H. Li (2026)
+Omni-video 2: scaling mllm-conditioned diffusion for unified video generation and editing.
+arXiv preprint arXiv:2602.08820.
+Cited by: §1.
+[18]
+X. Pan, S. N. Shukla, A. Singh, Z. Zhao, S. K. Mishra, J. Wang, Z. Xu, J. Chen, K. Li, F. Juefei-Xu, et al. (2025)
+Transfer between modalities with metaqueries.
+arXiv preprint arXiv:2504.06256.
+Cited by: §1,
+§5.
+[19]
+B. Hui, J. Yang, Z. Cui, J. Yang, D. Liu, L. Zhang, T. Liu, J. Zhang, B. Yu, K. Lu, et al. (2024)
+Qwen2. 5-coder technical report.
+arXiv preprint arXiv:2409.12186.
+Cited by: §1,
+§1.
+[20]
+AI@Meta (2024)
+Llama 3 model card.
+External Links: Link
+Cited by: §1.
+[21]
+Y. Li, S. Bubeck, R. Eldan, A. Del Giorno, S. Gunasekar, and Y. T. Lee (2023)
+Textbooks are all you need ii: phi-1.5 technical report.
+arXiv preprint arXiv:2309.05463.
+Cited by: §1.
+[22]
+C. Deng, D. Zhu, K. Li, C. Gou, F. Li, Z. Wang, S. Zhong, W. Yu, X. Nie, Z. Song, et al. (2025)
+Emerging properties in unified multimodal pretraining.
+arXiv preprint arXiv:2505.14683.
+Cited by: §1,
+§5.
+[23]
+W. Liang, L. YU, L. Luo, S. Iyer, N. Dong, C. Zhou, G. Ghosh, M. Lewis, W. Yih, L. Zettlemoyer, and X. V. Lin (2025)
+Mixture-of-transformers: a sparse and scalable architecture for multi-modal foundation models.
+Transactions on Machine Learning Research.
+Note:
+External Links: ISSN 2835-8856,
+Link
+Cited by: §1,
+§5.
+[24]
+Black Forest Labs (2024)
+FLUX.1 [dev].
+Hugging Face.
+Note: https://huggingface.co/black-forest-labs/FLUX.1-dev
+Cited by: §1.
+[25]
+T. Wan, A. Wang, B. Ai, B. Wen, C. Mao, C. Xie, D. Chen, F. Yu, H. Zhao, J. Yang, et al. (2025)
+Wan: open and advanced large-scale video generative models.
+arXiv preprint arXiv:2503.20314.
+Cited by: §1,
+§1,
+§2,
+§2,
+§4.1,
+§5.
+[26]
+C. O’Doherty, Á. T. Dineen, A. Truzzi, G. King, L. Zaadnoordijk, K. Harrison, E. D’Arcy, J. White, C. Caldinelli, T. Holloway, et al. (2026)
+Infants have rich visual categories in ventrotemporal cortex at 2 months of age.
+Nature Neuroscience, pp. 1–10.
+Cited by: §1.
+[27]
+H. H. Yeung and J. F. Werker (2009)
+Learning words’ sounds before learning how words sound: 9-month-olds use distinct objects as cues to categorize speech information.
+Cognition 113 (2), pp. 234–243.
+Cited by: §1.
+[28]
+Y. Wang, A. Seidl, and A. Cristia (2021)
+Infant speech perception and cognitive skills as predictors of later vocabulary.
+Infant Behavior and Development 62, pp. 101524.
+Cited by: §1.
+[29]
+Z. Zheng, X. Peng, T. Yang, C. Shen, S. Li, H. Liu, Y. Zhou, T. Li, and Y. You (2024)
+Open-sora: democratizing efficient video production for all.
+arXiv preprint arXiv:2412.20404.
+Cited by: §1,
+§5.
+[30]
+J. Ho, T. Salimans, A. Gritsenko, W. Chan, M. Norouzi, and D. J. Fleet (2022)
+Video diffusion models.
+Advances in neural information processing systems 35, pp. 8633–8646.
+Cited by: §1,
+§2.
+[31]
+Z. Yang, J. Teng, W. Zheng, M. Ding, S. Huang, J. Xu, Y. Yang, W. Hong, X. Zhang, G. Feng, et al.
+CogVideoX: text-to-video diffusion models with an expert transformer.
+In The Thirteenth International Conference on Learning Representations,
+Cited by: §1,
+§2,
+§5.
+[32]
+H. Touvron, T. Lavril, G. Izacard, X. Martinet, M. Lachaux, T. Lacroix, B. Rozière, N. Goyal, E. Hambro, F. Azhar, et al. (2023)
+Llama: open and efficient foundation language models.
+arXiv preprint arXiv:2302.13971.
+Cited by: §1.
+[33]
+D. Guo, D. Yang, H. Zhang, J. Song, P. Wang, Q. Zhu, R. Xu, R. Zhang, S. Ma, X. Bi, et al. (2025)
+Deepseek-r1: incentivizing reasoning capability in llms via reinforcement learning.
+arXiv preprint arXiv:2501.12948.
+Cited by: §1.
+[34]
+S. Gong, S. Agarwal, Y. Zhang, J. Ye, L. Zheng, M. Li, C. An, P. Zhao, W. Bi, J. Han, et al.
+Scaling diffusion language models via adaptation from autoregressive models.
+In The Thirteenth International Conference on Learning Representations,
+Cited by: §1,
+§5.
+[35]
+S. Gong, M. Li, J. Feng, Z. Wu, and L. Kong
+DiffuSeq: sequence to sequence text generation with diffusion models.
+In The Eleventh International Conference on Learning Representations,
+Cited by: §1.
+[36]
+Y. Lipman, M. Havasi, P. Holderrieth, N. Shaul, M. Le, B. Karrer, R. T. Q. Chen, D. Lopez-Paz, H. Ben-Hamu, and I. Gat (2024)
+Flow matching guide and code.
+External Links: 2412.06264,
+Link
+Cited by: §1,
+§5.
+[37]
+Y. Lipman, R. T. Chen, H. Ben-Hamu, M. Nickel, and M. Le
+Flow matching for generative modeling.
+In The Eleventh International Conference on Learning Representations,
+Cited by: §2.
+[38]
+P. Esser, S. Kulal, A. Blattmann, R. Entezari, J. Müller, H. Saini, Y. Levi, D. Lorenz, A. Sauer, F. Boesel, et al. (2024)
+Scaling rectified flow transformers for high-resolution image synthesis.
+In Forty-first international conference on machine learning,
+Cited by: §2.
+[39]
+H. W. Chung, N. Constant, X. Garcia, A. Roberts, Y. Tay, S. Narang, and O. Firat (2023)
+Unimax: fairer and more effective language sampling for large-scale multilingual pretraining.
+arXiv preprint arXiv:2304.09151.
+Cited by: §2.
+[40]
+J. Austin, D. D. Johnson, J. Ho, D. Tarlow, and R. Van Den Berg (2021)
+Structured denoising diffusion models in discrete state-spaces.
+Advances in neural information processing systems 34, pp. 17981–17993.
+Cited by: §3.1.
+[41]
+X. Li, J. Thickstun, I. Gulrajani, P. S. Liang, and T. B. Hashimoto (2022)
+Diffusion-lm improves controllable text generation.
+Advances in neural information processing systems 35, pp. 4328–4343.
+Cited by: §3.1.
+[42]
+R. A. Jacobs, M. I. Jordan, S. J. Nowlan, and G. E. Hinton (1991)
+Adaptive mixtures of local experts.
+Neural computation 3 (1), pp. 79–87.
+Cited by: §3.2.
+[43]
+D. Dai, C. Deng, C. Zhao, R. Xu, H. Gao, D. Chen, J. Li, W. Zeng, X. Yu, Y. Wu, et al. (2024)
+Deepseekmoe: towards ultimate expert specialization in mixture-of-experts language models.
+In Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers),
+pp. 1280–1297.
+Cited by: §3.2.
+[44]
+Y. Jiao, H. Qiu, Z. Jie, S. Chen, J. Chen, L. Ma, and Y. Jiang (2025)
+Unitoken: harmonizing multimodal understanding and generation through unified visual encoding.
+In Proceedings of the Computer Vision and Pattern Recognition Conference,
+pp. 3600–3610.
+Cited by: §5.
+[45]
+L. Li, Z. Long, Y. Shen, H. Gao, H. Cao, X. Sun, C. Shan, R. He, and C. Fu (2026)
+Omni-diffusion: unified multimodal understanding and generation with masked discrete diffusion.
+arXiv preprint arXiv:2603.06577.
+Cited by: §5.
+[46]
+A. Blattmann, R. Rombach, H. Ling, T. Dockhorn, S. W. Kim, S. Fidler, and K. Kreis (2023)
+Align your latents: high-resolution video synthesis with latent diffusion models.
+In Proceedings of the IEEE/CVF conference on computer vision and pattern recognition,
+pp. 22563–22575.
+Cited by: §5.
+[47]
+W. Peebles and S. Xie (2023)
+Scalable diffusion models with transformers.
+In Proceedings of the IEEE/CVF international conference on computer vision,
+pp. 4195–4205.
+Cited by: §5.
+[48]
+T. Brooks, B. Peebles, C. Holmes, W. DePue, Y. Guo, L. Jing, D. Schnurr, J. Taylor, T. Luhman, E. Luhman, et al. (2024)
+Video generation models as world simulators.
+OpenAI Blog 1 (8), pp. 1.
+Cited by: §5.
+[49]
+Y. Lipman, R. T. Chen, H. Ben-Hamu, M. Nickel, and M. Le (2022)
+Flow matching for generative modeling.
+arXiv preprint arXiv:2210.02747.
+Cited by: §5.
+[50]
+X. Liu, C. Gong, and Q. Liu (2022)
+Flow straight and fast: learning to generate and transfer data with rectified flow.
+arXiv preprint arXiv:2209.03003.
+Cited by: §5.
+[51]
+A. Lou, C. Meng, and S. Ermon (2023)
+Discrete diffusion modeling by estimating the ratios of the data distribution.
+arXiv preprint arXiv:2310.16834.
+Cited by: §5.
+[52]
+S. S. Sahoo, M. Arriola, Y. Schiff, A. Gokaslan, E. Marroquin, J. T. Chiu, A. Rush, and V. Kuleshov (2024)
+Simple and effective masked diffusion language models.
+Advances in Neural Information Processing Systems 37, pp. 130136–130184.
+Cited by: §5.
+[53]
+S. Nie, F. Zhu, Z. You, X. Zhang, J. Ou, J. Hu, J. Zhou, Y. Lin, J. Wen, and C. Li (2025)
+Large language diffusion models.
+arXiv preprint arXiv:2502.09992.
+Cited by: §5.
+Experimental support, please
+view the build logs
+for errors. Generated by
+L
+A
+T
+E
+xml
+.
+Instructions for reporting errors
+We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile
+support. To report errors in the HTML that will help us improve conversion and rendering, choose any of the
+methods listed below:
+Click the "Report Issue" (
+) button, located in the page header.
+Tip: You can select the relevant text first, to include it in your report.
+Our team has already identified the following issues. We appreciate your time reviewing and reporting rendering errors we
+may not have found yet. Your efforts will help us improve the HTML versions for all readers, because disability
+should not be a barrier to accessing research. Thank you for your continued support in championing open access for
+all.
+Have a free development cycle? Help support accessibility at arXiv! Our collaborators at LaTeXML maintain a list of packages that need conversion, and welcome developer contributions.
+We gratefully acknowledge support from our major funders,
+member institutions, ,
+and all contributors.
+About ·
+Help ·
+Contact ·
+Subscribe ·
+Copyright ·
+Privacy ·
+Accessibility ·
+Operational Status (opens in new tab)

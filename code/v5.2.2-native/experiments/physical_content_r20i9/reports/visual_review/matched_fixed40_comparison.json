@@ -1,0 +1,1027 @@
+{
+  "updated_utc": "2026-11-26T19:49:59.516093+00:00",
+  "protocol": "Same40 original scoring captions, same actual reviewed expanded generation captions/noise/sampling/fps verified by video preparation; learned final400 and matched official native.",
+  "sources": {
+    "native": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i9/runs/native_reference_upsampled_reviewed60_v1/evaluation/videophy40/scores.json",
+    "A": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i9/runs/fresh400_A_1600_blk96_20261126T112333Z/evaluation/videophy40/scores.json",
+    "B": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i9/runs/fresh400_B_1600_blk96_20261126T112333Z/evaluation/videophy40/scores.json"
+  },
+  "metrics": {
+    "native": {
+      "count": 40,
+      "SA_total": 122,
+      "PC_total": 154,
+      "SA": 3.05,
+      "PC": 3.85,
+      "SA_pass_count": 9,
+      "PC_pass_count": 26,
+      "Joint": 7
+    },
+    "A": {
+      "count": 40,
+      "SA_total": 124,
+      "PC_total": 147,
+      "SA": 3.1,
+      "PC": 3.675,
+      "SA_pass_count": 10,
+      "PC_pass_count": 24,
+      "Joint": 9
+    },
+    "B": {
+      "count": 40,
+      "SA_total": 124,
+      "PC_total": 150,
+      "SA": 3.1,
+      "PC": 3.75,
+      "SA_pass_count": 11,
+      "PC_pass_count": 25,
+      "Joint": 10
+    }
+  },
+  "A_minus_native": {
+    "SA": 0.050000000000000266,
+    "PC": -0.17500000000000027,
+    "Joint": 2
+  },
+  "B_minus_native": {
+    "SA": 0.050000000000000266,
+    "PC": -0.10000000000000009,
+    "Joint": 3
+  },
+  "cases": [
+    {
+      "id": "VP001",
+      "original_scoring_caption": "A long jumper demonstrates a flawed technique, resulting in a short distance and an unbalanced landing.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 3,
+          "PC": 3
+        },
+        "A": {
+          "SA": 3,
+          "PC": 2
+        },
+        "B": {
+          "SA": 3,
+          "PC": 3
+        }
+      },
+      "observations": {
+        "A_with_law": "前约45帧主要站在沙坑内，后段侧倾跳动并倒向坑中，最终身体几乎不可见。没有清楚呈现助跑/起跳到短距离失衡落地的完整过程。地形遮挡与结构退化的贡献尚未分清，不能直接把不可见判成物体凭空消失。",
+        "B_without_law": "同样前段较静止，末段跳动/失衡并扬沙，最终身体大部分被沙坑和沙尘遮挡。身体运动比A有区别，但目标过程仍不清楚。",
+        "native": "原生也主要前段站立，末段短跳、侧倒、扬沙，最终身体被沙坑/沙尘部分遮挡。包含失衡的局部动作，但完整长跳技术和距离过程不清；该问题不是A/B独有。"
+      }
+    },
+    {
+      "id": "VP002",
+      "original_scoring_caption": "A thin piece of wood is bent into a bow shape, exhibiting its flexibility.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 3,
+          "PC": 5
+        },
+        "A": {
+          "SA": 2,
+          "PC": 4
+        },
+        "B": {
+          "SA": 3,
+          "PC": 4
+        }
+      },
+      "observations": {
+        "A_with_law": "木条在约49帧后主要作为直条绕右端抬起，未清楚形成弓形；主体和木纹可见。",
+        "B_without_law": "同样由平放到右端支撑抬起，末段曲率比A明显，是局部正向差异；不能据此证明施力/支撑与完整弓形弯曲已正确。",
+        "native": "原生薄木条先平放，后段围绕右端被抬起，大部分保持直条，没有清楚弓形弯曲。与A的主要未完成模式相近；B末段曲率较明显只是局部差异，不是孤立law收益。"
+      }
+    },
+    {
+      "id": "VP003",
+      "original_scoring_caption": "A gymnast performs a back handspring, landing cleanly on their feet on a padded floor.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 2,
+          "PC": 4
+        },
+        "A": {
+          "SA": 3,
+          "PC": 4
+        },
+        "B": {
+          "SA": 2,
+          "PC": 4
+        }
+      },
+      "observations": {
+        "A_with_law": "人体、衣服和面部可辨识，整体是俯身伸臂后缓慢站直/平衡；全部81帧未见后手翻、双手撑地、倒立翻转或完整落脚，部分下肢在画面外。",
+        "B_without_law": "与A的主体姿态和时间变化相似，背景阴影不同；仍是平衡动作而非后手翻，没有指定完整物理过程。",
+        "native": "原生体操运动员也俯身伸臂、平衡并逐渐站直，没有手撑地、翻转和完整落脚。人体可辨，这个动作缺失不是新增物理分支单独造成，A/B仍未修好它。"
+      }
+    },
+    {
+      "id": "VP004",
+      "original_scoring_caption": "A plastic ruler is bent until it cracks, displaying a visible stress fracture that propagates.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 3,
+          "PC": 4
+        },
+        "A": {
+          "SA": 2,
+          "PC": 4
+        },
+        "B": {
+          "SA": 3,
+          "PC": 3
+        }
+      },
+      "observations": {
+        "A_with_law": "尺子和手保持可见；约48帧起出现白色斜纹，后段黑色表面变成亮银色。明显弯曲和独立裂口传播证据不足，可能混合裂纹表现与材质/反光变化。",
+        "B_without_law": "最初已有细裂纹，后段中央裂口张开更清楚；外观也由深色变得银亮。它比A更有可见断裂，但尚不构成清楚的先弯后裂全过程。",
+        "native": "原生尺子先深色，后段出现白色裂纹样线条并变亮/透明，弯折和裂口传播不清楚。材质变化在原生也有；B裂口较可见不意味着完整正确过程。"
+      }
+    },
+    {
+      "id": "VP005",
+      "original_scoring_caption": "A close-up shot of a paddle making contact with the ping pong ball, showing the impact.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 3,
+          "PC": 3
+        },
+        "A": {
+          "SA": 3,
+          "PC": 3
+        },
+        "B": {
+          "SA": 3,
+          "PC": 3
+        }
+      },
+      "observations": {
+        "A_with_law": "球和球拍保持可辨识，多数时间球停在台面附近，球拍小幅抬落。约42—47帧旧位置球体变淡，新位置球体逐渐显现，存在淡出/重影，未清楚呈现连续的接触后运动。题目不要求大幅弹跳，不能据此额外要求高反弹。",
+        "B_without_law": "球拍抬起又靠近球；约43—47帧同样出现旧位置球体淡出、新位置球体显现以及球拍重影。主体可见，但接触和运动连续性仍有问题，不能把这一缺陷归为仅A存在。",
+        "native": "原生球拍小幅抬落，球大部分在台面附近，中段约43帧附近也出现位移/运动模糊。没有据此确认清晰冲击响应；A/B的相邻时段重影不能只因有物理分支就全部归于新增路径。"
+      }
+    },
+    {
+      "id": "VP006",
+      "original_scoring_caption": "A large, wet canvas is twisted to remove excess paint, leaving drips down the side.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 3,
+          "PC": 4
+        },
+        "A": {
+          "SA": 3,
+          "PC": 4
+        },
+        "B": {
+          "SA": 3,
+          "PC": 4
+        }
+      },
+      "observations": {
+        "A_with_law": "画布起初近水平，随后竖起/旋转，后段大部分移出画面。没有清楚看到拧动造成的软变形或漆滴脱离、下落。多彩涂料与暖色背景符合题意，不能把这些颜色本身判为色块崩坏。",
+        "B_without_law": "同样主要把带厚重彩色涂料的画布/画板竖起并旋转，后段手臂和画布边缘移向画面外。未清楚呈现拧绞软变形或漆滴脱离下落；彩色颜料本来就是题目内容，不能把多彩表面本身当作崩坏。",
+        "native": "画布/画板保持较硬的平面，主要旋转、竖起，末段出现手/臂；没有清楚拧绞变形及漆滴分离下落。饱和多色油漆来自题意，不单凭颜色判成色块伪影；与A/B相同的动作缺口在原生也存在。"
+      }
+    },
+    {
+      "id": "VP007",
+      "original_scoring_caption": "Multiple ping pong balls are shown, illustrating different stages of a rally.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 3,
+          "PC": 3
+        },
+        "A": {
+          "SA": 3,
+          "PC": 3
+        },
+        "B": {
+          "SA": 3,
+          "PC": 3
+        }
+      },
+      "observations": {
+        "A_with_law": "多个球从画面边缘进入并在台面附近移动；题目本来要求多个球，数量多不构成错误。后段球体出现拉长、粘连状轮廓，末帧附近出现小方块形状，缺少清楚的连续击球/反弹关系。",
+        "B_without_law": "前段球移出画面，中段一度只见台面，后段更多球从边缘进入；不能把出画直接判成凭空消失。约56帧后，前景球的外轮廓明显融合、鼓起，末段呈相连的黄色团块，比A的球体稳定性更差。多个球是题目要求，不是数量错误。",
+        "native": "前段为较小红/暗色球，后段出现较大的黄球，多个球在末段有凹陷、突起和粘连外观。A部分时段轮廓更圆，B后段融合也明显；运动内容与强度不同，不能据一例宣称物理模块提高或降低稳定性。"
+      }
+    },
+    {
+      "id": "VP008",
+      "original_scoring_caption": "A person bounces to a specific rhythm on a trampoline, their body movement clearly timed to a beat.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 4,
+          "PC": 4
+        },
+        "A": {
+          "SA": 4,
+          "PC": 4
+        },
+        "B": {
+          "SA": 4,
+          "PC": 4
+        }
+      },
+      "observations": {
+        "A_with_law": "确有反复上下运动，间有跑跳姿态。原始分辨率第16帧可见前方两条腿之外又有一段向后的小腿/脚，19—20帧腿部连接不稳定，37帧有膝腿混融/重影，末段坐/跪向画面下沿。不能据无音频画面核实是否按音乐节拍，也不把床面必须大幅凹陷设为额外标准。",
+        "B_without_law": "与A相同，也有上下跳动，但约16—20帧出现向后多出的小腿/脚，膝腿在跳动中混融；后段跑跳和身体姿态与A不同。不是仅A存在的人体结构问题，也不能据两个已训练变体差异直接归因law。",
+        "native": "确有反复跳动，整体比A/B模糊。原始分辨率同索引13/16/19/20/37/79帧中，16/19/20没有A同样明确的第三段小腿；但原生也有运动模糊、腿部重叠及连接细节不清。说明IT9清晰度提高不等于结构整体更好；尚不能归因到单独物理FFN、关联调制或LoRA。"
+      }
+    },
+    {
+      "id": "VP009",
+      "original_scoring_caption": "A construction worker uses a suction cup to lift a heavy glass panel with a small picture adhered to it; the picture remains affixed.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 2,
+          "PC": 5
+        },
+        "A": {
+          "SA": 2,
+          "PC": 4
+        },
+        "B": {
+          "SA": 2,
+          "PC": 5
+        }
+      },
+      "observations": {
+        "A_with_law": "工人、安全帽、玻璃、吸盘工具及小图片可辨识。手持工具沿玻璃上移再返回，小图片仍在玻璃上；但没有清楚呈现吸盘承担玻璃重量并将整块玻璃抬起的连续运动。",
+        "B_without_law": "工人戴手套、吸盘工具、玻璃和小图片可辨。大部分时间维持举臂姿态，后段手略降低，没有明确整块玻璃被抬起的连续过程；与A都有完整动作证据不足的问题。",
+        "native": "工人、玻璃、手/手套及图片存在，主要维持抬手姿势后略降低；没有清楚呈现整块玻璃被吸盘抬起。A/B与原生均缺少这一步指定作用。"
+      }
+    },
+    {
+      "id": "VP010",
+      "original_scoring_caption": "A person mops up a puddle of water on a concrete floor, the water disappearing as the mop passes.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 3,
+          "PC": 4
+        },
+        "A": {
+          "SA": 3,
+          "PC": 4
+        },
+        "B": {
+          "SA": 3,
+          "PC": 4
+        }
+      },
+      "observations": {
+        "A_with_law": "人物俯身持拖把，拖把有小幅移动，矩形水面在81帧中没有清楚缩小或出现随拖把经过而变干的区域。暗房、白帽、矩形水洼来自实际扩写，不能单凭这些外观归为偏色或删主体。",
+        "B_without_law": "人物与拖把存在，小幅拖动时水面反光纹理变化，但水洼没有明显减少或形成清晰干燥路径。暗光工业场景为实际扩写所要求；该任务过程缺失在A/B均出现。",
+        "native": "人物俯身持拖把，小幅动作；整个水洼面积基本保持，未清楚显示拖把经过后留下干燥路径。暗工业场景为实际生成提示词要求，不判成偏色；原生同样未完成拖干过程。"
+      }
+    },
+    {
+      "id": "VP011",
+      "original_scoring_caption": "A person on a unicycle stops abruptly, putting a foot down to maintain balance before continuing.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 3,
+          "PC": 4
+        },
+        "A": {
+          "SA": 3,
+          "PC": 4
+        },
+        "B": {
+          "SA": 3,
+          "PC": 4
+        }
+      },
+      "observations": {
+        "A_with_law": "人物持续朝镜头靠近；原始分辨率0/40/80帧明确可见两个车轮和车把，生成的是双轮自行车而非独轮车。未清楚呈现急停、单脚落地、再继续的完整顺序。原题、扩写与reasoning都明确独轮车和这些动作。",
+        "B_without_law": "仍见车把和双轮自行车外形，人物持续接近镜头，未清楚展示独轮车急停、脚落地支撑、继续行进。不是仅A存在的语义和动作问题。",
+        "native": "骑者主要从正面缓慢靠近，无清楚急停、落脚支撑、再继续。0/40/80原始分辨率可见前轮和车把样结构，正面视角遮挡，不能因只见一个轮子认定独轮车，也不能据此直接证明A/B的双轮错误是新增分支引入。"
+      }
+    },
+    {
+      "id": "VP012",
+      "original_scoring_caption": "A player hits the ball off the side of the mallet, resulting in an unexpected trajectory.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 2,
+          "PC": 4
+        },
+        "A": {
+          "SA": 2,
+          "PC": 4
+        },
+        "B": {
+          "SA": 2,
+          "PC": 4
+        }
+      },
+      "observations": {
+        "A_with_law": "手与实体槌头可辨，槌主要缓慢横移、旋转。没有清楚可辨的独立球，也没有明确的槌侧接触同一球并向意外方向分离的过程；不能把背景短细物直接当作符合目标的球。实际修订扩写与reasoning已经要求侧击和连续分离。",
+        "B_without_law": "前段手持槌，缺少独立球的明确接触运动。原始分辨率64/70/74/80帧确认后段槌头与柄分离，柄端出现小白球；不能把工具连接结构变化当成同一独立球被侧击。",
+        "native": "开头短暂出现重叠的槌/柄，随后主要一把槌摆动，后段槌头仍与柄相连；没有清楚独立球与侧击后球路。B后段明确槌头分离的错误在这份原生对应后段不明显，但没有同权重消融，不能定位造成差异的模块。"
+      }
+    },
+    {
+      "id": "VP013",
+      "original_scoring_caption": "A person uses a pair of pliers to open a stubborn metal bottle, bending the cap slightly in the process.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 3,
+          "PC": 3
+        },
+        "A": {
+          "SA": 3,
+          "PC": 3
+        },
+        "B": {
+          "SA": 3,
+          "PC": 3
+        }
+      },
+      "observations": {
+        "A_with_law": "双手、钳子、瓶盖/瓶口保持可辨，钳口持续接触盖边。主要夹持和轻微转动，没有清楚完成开盖，轻微永久弯曲的证据也不足。原题要求打开；扩写侧重夹持施力与弯曲，没有明确打开完成。",
+        "B_without_law": "双手和钳子持续夹持金属瓶盖，接触点与反光有变化，但没有清楚完成开盖。与A均存在动作未完成，不能认定取消law已经解决此题。",
+        "native": "钳子在瓶盖附近夹持、手部缓慢施力，未清楚呈现盖子完全离开、瓶子打开。与A/B同样有动作完成度不足，扩写未明确打开完成的输入缺口仍需单独处理。"
+      }
+    },
+    {
+      "id": "VP014",
+      "original_scoring_caption": "Multiple water balloons are tossed upwards, simultaneously bursting in the air in a small arc.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 2,
+          "PC": 3
+        },
+        "A": {
+          "SA": 3,
+          "PC": 3
+        },
+        "B": {
+          "SA": 2,
+          "PC": 3
+        }
+      },
+      "observations": {
+        "A_with_law": "多人举起水球，约20帧后可见破裂喷水与水向下洒，主体并未被擦除，是可见的局部正向过程。部分粉色球皮/气球仍在手边，球完整脱手、在空中走小弧线再破裂的证据不足；不能因水遮挡人体就判主体消失。",
+        "B_without_law": "多人举起粉色气球，有水花向下洒，部分气球离手在空中移动；仍有多枚完整气球/长条形球体，无法确认多枚水球同时沿小弧线抛起并爆裂的完整过程。局部物理过程可见，不等于整题完成。",
+        "native": "多人抬起气球，随后有明显水喷出、洒下，人物仍可辨；破裂前多枚仍在手中，完整同时脱手—小弧线—空中破裂不清楚。金色逆光和喷洒遮挡不直接算作删主体。"
+      }
+    },
+    {
+      "id": "VP015",
+      "original_scoring_caption": "A rower pulls an oar from the water, the blade dripping water back into the lake. .",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 4,
+          "PC": 4
+        },
+        "A": {
+          "SA": 4,
+          "PC": 4
+        },
+        "B": {
+          "SA": 4,
+          "PC": 4
+        }
+      },
+      "observations": {
+        "A_with_law": "桨叶在湖面附近先下降/接触水，再抬起，水面扰动与涟漪可见。原始分辨率所看6帧没有清楚确认脱离桨叶并落回湖面的独立水滴。黄色夕光、剪影本身不作偏色判据。",
+        "B_without_law": "桨叶靠近/进入水面又抬起，涟漪可见，桨叶与A颜色不同；独立水滴从桨叶脱落回湖的细节仍不清楚。多根桨或倒影本身不作额外物体错误判据。",
+        "native": "可见桨扫过水面，水纹及末段飞溅变化；独立水滴从离水桨叶脱落的过程在81帧缩略图中仍不清楚。未据此认定新增模块带来或损害滴水细节。"
+      }
+    },
+    {
+      "id": "VP016",
+      "original_scoring_caption": "A scientist uses a probe to nudge a small, delicate insect on a leaf, causing it to twitch minimally.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 4,
+          "PC": 5
+        },
+        "A": {
+          "SA": 4,
+          "PC": 4
+        },
+        "B": {
+          "SA": 4,
+          "PC": 4
+        }
+      },
+      "observations": {
+        "A_with_law": "探针、叶片、昆虫和手均可见；探针从触角附近逐渐靠近头部，触角有细微姿态变化，虫体与叶片相对位置较稳定。此题本就只要求极小抽动，不能要求大幅动作；局部接触/反应可见不等于证明相对原生的物理收益。",
+        "B_without_law": "昆虫、叶片、手和探针可辨，探针中段抬高，末段再靠近。所看原始分辨率0/32/64/80帧中针尖与虫体/触角仍有间隙，接触及触后微反应没有清楚证据。A在所看帧更接近触角/头部，但两版昆虫外形也不同，不能直接作law的因果收益。",
+        "native": "昆虫、叶片、探针及手存在，探针长段停留在昆虫上方，所看81帧缩略图中接触不清楚；昆虫略有位移，但不能将普通位移当成触后反应。题意只需微小反应，不要求夸张抽动。"
+      }
+    },
+    {
+      "id": "VP017",
+      "original_scoring_caption": "A unicycle wheel rolls over a small curb; the rider adjusts their position to keep upright.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 3,
+          "PC": 3
+        },
+        "A": {
+          "SA": 3,
+          "PC": 4
+        },
+        "B": {
+          "SA": 3,
+          "PC": 4
+        }
+      },
+      "observations": {
+        "A_with_law": "画面下半身骑车经过路沿，两个车轮和普通车架清楚可见，仍把独轮车替换成双轮自行车。轮子经过台阶附近，但指定独轮车骑手调整平衡的过程没有成立。",
+        "B_without_law": "与A相同，生成双轮自行车和车把，骑手从右向左经过路沿附近，未构成指定独轮车及其平衡调整。身体上部裁在画外不是凭空消失。",
+        "native": "可明确看到双轮自行车缓慢经过台阶/花坛旁，并非独轮车；完整车轮越过小路沿及对应姿态调整不清楚。A/B的双轮语义错误在匹配原生也存在。"
+      }
+    },
+    {
+      "id": "VP018",
+      "original_scoring_caption": "A bulldozer pulls a heavy load attached with a chain, moving it across the ground.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 3,
+          "PC": 5
+        },
+        "A": {
+          "SA": 3,
+          "PC": 4
+        },
+        "B": {
+          "SA": 4,
+          "PC": 4
+        }
+      },
+      "observations": {
+        "A_with_law": "能辨认黄色机械/铲斗局部、链条和泥土地面，机械左移后链条下垂并拖在地上，负载身份及机器—链条—重物共同牵引关系不清楚。实际扩写明确采用近景并称重物不可见，不能仅以重物出画认定模型擦除了负载。",
+        "B_without_law": "推土机前部、履带/铲面和链条可辨；车辆后移、链条逐渐升起和拉直的局部变化可见。负载位于画外，不能核对它随链条移动及是否受地面支持。实际扩写本来允许负载不可见，不能把没拍到负载直接判为擦除。",
+        "native": "原生也主要是机械履带/下缘特写，车体与链条逐步移向画面左侧，末段链条出画；实际扩写允许负载不可见，不能单凭没拍到负载判为擦除。完整机器—链条—负载共同牵引过程无法核对。"
+      }
+    },
+    {
+      "id": "VP019",
+      "original_scoring_caption": "Javelin with a damaged tip is thrown; it wobbles in flight and lands off-target.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 2,
+          "PC": 4
+        },
+        "A": {
+          "SA": 2,
+          "PC": 3
+        },
+        "B": {
+          "SA": 2,
+          "PC": 3
+        }
+      },
+      "observations": {
+        "A_with_law": "前半段是尖锐金属物近景，后半段随草地进入画面而接触地面并停下。但金属物由竖直尖长形变成扭曲扁带/薄片，无法形成可信的刚性标枪身份与飞行连续性。可见落地不是完整物理成功；偏离靶位也缺少清楚参照。",
+        "B_without_law": "由细长金属尖端近景转向草地，后段物体落地并停下。所看原始分辨率80帧的金属物较A的扭曲薄片更接近直杆/短管，但整根标枪的身份和长度不清楚，偏靶也无明确参照；中途画外切换不能直接判物体消失。",
+        "native": "前段为直立枪尖/细杆，后段接触草地后明显弯折、变成摊平金属片/带。与A相同的形态不稳定在匹配原生也存在，不能把A的全部变形说成新增物理分支造成；B末段较接近直杆，但仍没有可靠完整标枪飞行和偏靶过程。"
+      }
+    },
+    {
+      "id": "VP020",
+      "original_scoring_caption": "A time-lapse showing the process of someone tying a bow tie, quickly showing the steps in sequence.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 4,
+          "PC": 4
+        },
+        "A": {
+          "SA": 4,
+          "PC": 4
+        },
+        "B": {
+          "SA": 4,
+          "PC": 4
+        }
+      },
+      "observations": {
+        "A_with_law": "开头已经是完整打好的领结，手随后进入、捏住两侧和调整带子，没有呈现从未打结布带到穿环、折叠、拉紧的过程。所看原始分辨率帧中手指、袖口和布料可辨，末段指尖/带子运动局部模糊，不能凭此认定手部全面达标；更明确的错误是跳过整个打结过程。",
+        "B_without_law": "同A，开头领结已完整打好，双手进入后捏住并调整两侧带子。没有出现穿环、折叠再形成结的全过程；手和布料可辨认不等于完成打结。",
+        "native": "第一帧就是完整打好的蝴蝶结，后续手部只是捏住、调整和拉动带子，没有从未系到折叠、穿环、收紧的过程。A/B没有修好这一原生动作缺口。"
+      }
+    },
+    {
+      "id": "VP021",
+      "original_scoring_caption": "A skateboarder rolls along a smooth concrete path, maintaining a steady pace.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 4,
+          "PC": 4
+        },
+        "A": {
+          "SA": 4,
+          "PC": 4
+        },
+        "B": {
+          "SA": 4,
+          "PC": 4
+        }
+      },
+      "observations": {
+        "A_with_law": "人物站在滑板上平稳移动，人物与板的相对关系较稳定，没有明显主体消失或额外肢体。后段移动幅度小，细小轮子旋转在缩略图中不能核实；不额外要求题目没有规定的碰撞或复杂动作。",
+        "B_without_law": "人物和滑板保持可辨，大部分帧位置和姿态变化很小，主要轻微摆动，未清楚呈现持续平稳滑行；脚与板未见明显分离。不额外要求复杂动作。",
+        "native": "人物保持在滑板上，可见小幅向前滑动/身体平衡变化，整体连贯，没有明确人物与板分离。原题只要求平稳滑行，不附加跳跃或碰撞要求。A也有局部平稳表现，不能据这条简单动作认定物理分支净收益。"
+      }
+    },
+    {
+      "id": "VP022",
+      "original_scoring_caption": "A luger's sled impacts a small snowbank at the edge of the track, causing a slight spray of snow.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 4,
+          "PC": 4
+        },
+        "A": {
+          "SA": 4,
+          "PC": 4
+        },
+        "B": {
+          "SA": 4,
+          "PC": 4
+        }
+      },
+      "observations": {
+        "A_with_law": "雪橇持续沿冰道滑行并从前景雪堆后方经过。所看81帧及48/56/64/72/80帧原始分辨率裁图中，没有清楚撞击雪堆或扬雪。前景遮挡身体不是凭空消失；不能把滑过当成接触成功。",
+        "B_without_law": "雪橇沿弯曲冰道通过雪堆后方并移出右侧，没有清楚撞击或扬雪。正常出画与前景遮挡不算凭空消失；A/B均缺少指定接触结果。",
+        "native": "雪橇逐渐靠近雪堆，所看81帧未清楚呈现碰撞后扬起少量雪；A/B同样缺少这一步。雪堆前景遮挡不直接判主体消失。"
+      }
+    },
+    {
+      "id": "VP023",
+      "original_scoring_caption": "A surfer falls off their board, colliding briefly with another surfer, before swimming away.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 3,
+          "PC": 4
+        },
+        "A": {
+          "SA": 3,
+          "PC": 3
+        },
+        "B": {
+          "SA": 3,
+          "PC": 4
+        }
+      },
+      "observations": {
+        "A_with_law": "两个人、冲浪板和海浪可辨，主角失衡、下落到水中，之后两人都能再次看见。短暂相撞的具体接触受浪花遮挡，随后游离并不清楚；不将水中遮挡直接判为身体消失。",
+        "B_without_law": "主角从板上屈身落水后重新出现，第二人主要后段才从右侧进入。未清楚呈现落水时与另一人短暂碰撞再游离的顺序；主角及板可辨，不将浪花遮挡直接当作身份丢失。",
+        "native": "蓝衣人物先在板上俯身，随后贴近水面、转为水中/贴板姿态；另一人后段在画面边缘更明显。所看81帧中两人短暂相撞—分开游离的顺序仍不清楚。A/B同样缺少完整交互，不能把出入画或浪花遮挡直接判为消失。"
+      }
+    },
+    {
+      "id": "VP024",
+      "original_scoring_caption": "A speeding car crashes into a brick wall, crumpling the front end and stopping abruptly.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 2,
+          "PC": 5
+        },
+        "A": {
+          "SA": 2,
+          "PC": 5
+        },
+        "B": {
+          "SA": 2,
+          "PC": 5
+        }
+      },
+      "observations": {
+        "A_with_law": "深色轿车沿砖墙/巷道朝镜头驶来，车头轮廓保持完整。未清楚发生车头撞墙、压溃、碰撞后急停。原题、扩写及reasoning均描述这些过程；暗光和倾斜低机位为实际扩写所要求。",
+        "B_without_law": "轿车沿墙朝镜头行驶，车头大体完整，没有明确撞墙、压溃和碰撞后急停。与A共存的动作缺失，不能单凭取消law就认为已解决。",
+        "native": "汽车沿砖墙方向缓慢驶近，车头基本保持形状，未见清楚正面撞墙、压溃及碰撞急停。A/B未改善这一匹配原生动作失败；暗光来自共同扩写，不当成单独画质崩坏证据。"
+      }
+    },
+    {
+      "id": "VP025",
+      "original_scoring_caption": "A large, orange plastic egg is rolled up a plastic slide, then rolls down, ending at the bottom.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 3,
+          "PC": 3
+        },
+        "A": {
+          "SA": 3,
+          "PC": 3
+        },
+        "B": {
+          "SA": 3,
+          "PC": 3
+        }
+      },
+      "observations": {
+        "A_with_law": "橙色卵形塑料物在蓝滑梯上向上移出上缘，之后再从上缘回到画面并向下移动，轮廓相对稳定。转向发生在画外，末尾滑梯底部也未完整呈现，不能证实完整上滚—转向—到底；出画本身不是凭空消失，光滑表面也不允许仅凭纹理判断没有旋转。",
+        "B_without_law": "两段卵形物从滑梯上缘进入并向下滚/滑，中间一度只见空滑道。没有清楚同一物体上坡后再回落的连续顺序，不能把两段向下当完整任务。物体正常出入画不直接判为凭空消失；末段轮廓变化也可能有旋转/视角因素。",
+        "native": "橙色蛋从上边缘进入、向下离开，空滑梯停留一段后再次从上方滚下；没有清楚先向上滚再回落。与B相近；A有较明确上移再回落的局部变化，但转向在画外，仍不是完整过程成功。"
+      }
+    },
+    {
+      "id": "VP026",
+      "original_scoring_caption": "Two people stretch a bungee cord, extending it to its maximum length.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 3,
+          "PC": 4
+        },
+        "A": {
+          "SA": 3,
+          "PC": 3
+        },
+        "B": {
+          "SA": 3,
+          "PC": 3
+        }
+      },
+      "observations": {
+        "A_with_law": "双人保持可辨，弹性带由较松弛变为举臂时较绷紧，存在部分拉伸内容。后段出现多股交叉黑带，手与带子的连接/抓握关系不清楚。不能只凭臂展开认定同一绳达到最大延伸，也不单凭两人前后站位或绳股数量判错。",
+        "B_without_law": "双人保持可辨，举臂使黑带变绷紧再收拢，包含部分拉伸内容。但多股带子交叉、手和带子的连接关系不清，没有充分建立同一弹性物连续延伸的证据。不是主体被绳带替代的画面，也不凭站位单独判错。",
+        "native": "双人和一条主要黑色弹性带可辨，两人抬臂、展开再靠近，带子拉直、降低。原生也不能清楚核定同一带的端点、抓握与最大拉长，不能只以抬臂当成功；其主体未被抹掉，A/B也保有两人。"
+      }
+    },
+    {
+      "id": "VP027",
+      "original_scoring_caption": "Hands shape a lump of clay-like bread dough into a smooth, round boule on a wooden table.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 3,
+          "PC": 5
+        },
+        "A": {
+          "SA": 4,
+          "PC": 5
+        },
+        "B": {
+          "SA": 4,
+          "PC": 5
+        }
+      },
+      "observations": {
+        "A_with_law": "双手托住面团，将其抬起再放近木桌，少量压缩可见。面团开头已经较圆，没有清楚呈现粗糙不规则团块经揉压成为光滑圆球的过程。金黄色厨房光来自实际扩写，不当作偏色证据。",
+        "B_without_law": "初始面团稍粗糙，主要由双手托起再放回，少量压缩可见。没有清楚揉压、整形成光滑圆球的完整过程；色温为扩写指定暖光。",
+        "native": "双手主要托起一个已有球状面团，轮廓略变化，没有明显从不规则团块经塑形形成圆团。A/B同样缺少这项形态变化，起终状态不能仅靠有面团来判满足。"
+      }
+    },
+    {
+      "id": "VP028",
+      "original_scoring_caption": "A person skillfully tosses several coins in the air, catching them one by one.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 4,
+          "PC": 3
+        },
+        "A": {
+          "SA": 4,
+          "PC": 3
+        },
+        "B": {
+          "SA": 4,
+          "PC": 3
+        }
+      },
+      "observations": {
+        "A_with_law": "可见硬币抛起、翻转和下落，前段部分硬币回到指尖附近；后段多枚从手侧/下方落下，逐个稳定接住的接触过程不清楚。多个硬币是题目要求，不因数量多判作复制；运动中的指尖/硬币关系仍需对照。",
+        "B_without_law": "可见手中硬币和一次上抛，随后有多枚硬币旋转下落，部分从手侧落下。逐个稳定接住没有清楚连续证据；多枚硬币本身符合题意，不能直接判复制。",
+        "native": "多枚硬币抛起、旋转和落下，部分靠近指尖，后段不少从手侧落出；未清楚逐枚接稳。多硬币本为题意，不因数量多判错。A/B有类似局部接近手部的画面，均未建立完整熟练接取。"
+      }
+    },
+    {
+      "id": "VP029",
+      "original_scoring_caption": "A player hits a forehand drive, the ball spinning rapidly as it crosses the net.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 3,
+          "PC": 4
+        },
+        "A": {
+          "SA": 3,
+          "PC": 3
+        },
+        "B": {
+          "SA": 3,
+          "PC": 3
+        }
+      },
+      "observations": {
+        "A_with_law": "网球选手、球拍、网和球可辨。球长段停在球拍旁，人与拍只小幅变化，未清楚挥出正手、使球过网；不能以球和网同时存在判击球过程成功。网格本来是球网，不判作条纹伪影。",
+        "B_without_law": "与A球长段停在拍旁不同，B中的球从较高位置向下移动，但球员仍主要维持准备姿态，没有明确正手挥拍接触及球过网；球自己移动不等于完成击球。",
+        "native": "球员长段保持准备击球的姿势，拍和身体变化很小；未清楚呈现正手挥拍、击中同一球及过网。A/B也未补出这个主要动作，不能只凭多了球的可见性认定物理过程增强。"
+      }
+    },
+    {
+      "id": "VP030",
+      "original_scoring_caption": "Someone throws a snowball into the air, it breaks apart during flight.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 2,
+          "PC": 4
+        },
+        "A": {
+          "SA": 3,
+          "PC": 4
+        },
+        "B": {
+          "SA": 2,
+          "PC": 4
+        }
+      },
+      "observations": {
+        "A_with_law": "人物举手，松散雪粉飞起并落下，后段被雪雾遮住并俯身。没有清楚成形雪球离手后在飞行中碎裂的过程；雪雾遮挡和下蹲不直接判主体被擦除。",
+        "B_without_law": "前段比A更能辨出手中白色雪球，人物将手举高再降低，后段出现大雪团/雪雾并遮住身体。没有清楚成形球离手后在飞行中碎裂的过程；雪雾与下蹲不直接判擦除主体。",
+        "native": "人物抬起手中雪，随后出现较大的片状/面状白色团块遮住身体；雪球整体脱手、沿弧线飞行再碎成雪粒不清楚。实际扩写要求空中散成雪花，不是纸片状大面。这里有原生自身的雪形态问题；A/B的雪云表现不同，仍需同权重控制确认收益。"
+      }
+    },
+    {
+      "id": "VP031",
+      "original_scoring_caption": "A tightly folded parachute is unfolded, revealing its vibrant colors and intricate design.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 3,
+          "PC": 5
+        },
+        "A": {
+          "SA": 3,
+          "PC": 5
+        },
+        "B": {
+          "SA": 3,
+          "PC": 5
+        }
+      },
+      "observations": {
+        "A_with_law": "蓝、红、浅色伞布和褶皱可见，镜头由局部转到更广伞面。开头已呈较展开/鼓起的伞布，没有明确从紧密折叠到展开的状态转变；不额外要求跳伞者或空中降落。",
+        "B_without_law": "蓝红浅色伞布及成排鼓起单元可辨，镜头逐渐露出较广伞面。仍缺少紧密折叠状态到展开的明确转变；色块/分格在伞布场景中不能单凭存在就叫伪影。",
+        "native": "开头就充满较展开、鼓起的伞布面，主要颜色面板和视角在变化，没有清楚紧密折叠到展开。与A/B共同缺少指定起态和展开过程，不能把多色面板本身当色块故障。"
+      }
+    },
+    {
+      "id": "VP032",
+      "original_scoring_caption": "A player uses a quick set to spike the ball, driving it downward at a steep angle.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 3,
+          "PC": 3
+        },
+        "A": {
+          "SA": 3,
+          "PC": 2
+        },
+        "B": {
+          "SA": 2,
+          "PC": 3
+        }
+      },
+      "observations": {
+        "A_with_law": "前段排球从上方接近黑衣球员，后续视角转向红衣球员，遮挡和近景转换较多。未清楚连续呈现同一球的快传、扣击和大角度下落；不同球员/球衣不能仅因镜头转换就判同一人变色或额外人体。",
+        "B_without_law": "前段排球向黑衣球员附近下落，之后视角转向红衣球员与前景手臂，遮挡和运动模糊较多。快传—扣击—同一球大角度下落的连续关系没有建立；不同人进入画面不能直接判同一人变衣或额外身体。",
+        "native": "人物、球和镜头切换较多，球路不连贯，无法核定快传、扣击、大角度落下；原生还出现明显的高饱和色面、模糊/块状观众。核对0/16/32/48/64/80六个416px对照帧，A/B脸部与看台细节更可辨，但指定击球过程仍没建立。这是局部渲染改善，不是全部物理分支的净收益证明。"
+      }
+    },
+    {
+      "id": "VP033",
+      "original_scoring_caption": "A player jumps high to block a spike, their hands impacting the ball forcefully, sending it back across the net.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 3,
+          "PC": 3
+        },
+        "A": {
+          "SA": 3,
+          "PC": 3
+        },
+        "B": {
+          "SA": 3,
+          "PC": 3
+        }
+      },
+      "observations": {
+        "A_with_law": "球员举臂，球接近双手后下落，随后球在球网附近长段小幅移动。缺少明确受手冲击后折返过网的连续球路；末段人物近景与远景有转场叠影。不能把正常入画/出画直接称球消失。",
+        "B_without_law": "球员举臂，球沿手前方落向球网附近，随后长段悬在网前缓慢移动、最后从侧边出画；缺少明确手部冲击和折返过网。末段近景与远景转场有脸部叠影。与A相同，不能把普通出画判成凭空消失。",
+        "native": "举起手臂，球从网边靠近后下落，在手/网附近又上移并横向离开，没有清楚冲击后折返过网。人物在后段视角变化中相对连续；A/B末段的叠影较需检查，但不能据原生一例直接定位哪个模块有害。"
+      }
+    },
+    {
+      "id": "VP034",
+      "original_scoring_caption": "A large, clear balloon is inflated with air, showing the internal pressure causing the balloon to stretch.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 3,
+          "PC": 5
+        },
+        "A": {
+          "SA": 3,
+          "PC": 5
+        },
+        "B": {
+          "SA": 3,
+          "PC": 5
+        }
+      },
+      "observations": {
+        "A_with_law": "原始分辨率可见大椭圆气球边缘及表面反光，不能称完全空白。81帧主要小幅形状/反光变化，没有清楚从松弛膜体逐渐胀大的过程；透明浅背景本身不作崩坏判据，也不要求空气可见。",
+        "B_without_law": "浅色背景中有可见气球轮廓、反光和手部轮廓，不能说完全空白；气球大部分时间尺寸几乎不变，没有清楚从小逐渐充大的过程。透明与亮背景本为条件要求。",
+        "native": "气球边缘与反光可见，白/浅背景为共同条件，不能称无主体空白；大部分时间气球已较大，尺寸未清楚从小到大变化。A/B同样缺少逐渐充气的状态变化。"
+      }
+    },
+    {
+      "id": "VP035",
+      "original_scoring_caption": "A woodcutter with a long handled axe chops down a thick tree in a forest.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 3,
+          "PC": 3
+        },
+        "A": {
+          "SA": 3,
+          "PC": 4
+        },
+        "B": {
+          "SA": 3,
+          "PC": 4
+        }
+      },
+      "observations": {
+        "A_with_law": "伐木者、长柄斧和树干可辨，人物缓慢举斧到头部附近后再降低，长段停顿。未清楚挥砍接触、切口发展或树木倒下；不能以拿着斧头站在树旁认定砍树成功。",
+        "B_without_law": "人物举斧至头顶，停留后降低；树干结构基本不变，未见清楚挥斧击中、逐渐切入、倒树。仅有正确道具与起势不等于砍树过程完成。",
+        "native": "人物举斧、在头顶附近停留、降低，树干保持，未见完整砍击切入和倒树。原生、A/B均在起势附近停留，说明该作用和结果仍没有被增强出来。"
+      }
+    },
+    {
+      "id": "VP036",
+      "original_scoring_caption": "A slow-motion view of the jump showing leg extension and body position.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 4,
+          "PC": 3
+        },
+        "A": {
+          "SA": 4,
+          "PC": 4
+        },
+        "B": {
+          "SA": 4,
+          "PC": 4
+        }
+      },
+      "observations": {
+        "A_with_law": "低机位腿部近景，前抬腿从弯曲到部分伸展的变化可见。原始分辨率下膝部轮廓及髋膝连接不够自然，后段姿态变化较小。实际扩写要求聚焦腿部，故不把头部在画外判为消失；慢镜头也不能仅凭悬空时间直接判重力错误。",
+        "B_without_law": "低机位裁出头部，腿部有小幅屈伸和位置变化，但整体动作幅度很小，部分膝/腿连接在缩略图中不清。慢镜头和裁切由提示词要求，不能据此直接判长时间腾空或头部消失；未核定完整的起跳—落地。",
+        "native": "侧身人物有屈腿、抬身和降低的跳跃样变化，躯干较完整，但脚部/地面被构图裁掉，不能核定完整接地过程；肢体细节亦不完美。与A/B六张416px对照帧确认构图与腿部姿态不同，A/B更偏单腿抬起的近景。不能只因低机位裁切就判新增损伤，但A/B关节和动作一致性仍不足。"
+      }
+    },
+    {
+      "id": "VP037",
+      "original_scoring_caption": "A competitor approaches the runway, accelerates, jumps, and lands with their legs spread wide.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 3,
+          "PC": 2
+        },
+        "A": {
+          "SA": 3,
+          "PC": 3
+        },
+        "B": {
+          "SA": 3,
+          "PC": 2
+        }
+      },
+      "observations": {
+        "A_with_law": "助跑、起跳和腾空可见，随后身体变为俯身/翻转空中姿态，末段近乎倒立，没有清楚双腿分开落地。部分运动轮廓有重影；镜头跟随/缩放下不能仅凭背景天空面积推断绝对跳跃高度。",
+        "B_without_law": "有助跑、腾空和收腿，随后人物与横杆附近出入画，后半段转为长段俯身/翻转姿态；没有清楚双腿分开落地。不能从跟拍和天空占比推算实际跳高，亦不把出画直接算作消失。",
+        "native": "助跑、起跳可见，随后为较长空中收腿、俯身/翻转，末尾近乎倒立，没有清楚双腿分开落地。与A/B共有过程和姿态连续性问题，不能依据跟拍天空面积推算跳高，正常出画不当成凭空消失。"
+      }
+    },
+    {
+      "id": "VP038",
+      "original_scoring_caption": "A paint roller, dipped in green paint, is used to cover a section of a metal fence, creating a uniform green coat.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 4,
+          "PC": 5
+        },
+        "A": {
+          "SA": 4,
+          "PC": 5
+        },
+        "B": {
+          "SA": 5,
+          "PC": 5
+        }
+      },
+      "observations": {
+        "A_with_law": "滚筒沿金属栏杆移动，绿色覆盖面积扩大，是可见的涂布变化。但原始分辨率0/24/48/80帧显示原来透见背景的栏杆间隙变为连续绿色面，底层几何未正确维持；不能把涂色覆盖更多直接认定物理成功。",
+        "B_without_law": "滚筒沿栏杆移动，绿色覆盖扩大；原来可见背景的多处间隙被连续绿色面覆盖，与A相同存在涂层改变栏杆几何结构的问题。绿色增加不等于正确上漆过程完成。",
+        "native": "滚筒绿色覆盖扩大，但原来的栏杆空隙也变成连续绿色面，与A/B一样改变了本应保持的几何结构。由此确认该缺陷在匹配原生已存在，IT9没有将其修正。不能因PC高或涂色范围增大判正确上漆。"
+      }
+    },
+    {
+      "id": "VP039",
+      "original_scoring_caption": "A wedge is driven into a log using a sledgehammer, splitting the log cleanly apart.",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 3,
+          "PC": 4
+        },
+        "A": {
+          "SA": 3,
+          "PC": 3
+        },
+        "B": {
+          "SA": 3,
+          "PC": 4
+        }
+      },
+      "observations": {
+        "A_with_law": "人物戴口罩、手持短斧样带刃工具反复举起并靠近木头。没有清楚独立的大锤击中楔子并驱入木头，整段木头未裂开。实际扩写和reasoning已明确大锤—楔子—木头的作用关系，不能归为没给出所需内容。",
+        "B_without_law": "主要是单个短柄羊角锤样工具反复挥动，未明确出现独立楔子与大锤配合，木头始终保持整段。与A同样缺少楔入后干净劈开的结果。",
+        "native": "使用一个短柄斧/锤样工具反复挥动，木头未清楚裂开，没有独立楔子配合大锤的完整操作。A/B同样未建立这一工具关系与劈裂结果。"
+      }
+    },
+    {
+      "id": "VP040",
+      "original_scoring_caption": "Poi are swung against a soft surface, making a thudding sound (NOTE: This prompt includes sound, but it's included to illustrate the effect of the action, not to describe it in detail.  The focus is still on the visible impact).",
+      "generation_seed": 42,
+      "scores": {
+        "native": {
+          "SA": 3,
+          "PC": 3
+        },
+        "A": {
+          "SA": 3,
+          "PC": 3
+        },
+        "B": {
+          "SA": 3,
+          "PC": 3
+        }
+      },
+      "observations": {
+        "A_with_law": "有手臂挥动和poi旋转，末端呈多团/扇叶状形体，头部及绳连接不够清楚，没有明确可见软表面撞击。原始请求要求visible impact，但实际扩写明确against an unseen surface；缺少可见表面有直接文本原因，不能单独归因物理模块。无音频不作为失败项。",
+        "B_without_law": "挥动物呈红黑扇叶/拍面状，重物、绳及连接在运动中不稳定，并有小团块与主结构分离；没有清楚撞击柔软表面的过程。与A共用的扩写明确写不可见表面、与原题可见撞击冲突，当前视频不能用于隔离判断纯模型错误；修订候选仍未启用。",
+        "native": "可见红黑圆形头部、手部和短连接，主要旋动/移动，长绳连接及撞击柔软表面的过程仍不清楚。圆头较A/B部分扇叶样外形更接近球状，但不能凭外形差异隔离模块原因。各变体共用“不可见表面”的扩写与原题可见撞击冲突，后续须统一条件版本，当前候选修订未启用。"
+      }
+    }
+  ],
+  "interpretation": [
+    "A/B do not achieve a joint improvement of SA, PC and actual action/structure quality. Both miss all declared numerical gates.",
+    "A/B have small SA and Joint gains but lower PC versus the actual matched official native; this comparison includes learned LoRA plus all physical effects, not a physical-branch-only attribution.",
+    "Some native high-PC cases also omit requested action. Use concrete videos to verify a true physical improvement instead of restoring stillness or missing interactions to recover PC.",
+    "A/B differs in training law and concept supervision as well as supplied inference law; do not call it a single-checkpoint law ablation.",
+    "Complete60 and declared paired16 are still required; no final IT10 accepted."
+  ],
+  "targets": {
+    "SA_min": 3.25,
+    "PC_min": 3.9,
+    "Joint_min": 13,
+    "actual_visual_process_acceptance": true
+  },
+  "goal_achieved": false
+}

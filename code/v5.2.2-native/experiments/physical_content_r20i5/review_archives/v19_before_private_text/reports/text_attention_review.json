@@ -1,0 +1,46 @@
+{
+  "updated_utc": "2026-11-20T04:05:59.418840+00:00",
+  "question": "Does independently trained physical text attention help, and can its output be reused?",
+  "evidence": [
+    {
+      "candidate": "R19BT",
+      "source": "experiments/physical_content_r19bt/reports/final_review.json",
+      "protocol": "same-checkpoint paired16 inference, native frozen text parameters requery physical states; not cached native output; not retraining",
+      "normal": {
+        "count": 16,
+        "sa": 2.875,
+        "pc": 4.0,
+        "joint": 2
+      },
+      "frozen_native_weights": {
+        "count": 16,
+        "sa": 3.0625,
+        "pc": 4.125,
+        "joint": 4
+      }
+    },
+    {
+      "candidate": "R19CI",
+      "source": "experiments/physical_content_r19ci/reports/final_review.json",
+      "protocol": "same-checkpoint paired16 inference, native frozen text parameters requery physical states; not cached native output; not retraining",
+      "normal": {
+        "count": 16,
+        "sa": 2.9375,
+        "pc": 3.9375,
+        "joint": 4
+      },
+      "frozen_native_weights": {
+        "count": 16,
+        "sa": 3.0625,
+        "pc": 3.9375,
+        "joint": 5
+      }
+    }
+  ],
+  "it3_isolated_text_ablation_available": false,
+  "decision": "Share frozen native text Q/K/V/O and norm at each matched depth; requery each physical execution state; keep input gradients. Retain text_reuse intervention only for attribution.",
+  "cp_decision": "P is the single actual executed condition e+(A-I)W_process(e), derived from C; retain common information once; no decorrelation objective.",
+  "it5_quality_gain_proven": false,
+  "submission_held": true,
+  "historical_quality_scope": "R19BT/R19CI were not accepted as good-quality models. Paired score improvement supports only the local parameter-sharing decision; it does not demonstrate acceptable visuals or justify copying the complete architecture."
+}

@@ -1,0 +1,28 @@
+===== round14_action_semantics.zh.txt =====
+继续同一个候选的共同设计，不提交新训练，不改当前72115。你必须提出具体架构建议，同时批判我的方案，不能只列风险或靠理论名词。
+
+先纠正上一轮：off/mean/swapped能定位分支或来源统计是否参与，但不能唯一证明“双FFN几何冲突”。A→C的因果解释仍需匹配架构对照。A为参考差分，不能把它说成任意双FFN完整输出相加。C初始精确原生、共享当前LoRA、偏置一次、FP32增量等建议已记录。
+
+新增实际证据（当前MQ400，NOT未训练的sourceword-query原型）：逐帧看完VP001–005。
+1 VP001有人物、空中前移、落脚后蹒跚，较旧IT7擦除恢复。
+2 VP002一条弯木片到约51帧变成两条交叉木片，持续到80，物体数量/结构失败。
+3 VP003全81帧主要手撑倒立并剪刀腿，最后仍以手支撑，无后手翻后双脚落地。
+4 VP004尺子/手/刻度清楚，但全程基本直，只出现中心线，缺弯曲—裂纹传播。
+5 VP005桌面/网/球/球拍有形，长时间移镜，球晚出现，末尾拍接近球但未接触；原要求近景撞击，原生更接近近景。
+目前无官方40分数，不据这五条推断完整质量或PC。
+
+实际R并非都缺动作信息：
+VP003有“hands contacting floor before feet”“Feet must land flat and aligned”“upright posture post-landing”；VP004有“bends ... exceeding elastic limit”“microcrack ... propagates”“Crack widens ... material separates”；VP005有ball compress/rebound，但“contact must last less than .01s”是不可靠必要条件。R含有效过程与过强断言，不能当物理真值，也不能说加instruction自动修复。
+
+我的候选主张：已实现的完整原词query+预训练Qwen各层私有LoRA，使每个词看到完整R，不再由16个自由MQ承担1600条内的语言对齐。V继续同词原生语言锚点×Qwen内容增量；keys/native anchors不以summary替代全文。主融合A/B/C仍待四组16实际结果。
+
+针对SA/动作完成另一具体候选：给原生caption cross-attention的Q/K加独立LoRA rank16（30层约5.9M），V/O冻结且无Qwen对caption的routing bias。它从第一步与现有native视觉LoRA和物理接口共同训练同一FM/tail+process，使native caption在物理分支参与后仍能选择“close-up/feet landing/bends”这些原词。没有第二套文本值、没有新增请求执行入口、没有质量教师/评分奖励/额外loss。不是主创新，也不声称原生值冻结就安全；是补齐现有模型只适配videoSA/FFN但caption读取固定的优化自由度。
+
+请讨论：
+1 你是否同意“不足仅是R噪声/公共统计”的诊断？哪些现象也指向caption grounding/过程执行？不能从单条外观归因参数。
+2 caption Q/K LoRA对SA合理吗，是否可能只让caption压倒reasoning，或400步里成为另一通用捷径？给出取舍及可行改进，不恢复旧caption routing或直接reason值写入。
+3 对R明确说落地/裂纹却只静态摆姿势：在native全视频attention+source-conditionedFFN已有通路上，如何实质提升具体动作的可见执行？请给一个你自己的合规、非旧负收益local/自由visual/独立预测器的方案，并解释它是否真比完整词预训练query+A或C更值得。不要为凑创新强加中间变量。
+4 source原型R-only能清掉donor request混杂，但部分R依赖request指代。如何权衡理解语境与执行值来源？不要推断R-only天然正确。
+
+约束照旧：Wan2.2-5B固定，1600/batch4/200+200；单RTXblk96；全R，不搞object/contact/event slot；无gate/clamp/RMScap/teacher/RL/错条件margin/轨迹光流/RGB帧差分；不恢复已撤销NativeContentInteraction，不恢复前清后纯噪声任务/顺序末态loss，不预排IT9，不包装xx算子。关注真实PC≥3.9、SA≥3.25、Joint≥13且native级质量共同成立。
+

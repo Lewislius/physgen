@@ -1,0 +1,30 @@
+===== round25_source_polarity.zh.txt =====
+继续同一候选。还不提交IT8；当前原生/40/60/off16已有，swap/mean/MQoff仍自动进行。这轮有两条完整源交换视频和真实R文本的新证据，重点考虑提取增强的实际语义，不再重复A/C成本。
+
+新实际：VP002 target='A thin piece of wood is bent into a bow shape, exhibiting its flexibility.'。完整target R：
+Wood must be pliable enough to bend without breaking under applied force.
+External pressure must contact the wood’s surface to initiate curvature.
+Material must retain structural integrity while deforming into bow shape.
+Flexibility must persist to allow reversible bending without fracture.
+Donor VP004 R：
+Ruler bends under applied force, exceeding its elastic limit, causing internal stress to exceed material strength.
+Stress concentrates at weakest point, initiating microcrack that propagates along grain boundaries or inherent flaws.
+Crack widens as force continues, visible fracture line grows, material separates irreversibly.
+Plastic deforms permanently after fracture, retaining new shape due to plastic flow past yield point.
+
+VP002 normal原832帧48确实还是一条S弯木片，56变成两条交叉木片四个表观端头；off是一条轻微弯曲木片；swapped全81帧是一条基本直木片，只旋转角度，既没有正常条件的明显弯曲也没有第二条交叉片。因此源条件会改变形态/运动，但normal也违反自己R的完整性要求。不能说“同样弯曲所以两个R物理等价”，它们在不折断/可逆与开裂/不可逆上有直接区别。
+VP004 swap来自pingpong VP005，normal在48后有真实中央裂缝；swap已有多处不规则黑白缺口并基本保持，不清楚出现同样的新裂缝，双方没有明确弯曲过程。实际原832两帧已看。全donor仍含donor request编码语境，不能作纯R因果归因。
+
+GPT新分析：旧“逐词保留/接通K/V”并不够。共同的force/bend词可以促成同类扰动，而negation、without breaking、reversible、irreversibly这些决定结果的关系可能没有进入执行。新已实现的全词预训练尾层有明确职责：每个原词用完整R理解整条条件与结果，包括后来出现的否定/转折，而不是把breaking孤立当正向物理动作。不是新增token家族、硬标签、句子压缩或违禁margin。
+
+现有source reading_instruction：
+Read this proposed physical explanation as context. Relate its stated conditions and interactions to observable changes; distinguish a demonstrated dependency from an incidental scene attribute or an unsupported claim of necessity.
+
+GPT提出的小范围准备修正（不当作主创新、不改R正文、不生成新R）：在既有完整预训练提取任务中，补一句明确要求“Preserve stated negations and distinctions between reversible changes and irreversible outcomes.”。目的是让预训练Qwen在产生完整每词特征时保留关键关系极性，不把must都当真，也不把“不能折断”读成“折断”。实际主改动仍是28层前缀+五套独立8层预训练tail/LoRA及原词全上下文查询，非prompt-only。源queries只直接读R正文，指令是间接上下文；same-word nativeV × Qwen内容全宽零接口仍保留。
+
+请你具体思考而非迎合：
+1. 这句阅读任务是否有效合理、有没有错误鼓励“全都必须可逆/都必须有破坏”的风险？是否应采用或拒绝？请给一个最终准确措辞或更具体的模块改进，避免又堆一个无学习来源的中间头。
+2. 从逐词native值加权到FFN融合，negation/condition/outcome关系还可能在哪里丢失？新全上下文预训练每词增强相比旧MQ随机增强，能改善哪一个实际信息瓶颈，仍不能保证什么？不要把native值乘法锚定说成任意写入不可能；非零native向量的逐通道乘法仍可表达自由变化。
+3. 你要主动提出物理提取/增强/融合上的实质改进或解释为何此时不加；不允许独立语义/未来预测头、回读cycle、teacher、对比wrong-margin、硬去均值或规则裁剪R。暂时仍等剩下三个16才定下一完整版本。
+4. 纠正上一轮：MQoff只有固定16，不是40；source无效也不意味着永远不能改融合；换source后仍出现木片错误不能单凭整包off就定罪私有FFN。新视频不同于“16/16评分一样所以输出相同”的旧推论。
+

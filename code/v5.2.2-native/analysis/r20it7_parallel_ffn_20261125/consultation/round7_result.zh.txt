@@ -1,0 +1,52 @@
+先判GPT候选：**不作为主方案，实质违反“不要独立S未来预测器”的意图**。它有独立Wan block、独立patch stem、独立目标预测\(t+h\)的clean latent；即使特征merge、不rollout，仍是独立参数+独立未来目标，属于改名绕过。未来clean latent含大量外观，MSE容易被背景和“复制当前帧”主导，R可被忽略；5个全视频block的显存/算力大于当前MQ；frame-causal稍错就会屏蔽同帧右侧；R/空R差分是诊断，不是融合；输出投影merge也可能变成TAR式直接写入。除非删掉独立支路和未来目标，否则不采用。
+
+## 主方案：原生生成支路 + 物理注意力融合模块 + 单站过程配对读出
+
+**原生支路不动。** 固定Wan2.2-5B，FFN就是3072→14336→3072 GELU，不改输入、不加\(Pc\)、不做\(W_f[d_s;d_p]\)。原生self-attn、T5 cross-attn、FFN、shift/scale、视觉LoRA保留。IT8明确**caption冻结**，不训练caption Q/K；语义Expert删除。理由：1600条、400步下，新增caption适配更容易学成公共caption漂移，且不解决R内容使用；原生T5已负责主体/动作/场景。若以后有反证再单开IT，不混入本版。
+
+**五站物理注意力融合。** 在0/7/14/21/28，每站独立。取该层进入原生self-attn的同一归一化视频状态\(u_\ell=\mathrm{Norm}^{self}_\ell(a_\ell)\)，只加一条并行物理注意力：
+\[
+q_\ell=u_\ell W_Q^\ell,\quad K_\ell=RW_K^\ell,\quad V_\ell=RW_V^\ell,
+\]
+\[
+p_\ell=\mathrm{MHA}(q_\ell,K_\ell,V_\ell)W_O^\ell,\quad W_O^\ell=0.
+\]
+\(W_Q^\ell\in\mathbb R^{3072\times3072}\)，\(W_K^\ell,W_V^\ell\in\mathbb R^{4096\times3072}\)，\(W_O^\ell\in\mathbb R^{3072\times3072}\)。融合在原生self-attn输出投影之后、残差相加之前：
+\[
+a'_\ell=a_\ell+o^{self}_\ell+p_\ell.
+\]
+原生输出偏置只计一次。初始\(W_O=0\)，整站严格等于原生；第一步只有\(W_O\)获梯度，随后Q/K/V路径打开，不存在双零。之后原生T5 cross-attn和FFN照常。**没有视频value进入R，没有R写回，没有256槽，没有额外全视频self-attn，没有FFN偏置。** R只做K/V，执行时读完整词序列；每个视频token用自己的Q决定读哪些词。
+
+**为什么比旧C有希望。** 旧C把256槽做成所有token共享的可执行K/V，槽塌缩是低代价解。这里没有可执行槽；若所有\(p_i\)近似相同，它只能解释所有token的共同残差，不能解释不同区域差异。但这不是保证：公共向量仍可能学成全局偏置，所以必须用交换R/mean控制和画面审查判失败，不能把“保留来源”当已解决。
+
+**新增学习内容：单站物理过程配对读出。** 不新增未来预测、不新增FM、不新增标签。只在28站取\(p_{28}\)，复用现有process的同一配对采样\((i,j)\in\mathcal P\)和同一真实目标\(P^{real}_{ij}\)：
+\[
+Q^{phys}_{ij}=G_{28}([p_{28,i};p_{28,j}]),
+\]
+\[
+L^{28}_{proc}=\sum_{(i,j)\in\mathcal P}\mathrm{KL}\left(\mathrm{sg}(P^{real}_{ij})\,\|\,Q^{phys}_{ij}\right).
+\]
+\(P^{real}_{ij}\)直接取现有process实现中的真实clean latent局部状态/视频相邻状态pair目标，不定义新后验；\(G_{28}\)只是辅助读出，不参与生成，执行用\(p\)仍是全宽，不是低秩内容压缩。它给物理头一个真实的局部过程任务：相邻token的pair统计要能被\(p_i,p_j\)解释，公共常量不是好解。默认只接28站，避免五层重复KL；0/7/14/21靠FM反传。若28站无净收益就删，不扩成五站硬救。
+
+**参数量/计算。** 每站约\(9.4+12.6+12.6+9.4\approx44\)M，五站约220M；新增计算是每站\(O(NLd)\)的cross-attn，远小于独立5-block未来支路。显存紧时用原生attention kernel，不做内容低秩压缩。
+
+## 语义Expert、物理Expert、删除项
+
+- **语义Expert删**：caption冻结，原生T5不动；没有第二套Qwen semantic_value，没有caption logits bias。
+- **物理Expert不单独复制FFN**：原生FFN完整保留；物理信息只从self-attn残差进入，不改FFN输入。这样不会重演IT7的\(h+F(u+r)\)等价替换。
+- **删**：256可学习查询、视频→R写入、词距卷积、额外全视频自注意力、独立物理FFN、\(W_f\)宽融合、门控/限幅/回退、未来预测支路。
+- **标签**：IT8不加物理分类loss。当前794 unlabeled、806 missing、interactions/objects为0、source_annotation只是wisa_catalog，不能假设标签存在。以后若核实WISA弱概念标签，只能做masked BCE辅助，不能当真实物理状态。
+
+## 目标与R公共统计
+
+训练目标仍是原1600视频的FM + 现有tail/最终输出process，加上述28站配对KL；不新增FM、不加错误条件margin、不恢复source_cycle。原生LoRA和物理融合从第一步联合训练，不先冻结200步。真实空T5+空R的CFG负条件保留。
+
+R公共统计的处理不是去均值/正交，而是：R不接收视频值、不池化、不写回；每个token独立Q读完整R；融合是逐token残差。若\(p_i\)塌成公共向量，它会表现为全局偏置。此时若swapped R与normal近似，或mean控制仍高PC但尺子/手/气球消失，直接判失败；`p`的token间方差只作诊断，不替代画面审查。可见动作/细节保护靠原生FFN/T5/self-attn不动、零初始化融合、不加视频自注意力，但训练后仍可能伤，必须实测。
+
+HARD SApass=0不可能靠理论保证改善。唯一可能机制是：物理融合只加token-specific R修正，不覆盖原生语义路径；若HARD仍SApass=0，本设计失败，不靠调小物理/回退通过。
+
+## 最强反例与决策
+
+**最强反例**：所有\(p_i\)学成公共向量，融合变成全局self-attn残差偏置；28站过程读出被\(G\)用常量或视频-only捷径满足；PC升高但主体、手、气球消失，swapped/mean控制仍高分。此结果必须拒绝，不能因PC单项过线保留。
+
+**下一步**：同一normal checkpoint从头联合训练200+200、batch4、原1600；先跑全40，不用16子集。控制normal/off/swapped/mean，检查\(p\)方差和注意力，但以实际视频/过程审查为准。只有同版本40同时PC≥3.9、SA≥3.25、Joint≥13且画面通过，才考虑600/HARD180；否则不跑，正式最多IT10。若交换R无变化，删物理注意力路径；若28站过程读出无净收益，删读出；不靠门控、限幅、正交或低秩压缩补救。

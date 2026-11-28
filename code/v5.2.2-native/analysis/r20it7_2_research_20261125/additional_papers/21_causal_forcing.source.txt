@@ -1,0 +1,1185 @@
+Source: https://arxiv.org/html/2602.02214
+
+Causal Forcing: Autoregressive Diffusion Distillation Done Right for High-Quality Real-Time Interactive Video Generation
+Report GitHub Issue
+×
+Title:
+Content selection saved. Describe the issue below:
+Description:
+Submit without GitHub
+Submit in GitHub
+arXiv is now an independent nonprofit!
+Learn more
+×
+Back to arXiv
+Why HTML?
+Report Issue
+Back to Abstract
+Download PDF
+Abstract
+1 Introduction
+2 Background
+2.1 Diffusion Models
+2.2 Autoregressive Video Diffusion Models
+2.3 Consistency Distillation and ODE Distillation
+2.4 Score Distillation
+3 Method
+3.1 Limitations of Existing Methods
+3.2 Analysis: Suboptimality of Existing Methods
+Frame-level injectivity as a necessary principle for ODE initialization.
+Current ODE initialization in Self Forcing violates frame-level injectivity.
+3.3 Causal Forcing
+Stage 1: autoregressive diffusion training.
+Stage 2: causal ODE distillation.
+Stage 3: asymmetric DMD.
+3.4 Extension to Causal Consistency Models
+4 Experiments
+4.1 Setup
+Implementation details.
+Evaluation.
+4.2 Results
+Performance comparison with existing models.
+Ablation studies.
+5 Further Discussion
+Long video generation.
+Distinction from other AR distillation paradigms.
+6 Conclusion
+References
+A Extended Related Work
+Video Generative Models.
+Autoregressive Diffusion Models for Interactive Video Generation.
+B Proofs of Propositions
+B.1 The Flaw of Self Forcing’s ODE Distillation
+B.2 Distribution Mismatch in Autoregressive Diffusion Forcing
+C More Discussion of Our Method
+C.1 Further Remarks on Autoregressive Diffusion Training Strategies
+C.2 Multi-Step Autoregressive Diffusion as Initialization for Asymmetric DMD
+C.3 Causal ODE Distillation from Bidirectional Initial Model
+D More Implementation Details
+Training details of our method.
+Evaluation details.
+Performance comparison details.
+Ablation details.
+License: CC BY 4.0
+arXiv:2602.02214v5 [cs.CV] 01 Jun 2026
+Causal Forcing: Autoregressive Diffusion Distillation Done Right for
+High-Quality Real-Time Interactive Video Generation
+Hongzhou Zhu
+Affiliation: Dept. of Comp. Sci. & Tech., BNRist Center, THU-Bosch ML Center, Tsinghua University.
+Affiliation: ShengShu.
+Min Zhao
+Affiliation: Dept. of Comp. Sci. & Tech., BNRist Center, THU-Bosch ML Center, Tsinghua University.
+Affiliation: ShengShu.
+Guande He
+Affiliation: The University of Texas at Austin.
+Hang Su
+Affiliation: Dept. of Comp. Sci. & Tech., BNRist Center, THU-Bosch ML Center, Tsinghua University.
+Chongxuan Li
+Affiliation: Gaoling School of Artificial Intelligence Renmin University of China Beijing, China.
+Affiliation: Beijing Key Laboratory of Research on Large Models and Intelligent Governance.
+Affiliation: Engineering Research Center of Next-Generation Intelligent Search and Recommendation, MOE.
+Jun Zhu
+Affiliation: Dept. of Comp. Sci. & Tech., BNRist Center, THU-Bosch ML Center, Tsinghua University.
+Affiliation: ShengShu.
+Correspondence to: dcszj@tsinghua.edu.cn
+Abstract
+To achieve real-time interactive video generation, current methods distill pretrained bidirectional video diffusion models into few-step autoregressive (AR) models, facing an architectural gap when full attention is replaced by causal attention. However, existing approaches do not bridge this gap theoretically. They initialize the AR student via ODE distillation, which requires frame-level injectivity, where each noisy frame must map to a unique clean frame under the PF-ODE of an AR teacher. Distilling an AR student from a bidirectional teacher violates this condition, preventing recovery of the teacher’s flow map and instead inducing a conditional-expectation solution, which degrades performance. To address this issue, we propose Causal Forcing, which uses an autoregressive teacher for ODE initialization to bridge the architectural gap, and then applies the same DMD procedure as in Self Forcing. Empirical results show that our method outperforms all baselines across all metrics, surpassing the SOTA Self Forcing by 19.3% in Dynamic Degree, 8.7% in VisionReward, and 16.7% in Instruction Following. Project page: https://thu-ml.github.io/CausalForcing.github.io/; the code: https://github.com/thu-ml/Causal-Forcing.
+††affiliationnotice: Equal contribution
+Figure 1: Limitations of existing methods. While distilling from the same bidirectional base model, SOTA autoregressive diffusion distillation methods like Self-Forcing still lag significantly behind standard DMD, which distills a bidirectional student.
+1 Introduction
+Recent years have witnessed rapid progress in autoregressive (AR) video diffusion models (Jin et al., 2024; Teng et al., 2025; Chen et al., 2025; Wu et al., 2025). By adopting a frame-level autoregressive formulation with diffusion within each frame, AR video diffusion enables a wide range of real-time and interactive applications, including world modeling (Mao et al., 2025; Sun et al., 2025a; Hong et al., 2025), game simulation (Ball et al., 2025; Tang et al., 2025), embodied intelligence (Feng et al., 2025), and interactive content creation (Shin et al., 2025; Huang et al., 2025b; Ki et al., 2026; Xiao et al., 2025). Despite their promise, the computational burden of multi-step diffusion sampling severely limits their real-time capabilities.
+To alleviate this latency bottleneck, recent works (Huang et al., 2025a; Yin et al., 2025) distill a powerful pretrained bidirectional video diffusion model into a few-step autoregressive student model.
+This is typically achieved via a two-stage pipeline: an initial ODE distillation to initialize the AR student, followed by DMD (Yin et al., 2024) to further boost performance. However, compared to standard step-distillation, such AR distillation faces a more fundamental challenge beyond the shared sampling-step gap, namely, the architectural gap.
+This gap arises from converting a bidirectional model, which has access to future frames, into a causal architecture that conditions solely on past context.
+Empirically, we find that even when distilled from the same bidirectional teacher, SOTA AR distillation methods (Huang et al., 2025a) still lag significantly behind standard DMD, which distills a bidirectional student (see Fig. 1).
+In this paper, we show that the performance degradation stems from the failure of existing methods to properly address the architectural gap theoretically (see Fig. 3 and Sec. 3.2 ). Through a controlled experiment, we first show that this gap cannot be resolved by the DMD stage and should instead be addressed during the preceding ODE initialization. Crucially, a key requirement for ODE distillation is injectivity (Liu et al., 2022). In standard ODE distillation that distills a bidirectional teacher into a bidirectional student, injectivity naturally holds at the video level. In contrast, for an AR student, injectivity must hold at the frame level: each noisy frame must map to a unique clean frame under the PF-ODE of the AR teacher. We refer to this requirement as frame-level injectivity. However, existing methods (Huang et al., 2025a; Yin et al., 2025) distill an AR student directly from a bidirectional teacher, allowing the same noisy frame
+to correspond to multiple different clean frames.
+This violation of frame-level injectivity results in blurred and inconsistent video generation.
+Building on the above analysis, we propose Causal Forcing, which bridges the architectural gap by performing ODE distillation initialization with an AR teacher (see Sec. 3.3). We first train an AR diffusion model using teacher forcing, where we show that diffusion forcing is inferior to teacher forcing for AR diffusion training both theoretically and empirically. With this AR diffusion model as the teacher, we then perform causal ODE distillation by sampling its PF-ODE trajectories and training the AR student accordingly.
+Crucially, since the teacher is autoregressive rather than bidirectional, its PF-ODE naturally satisfies frame-level injectivity, enabling the student to accurately learn the flow map. Finally, we apply the
+same DMD procedure as in Self Forcing to obtain a few-step AR student with high quality, enabling high-quality efficient real-time video generation.
+To validate our approach, we conduct comprehensive evaluations against various baseline models (Wan et al., 2025; HaCohen et al., 2024; Deng et al., 2024; Jin et al., 2024; Chen et al., 2025; Teng et al., 2025; Yin et al., 2025; Huang et al., 2025a). Experiments show that our method consistently outperforms all baselines across all metrics, with significant gains in dynamic degree, visual quality, and instruction-following capability. Remarkably, under the same training budget as existing distilled autoregressive video models, it surpasses the SOTA Self-Forcing (Huang et al., 2025a) baseline by 19.3% in Dynamic Degree (Huang et al., 2024), 8.7% in VisionReward (Xu et al., 2024), and 16.7% in Instruction Following, while maintaining the same inference latency, demonstrating the effectiveness of our method.
+Figure 2: DMD fails to bridge the architectural gap. Initializing the autoregressive student with standard DMD removes the sampling-step gap and isolates the architectural gap, yet still underperforms standard DMD. This indicates that the architectural gap cannot be resolved by the DMD stage and should instead be addressed during the preceding ODE initialization.
+2 Background
+2.1 Diffusion Models
+Diffusion models (Ho et al., 2020; Song et al., 2020) gradually perturb data 𝒙0∼pdata​(𝒙0){\bm{x}}_{0}\sim p_{\text{data}}({\bm{x}}_{0}) through a forward diffusion
+process to learn its distribution. This process follows a transitional kernel qt|0​(𝒙t|𝒙0)q_{t|0}({\bm{x}}_{t}|{\bm{x}}_{0}) given by 𝒙t=αt​𝒙0+σt​ϵ,ϵ∼𝒩⁡(𝟎,𝑰),t∈[0,T],{\bm{x}}_{t}=\alpha_{t}{\bm{x}}_{0}+\sigma_{t}{\bm{\epsilon}},\,{\bm{\epsilon}}\sim{\mathcal{N}}({\bm{0}},{\bm{I}}),\,t\in[0,T],
+where αt,σt\alpha_{t},\sigma_{t} are the predefined noise schedule. To match the data distribution, the model can be trained under a variety of parameterizations (Ho et al., 2020; Kingma and Gao, 2023; Salimans and Ho, 2022). A typical parameterization is flow matching (Lipman et al., 2022), which uses the velocity prediction. The model 𝒗θ{\bm{v}}_{\theta} is trained to minimize the weighted mean square error 𝔼𝒙0,ϵ,t​[w⁡(t)​‖𝒗θ​(𝒙t,t)−𝒗t‖2]\mathbb{E}_{{\bm{x}}_{0},{\bm{\epsilon}},t}[w(t)||{\bm{v}}_{\theta}({\bm{x}}_{t},t)-{\bm{v}}_{t}||^{2}]. Under a typical noise schedule (Liu et al., 2022) that αt=1−t,σt=t\alpha_{t}=1-t,\sigma_{t}=t and T=1T=1, 𝒗t{\bm{v}}_{t} is defined by
+𝒗t:=d​𝒙td​t=ϵ−𝒙0.{\bm{v}}_{t}:=\frac{\text{d}{\bm{x}}_{t}}{\text{d}t}={\bm{\epsilon}}-{\bm{x}}_{0}. At this point, sampling can be done by solving the probability flow ordinary differential equation (PF-ODE) (Song et al., 2020)
+d​𝒙t=𝒗θ​(𝒙t,t)​d​t,𝒙T∼𝒩⁡(𝟎,𝑰),t:T→0.\displaystyle\text{d}{\bm{x}}_{t}={\bm{v}}_{\theta}({\bm{x}}_{t},t)\text{d}t,\quad{\bm{x}}_{T}\sim{\mathcal{N}}({\bm{0}},{\bm{I}}),\quad t:T\rightarrow 0.
+(1)
+2.2 Autoregressive Video Diffusion Models
+Despite their success in video generation (Yang et al., 2024; Kong et al., 2024), full-sequence diffusion models generate all frames in a single shot, preventing user interaction. Autoregressive (AR) video diffusion models instead generate frames sequentially,
+aiming to model the distribution of NN-frame videos via an autoregressive factorization11
+1
+In practice, generation is typically performed in chunks rather than frame-by-frame. We omit this detail here for simplicity. pθ(𝒙01:N)=∏i=1Npθ(𝒙0i∣𝒙0<i),p_{\theta}({\bm{x}}_{0}^{1:N})=\prod_{i=1}^{N}p_{\theta}({\bm{x}}_{0}^{i}\mid{\bm{x}}_{0}^{<i}),
+where each conditional distribution pθ​(𝒙0i∣𝒙0<i)p_{\theta}({\bm{x}}_{0}^{i}\mid{\bm{x}}_{0}^{<i}) is modeled by standard diffusion. This mechanism enables users to steer subsequent frames based on the generated content, thereby enabling interactivity, exemplified by Google’s Genie 3 (Ball et al., 2025).
+To achieve this, two typical training strategies can be adopted, namely teacher forcing (TF) (Jin et al., 2024) and diffusion forcing (DF) (Chen et al., 2024; Song et al., 2025).
+TF aims to learn pdata​(𝒙0i∣𝒙0<i)p_{\text{data}}({\bm{x}}_{0}^{i}\mid{{\bm{x}}_{0}}^{<i}) conditioning on a clean prefix of past frames 𝒙0<i{{\bm{x}}_{0}}^{<i}.
+To enable this training paradigm in practice, a commonly used strategy (Teng et al., 2025) is concatenating the clean video with its noisy counterpart and applying a causal attention mask, so that 𝒙ti{\bm{x}}_{t}^{i} can attend to 𝒙0<i{{\bm{x}}_{0}}^{<i}. In contrast, DF targets the noisy-conditioned distribution pDF​(𝒙0i∣𝒙t<i)p_{\text{DF}}({\bm{x}}_{0}^{i}\mid{{\bm{x}}_{t}}^{<i}), with noise added independently to each frame via qt|0​(𝒙t<i∣𝒙0<i)q_{t|0}({{\bm{x}}_{t}}^{<i}\mid{{\bm{x}}_{0}}^{<i}). Rather than feeding a clean prefix as in TF, DF lets 𝒙ti{\bm{x}}_{t}^{i} directly attend to the noisy prefix 𝒙t<i{{\bm{x}}_{t}}^{<i}. See more related work in Appendix A.
+2.3 Consistency Distillation and ODE Distillation
+To enable real-time generation, multi-step diffusion models are typically distilled into few-step models. A typical approach is Consistency Distillation (CD) (Song et al., 2023; Song and Dhariwal, 2023). This is achieved by learning a flow map Gθ:(𝒙t,t)↦𝒙0G_{\theta}:({\bm{x}}_{t},t)\mapsto{\bm{x}}_{0} that maps 𝒙t{\bm{x}}_{t} to the clean endpoint 𝒙0{\bm{x}}_{0} of the teacher diffusion model’s PF-ODE. Under the boundary condition Gθ​(𝒙,0)≡𝒙G_{\theta}({\bm{x}},0)\equiv{\bm{x}}, the model GθG_{\theta} can be trained by minimizing 𝔼𝒙0,ϵ,t​[w⁡(t)​d​(Gθ​(𝒙t,t),Gθ−​(𝒙^t−Δ​t,t−Δ​t))],\mathbb{E}_{{\bm{x}}_{0},{\bm{\epsilon}},t}[w(t)d(G_{\theta}({\bm{x}}_{t},t),G_{\theta^{-}}(\hat{{\bm{x}}}_{t-\Delta t},t-\Delta t))], where 𝒙t{\bm{x}}_{t} is obtained via the forward diffusion process, 𝒙^t−Δ​t\hat{{\bm{x}}}_{t-\Delta t} is obtained by solving one ODE step from 𝒙t{\bm{x}}_{t} using the teacher diffusion model, θ−\theta^{-} is a running average of θ\theta with stop-gradient, and d⁡(⋅,⋅)d(\cdot,\cdot) is the distance under a chosen norm. Recent works (Lu and Song, 2024; Geng et al., 2025; Zheng et al., 2025) have further improved the method.
+Recent works on real-time interactive video generation (Yin et al., 2025; Huang et al., 2025a) adopt a simplified variant of CD, which trains the student GθG_{\theta} with direct regression: θ∗=minθ⁡𝔼t,𝒙t​[‖Gθ​(𝒙t,t)−𝒙0‖2],\theta^{*}=\min_{\theta}\mathbb{E}_{t,{\bm{x}}_{t}}[||G_{\theta}({\bm{x}}_{t},t)-{\bm{x}}_{0}||^{2}],
+where 𝒙t{\bm{x}}_{t} and 𝒙0{\bm{x}}_{0} lie on the same PF-ODE trajectory of the teacher model. We refer to this method as ODE distillation in the sequel.
+2.4 Score Distillation
+Score distillation (Wang et al., 2023; Luo et al., 2023b) distills a multi-step diffusion model into a few-step student model by matching the student’s generative distribution pθ​(𝒙~)p_{\theta}(\tilde{{\bm{x}}}) to that of the data. A commonly used instantiation is Distribution Matching Distillation (DMD) (Yin et al., 2024), which minimizes the KL divergence between the student and data distributions by descending along its gradient
+∇θ\displaystyle\nabla_{\theta}
+𝔼t[DKL(pθ,t||pdata,t)]\displaystyle\mathbb{E}_{t}[D_{\mathrm{KL}}(p_{\theta,t}||p_{\text{data},t})]
+=−𝔼𝒙~,t,𝒙~t​[(sreal​(𝒙~t,t)−sfake​(𝒙~t,t))​∂𝒙~∂θ],\displaystyle=-\mathbb{E}_{\tilde{{\bm{x}}},t,\tilde{{\bm{x}}}_{t}}[(s_{\text{real}}(\tilde{{\bm{x}}}_{t},t)-s_{\text{fake}}(\tilde{{\bm{x}}}_{t},t))\frac{\partial\tilde{{\bm{x}}}}{\partial\theta}],
+(2)
+where 𝒙~∼pθ​(𝒙~)\tilde{{\bm{x}}}\sim p_{\theta}(\tilde{{\bm{x}}}) is generated by the student, and 𝒙~t∼qt|0​(𝒙~t|𝒙~)\tilde{{\bm{x}}}_{t}\sim q_{t|0}(\tilde{{\bm{x}}}_{t}|\tilde{{\bm{x}}}) is a noised version of 𝒙~\tilde{{\bm{x}}} that induces the distribution pθ,t​(𝒙~t)p_{\theta,t}(\tilde{{\bm{x}}}_{t}). Herein, a frozen diffusion model sreals_{\text{real}} is used to predict the score of 𝒙~t\tilde{{\bm{x}}}_{t} under the noisy data distribution pdata,t​(𝒙~t)p_{\text{data},t}(\tilde{{\bm{x}}}_{t}), while an online-trainable diffusion model sfakes_{\text{fake}} predicts the score under pθ,t​(𝒙~t)p_{\theta,t}(\tilde{{\bm{x}}}_{t}).
+3 Method
+3.1 Limitations of Existing Methods
+As described in Sec. 2.2, real-time interactive video generation requires a few-step autoregressive generator. The most widely used strategy, exemplified by CausVid (Yin et al., 2025) and Self Forcing (Huang et al., 2025a), adopts asymmetric distillation: given a pretrained bidirectional video diffusion model, one distills a few-step autoregressive student generator. Compared to standard step-distillation, beyond the shared sampling-step gap, i.e., reducing multi-step sampling to few-step sampling, a more fundamental challenge lies in the architectural gap: converting a bidirectional model with full attention (Peebles and Xie, 2023) into a causal attention architecture that conditions solely on past context, with no access to future frames.
+Although the current state-of-the-art (SOTA) in autoregressive video diffusion distillation, Self Forcing (Huang et al., 2025a), achieves strong performance, it still falls short of standard DMD, which distills a few-step bidirectional student from a bidirectional video diffusion model. As shown in Fig. 1, Self Forcing is substantially worse than standard DMD (Yin et al., 2024) in terms of vision quality, dynamic degree, and instruction following. This gap suggests that existing autoregressive diffusion distillation pipelines remain suboptimal, motivating a further investigation of the underlying causes and more effective strategies.
+Figure 3: Necessary principle for ODE initialization and why Self Forcing is flawed.
+ODE distillation requires injective paired data. (a) Standard ODE distillation, which distills a bidirectional teacher to a bidirectional student, satisfies this requirement at the video level. (b) For an AR student, injectivity must hold at the frame level: each noisy frame maps to a unique clean frame via the PF-ODE of the AR teacher. (c) In contrast, Self Forcing distills an AR student from a bidirectional teacher, where the same noisy frame corresponds to multiple distinct clean frames, violating
+frame-level injectivity and results in blurred videos after ODE distillation. See Sec. 3.2 for details.
+3.2 Analysis: Suboptimality of Existing Methods
+In this section, we analyze the reason for the performance degradation observed in existing methods and identify the key principle required to address it.
+Recap of the Self Forcing Pipeline. The current SOTA Self Forcing (Huang et al., 2025a) adopts a two-stage distillation strategy. Given a bidirectional diffusion model, it first applies an ODE distillation to bridge the architectural gap and enable few-step sampling. Specifically, the bidirectional model samples along its PF-ODE trajectory, and the target autoregressive model GθG_{\theta} learns to map noisy intermediates to the clean video. The training objective is
+θ∗=minθ𝔼t,𝒙t1:N,i[||Gθ(𝒙ti,𝒙t<i,t)−𝒙0i||2],\displaystyle\theta^{*}=\min_{\theta}\mathbb{E}_{t,{\bm{x}}_{t}^{1:N},\,i}[||G_{\theta}({\bm{x}}_{t}^{i},{\bm{x}}_{t}^{<i},t)-{\bm{x}}_{0}^{i}||^{2}],
+(3)
+where i∼𝒰⁡(1,N)i\sim{\mathcal{U}}(1,N), (𝒙t1:N,𝒙01:N)({\bm{x}}_{t}^{1:N},{\bm{x}}_{0}^{1:N}) lie on the same PF-ODE trajectory of the bidirectional teacher model, and t∈𝒮t\in{\mathcal{S}} denotes a predefined set of timesteps used for sampling. Building on this ODE distillation stage, it then further applies asymmetric DMD, using the resulting model to initialize the autoregressive student and the bidirectional base model as the teacher. In what follows, we examine how each stage contributes to closing the architectural gap and whether it is theoretically well aligned with this objective.
+DMD stage in Self Forcing does not address the architectural gap. We first examine whether the DMD stage can bridge the architectural gap. We initialize the autoregressive student with a few-step bidirectional model distilled via standard DMD, which removes the sampling-step gap while retaining only the architectural gap. As shown in Fig. 2, despite eliminating the sampling-step gap, performance remains significantly worse than the standard DMD. This indicates that a large architectural gap at initialization cannot be resolved by the subsequent DMD stage. Consequently, in the two-stage design of Self Forcing, it is the ODE distillation stage that is expected to bridge the architectural gap. We next analyze its theoretical soundness.
+Frame-level injectivity as a necessary principle for ODE initialization.
+We begin by identifying the necessary condition that ODE distillation must satisfy. For regressive MSE-loss-based ODE distillation to be well-defined, the paired data must be injective (Liu et al., 2022), meaning that at any timestep, each noisy sample corresponds to a unique clean sample in the sample space. In the setting where a bidirectional student is distilled from a bidirectional teacher, this injectivity naturally holds by nature at the video level due to the injectivity of diffusion PF-ODE. Formally, for any noisy video 𝒙t1:N{\bm{x}}_{t}^{1:N}, there exists a unique clean video 𝒙01:N{\bm{x}}_{0}^{1:N} in the sample space, such that 𝒙01:N=ϕBi(𝒙t1:N,t){\bm{x}}_{0}^{1:N}={\bm{\phi}}^{\mathrm{\scriptscriptstyle\mathrm{Bi}}}({\bm{x}}_{t}^{1:N},t), where ϕBi:(𝒙t1:N,t)↦𝒙01:N{\bm{\phi}}^{\mathrm{\scriptscriptstyle\mathrm{Bi}}}:({\bm{x}}_{t}^{1:N},t)\mapsto{\bm{x}}_{0}^{1:N} denotes the PF-ODE flow map of the bidirectional model (see Fig. 3a), and is exactly what the student model learns to fit. However, in autoregressive video models, frames are generated sequentially. This shifts the injectivity requirement from the entire video 𝒙01:N{\bm{x}}_{0}^{1:N} to each individual frame 𝒙0i{\bm{x}}_{0}^{i}, i∈{1,…,N}i\in\{1,\dots,N\}. Specifically, for any noisy frame 𝒙ti{\bm{x}}_{t}^{i}, there must exist a unique corresponding clean frame 𝒙0i{\bm{x}}_{0}^{i} in the sample space such that 𝒙0i=ϕAR​(𝒙ti,t){\bm{x}}_{0}^{i}={\bm{\phi}}^{\mathrm{\scriptscriptstyle\mathrm{AR}}}({\bm{x}}_{t}^{i},t), where ϕAR:(𝒙ti,t)↦𝒙0{\bm{\phi}}^{\mathrm{\scriptscriptstyle\mathrm{AR}}}:({\bm{x}}_{t}^{i},t)\mapsto{\bm{x}}_{0} denotes PF-ODE flow map of the autoregressive diffusion model that the student model learns (see Fig. 3b). We formalize this requirement below:
+Definition 3.1 (Frame-level injectivity).
+For the mapping ϕAR:(𝒙ti,t)↦𝒙0i{\bm{\phi}}^{\mathrm{\scriptscriptstyle AR}}:({\bm{x}}_{t}^{i},t)\mapsto{\bm{x}}_{0}^{i}, frame-level injectivity holds if ∀t∈(0,1]\forall t\in(0,1], for any two noisy videos {𝒙tj}j=1N,{𝒚tj}j=1N\{{\bm{x}}_{t}^{j}\}_{j=1}^{N},\{{\bm{y}}_{t}^{j}\}_{j=1}^{N}:
+∀i∈[N],𝒙ti=𝒚ti⇒ϕAR​(𝒙ti,t)=ϕAR​(𝒚ti,t),\displaystyle\forall i\in[N],{\bm{x}}_{t}^{i}={\bm{y}}_{t}^{i}\Rightarrow{\bm{\phi}}^{\mathrm{\scriptscriptstyle\mathrm{AR}}}({\bm{x}}_{t}^{i},t)={\bm{\phi}}^{\mathrm{\scriptscriptstyle\mathrm{AR}}}({\bm{y}}_{t}^{i},t),
+(4)
+i.e., ϕAR​(𝒙ti,t){\bm{\phi}}^{\mathrm{\scriptscriptstyle AR}}({\bm{x}}_{t}^{i},t) is a well-defined function that maps 𝒙ti{\bm{x}}_{t}^{i} to the ii-th clean frame (we omit the conditional history frames for brevity).
+If the condition in Eq. (4) is violated, the regressive student trained via Eq. (3) cannot recover the teacher’s flow map, but instead collapses to the conditional expectation (Bishop and Nasrabadi, 2006):
+Gθ∗(𝒙ti,𝒙t<i,t)=𝔼[𝒙0|𝒙ti,𝒙t<i,t].\displaystyle G_{\theta}^{*}({\bm{x}}_{t}^{i},{\bm{x}}_{t}^{<i},t)=\mathbb{E}[{\bm{x}}_{0}|{\bm{x}}_{t}^{i},{\bm{x}}_{t}^{<i},t].
+(5)
+Intuitively, learning a conditional mean averages over frames, which manifests as blurred visual results.
+Current ODE initialization in Self Forcing violates frame-level injectivity.
+Current ODE distillation in Self Forcing employs a bidirectional teacher to distill an autoregressive student. We show that this design violates the frame-level injectivity condition in Eq. (4), rendering the distillation fundamentally flawed.
+As discussed above, the PF-ODE trajectory induced by a bidirectional model is injective only at the video level, but not at the frame level. We theoretically demonstrate that this leads to a non-negligible probability that the same noisy frame 𝒙ti{\bm{x}}_{t}^{i} corresponds to multiple distinct clean frames (see Fig. 3c and Lemma 3.2). Formally, for a fixed timestep tt, there exist 𝒙ti=𝒚ti{\bm{x}}_{t}^{i}={\bm{y}}_{t}^{i} yet 𝒙0i≠𝒚0i{\bm{x}}_{0}^{i}\neq{\bm{y}}_{0}^{i} in the paired data sample space, and such collisions occur on a set of non-zero measure. Consequently, the frame-level injectivity condition in Eq. (4) is violated with non-negligible probability. This shows that Self Forcing’s ODE distillation, which trains an autoregressive student from a bidirectional teacher, is theoretically misaligned. We formalize this issue in the following lemma:
+Lemma 3.2 (Frame-level non-injectivity of PF-ODE, informal).
+Let 𝐱t1:N{\bm{x}}_{t}^{1:N} satisfy the PF-ODE in Eq. (1) of a bidirectional diffusion model. Denote 𝐱ti{\bm{x}}_{t}^{i} as its ii-th frame, and let 𝐱tother:=𝐱t[N]∖{i}{\bm{x}}_{t}^{\mathrm{other}}:={\bm{x}}_{t}^{[N]\setminus\{i\}} denote the remaining frames. Define the flow map ϕBi:(𝐱t1:N,t)↦𝐱01:N{\bm{\phi}}^{\mathrm{\scriptscriptstyle\mathrm{Bi}}}:({\bm{x}}_{t}^{1:N},t)\mapsto{\bm{x}}_{0}^{1:N}. If ϕBi(𝐱t1:N,t)i{\bm{\phi}}^{\mathrm{\scriptscriptstyle\mathrm{Bi}}}({\bm{x}}_{t}^{1:N},t)^{i} is not a.e. constant with respect to 𝐱tother{\bm{x}}_{t}^{\mathrm{other}}, then
+∀\displaystyle\forall
+t∈(0,1],∀𝒙t1:N∈ℝd,∃𝒚t1:N∈ℝd,such that\displaystyle t\in(0,1],\ \forall{\bm{x}}_{t}^{1:N}\in\mathbb{R}^{d},\ \exists\,{\bm{y}}_{t}^{1:N}\in\mathbb{R}^{d},\text{such that}
+𝒚ti=𝒙ti,andϕBi(𝒙t1:N,t)i≠ϕBi(𝒚t1:N,t)i.\displaystyle{\bm{y}}_{t}^{i}={\bm{x}}_{t}^{i},\,\text{and}\,{\bm{\phi}}^{\mathrm{\scriptscriptstyle\mathrm{Bi}}}({\bm{x}}_{t}^{1:N},t)^{i}\neq{\bm{\phi}}^{\mathrm{\scriptscriptstyle\mathrm{Bi}}}({\bm{y}}_{t}^{1:N},t)^{i}.
+(6)
+Moreover, ℙ(Var(ϕBi(𝐱t1:N,t)i∣𝐱ti,t)>0)>0.\mathbb{P}\!\left(\mathrm{Var}\!\left({\bm{\phi}}^{\mathrm{\scriptscriptstyle\mathrm{Bi}}}({\bm{x}}_{t}^{1:N},t)^{i}\mid{\bm{x}}_{t}^{i},t\right)>0\right)>0. For a rigorous formalization and proof, see Appendix B.1.
+This implies that ϕBi​(⋅,⋅)i{\bm{\phi}}^{\mathrm{\scriptscriptstyle Bi}}(\cdot,\cdot)^{i} is not a well-defined function. A key intuition for this issue is that a bidirectional diffusion model denoises the ii-th frame using all frames. Thus, even with 𝒙ti{\bm{x}}_{t}^{i} fixed, different 𝒙t>i{\bm{x}}_{t}^{>i} can yield different 𝒙0i{\bm{x}}_{0}^{i}. In Self Forcing, the autoregressive student is supervised without 𝒙t>i{\bm{x}}_{t}^{>i}, causing information loss and thus violating Eq. (4).
+Similar to the issue identified in Eq. (5), this frame-level non-injectivity prevents the autoregressive student model from recovering the teacher’s true flow map:
+Proposition 3.3 (Distribution mismatch in current Self Forcing ODE distillation, proof in Appendix B.1).
+Using the notation of Lemma 3.2, consider training a causal frame-wise model
+Gθ:(𝐱ti,t)↦𝐱0iG_{\theta}:({\bm{x}}_{t}^{i},t)\mapsto{\bm{x}}_{0}^{i} with the MSE regression target
+θ∗=minθ𝔼𝐱t1:N,t[‖Gθ(𝐱ti,t)−𝐱0i‖2]\theta^{*}=\min_{\theta}\mathbb{E}_{{\bm{x}}_{t}^{1:N},t}\!\left[\left\|G_{\theta}({\bm{x}}_{t}^{i},t)-{\bm{x}}_{0}^{i}\right\|^{2}\right] (we omit the conditional 𝐱t<i{\bm{x}}_{t}^{<i} for brevity), where (𝐱t1:N,𝐱01:N)({\bm{x}}_{t}^{1:N},{\bm{x}}_{0}^{1:N}) is paired data from PF-ODE of a bidirectional diffusion model. Then the optimal solution does not follow the data distribution, i.e.,
+Gθ∗(𝒙ti,t)=𝔼[𝒙0i∣𝒙ti,t]≁pdata(𝒙0i).\displaystyle G_{\theta}^{*}({\bm{x}}_{t}^{i},t)=\mathbb{E}[{\bm{x}}_{0}^{i}\mid{\bm{x}}_{t}^{i},t]\nsim p_{\mathrm{data}}({\bm{x}}_{0}^{i}).
+(7)
+As shown in Fig. 3c, this leads to blurry videos and is markedly inferior to standard ODE distillation with a bidirectional student in Fig. 3a.
+Figure 4: TF vs. DF in AR diffusion training. Contrary to common belief, DF leads to video collapse due to the training-inference gap, whereas TF produces higher visual quality.
+3.3 Causal Forcing
+Building on the above analysis, bridging the architectural gap requires ODE distillation to satisfy the frame-level injectivity condition in Eq. (4), which in turn requires an autoregressive diffusion model as the teacher. We therefore propose Causal Forcing, a three-stage method that sequentially consists of teacher forcing autoregressive diffusion training, causal ODE distillation, and asymmetric DMD.
+Stage 1: autoregressive diffusion training.
+We begin by revisiting two standard training paradigms for AR diffusion models, namely teacher forcing (TF) and diffusion forcing (DF) (see Sec. 2.2), to obtain the AR diffusion model that serves as the teacher for subsequent ODE distillation. Somewhat surprisingly, and contrary to common belief, we find that teacher forcing is more suitable than diffusion forcing for training AR diffusion models, both theoretically and empirically. Specifically, when training the ii-th frame 𝒙ti{\bm{x}}_{t}^{i}, diffusion forcing is conditioned on heavily noised preceding frames 𝒙t<i{\bm{x}}_{t}^{<i}, whereas inference is conditioned on clean preceding frames 𝒙0<i{\bm{x}}_{0}^{<i}. This discrepancy introduces a substantial training–inference distribution mismatch. We formalize this issue in the following proposition.
+Proposition 3.4 (Distribution mismatch in autoregressive diffusion forcing).
+Under the notation of Sec. 2.2 and regularity conditions in Appendix B.2:
+𝔼𝒚∼pdata​(𝒙0<i)[DKL(pDF(𝒙0i∣𝒚)||pdata(𝒙0i∣𝒚))]>0.\displaystyle\mathbb{E}_{{\bm{y}}\sim p_{\text{data}}({\bm{x}}_{0}^{<i})}\Big[D_{\mathrm{KL}}\big(p_{\text{DF}}({\bm{x}}_{0}^{i}\mid{\bm{y}})\,||\,p_{\text{data}}({\bm{x}}_{0}^{i}\mid{\bm{y}})\big)\Big]>0.
+That is, the model trained with autoregressive diffusion forcing does not follow the data distribution conditioned on the causal prefix 𝐲{\bm{y}}. See Appendix B.2 for the proof.
+In contrast, teacher forcing conditions on clean preceding frames 𝒙0<i{\bm{x}}_{0}^{<i} during training, thereby aligning the training objective with the inference process and eliminating this gap. The empirical comparisons in Fig. 4 further corroborate this theoretical analysis. For further discussion of diffusion forcing and recent alternatives (Wu et al., 2025; Po et al., 2025; Guo et al., 2025), see Appendix C.1. Accordingly, we adopt an autoregressive diffusion model trained via teacher forcing. Notably, this multi-step AR diffusion model already provides a substantially improved initialization for asymmetric DMD, but still exhibits abrupt artifacts. Please refer to Appendix C.2 for both qualitative and quantitative results.
+Stage 2: causal ODE distillation.
+With the above AR diffusion model as the teacher, we next perform causal ODE distillation. Firstly, we need to sample and store the PF-ODE trajectory {𝒙ti}t∈𝒮∪{0}\{{\bm{x}}_{t}^{i}\}_{t\in{\mathcal{S}}\cup\{0\}} from the AR diffusion teacher at the required timesteps 𝒮{\mathcal{S}}. To achieve this, we sample the clean frames 𝒙gt<i{\bm{x}}_{\mathrm{gt}}^{<i} from the real dataset and use the teacher to generate the current frame with ODE solver conditioned on these frames as history, starting from Gaussian noise 𝒙Ti∼𝒩⁡(𝟎,𝑰){\bm{x}}_{T}^{i}\sim\mathcal{N}({\bm{0}},{\bm{I}}). Then, the student GθG_{\theta} is trained to regress the clean target 𝒙0i{\bm{x}}_{0}^{i} from the intermediate noisy state 𝒙ti{\bm{x}}_{t}^{i}, conditioned on the same history clean frames 𝒙gt<i{\bm{x}}_{\mathrm{gt}}^{<i}:
+θ∗=minθ⁡𝔼𝒙gt<i,t∈𝒮,i,𝒙ti​[‖Gθ​(𝒙ti,𝒙gt<i,t)−𝒙0i‖2],\displaystyle\theta^{*}=\min_{\theta}\mathbb{E}_{{\bm{x}}_{\text{gt}}^{<i},\,t\in{\mathcal{S}},i,{\bm{x}}_{t}^{i}}[||G_{\theta}({\bm{x}}_{t}^{i},{\bm{x}}_{\text{gt}}^{<i},t)-{\bm{x}}_{0}^{i}||^{2}],
+(8)
+Notably, since the teacher here is autoregressive rather than bidirectional, its PF-ODE ensures the frame-level injectivity condition in Eq. (4) by nature. Therefore, our method avoids the collapse identified in Proposition 3.3 and enables the student to learn the flow map accurately. As shown in Fig. 3b, sampling such an AR teacher for ODE distillation indeed yields strong performance.
+Stage 3: asymmetric DMD.
+Building upon the above causal ODE initialization for the AR student, we perform asymmetric DMD following Self Forcing. Exactly as in Self Forcing’s DMD, this process lets the student model condition on its own generated prefix and perform self-rollout, thereby reducing the training–inference gap. As shown in Fig. 5, DMD with our causal ODE initialization yields a final model that substantially outperforms Self Forcing, indicating that the architectural gap is effectively resolved.
+3.4 Extension to Causal Consistency Models
+Beyond the score-distillation paradigm mentioned above, since ODE distillation can be viewed as a simplified form of consistency distillation (CD), our perspective also naturally extends to CD. In this section, we present the first causal CD framework and further show that it outperforms the asymmetric CD that uses a bidirectional model as a teacher.
+Specifically, we use the aforementioned native autoregressive diffusion model as the teacher, and train the causal consistency model GθG_{\theta} via teacher forcing as follows:
+θ∗=minθ𝔼𝒙gt,ϵ,t,i[\displaystyle\theta^{*}=\min_{\theta}\mathbb{E}_{{\bm{x}}_{\text{gt}},{\bm{\epsilon}},t,i}[
+w⁡(t)​d​(Gθ​(𝒙ti,𝒙gt<i,t)CLOSE,\displaystyle w(t)d(G_{\theta}({\bm{x}}_{t}^{i},{\bm{x}}_{\text{gt}}^{<i},t),
+Gθ−(𝒙^t−Δ​ti,𝒙gt<i,t−Δt))],\displaystyle G_{\theta^{-}}(\hat{{\bm{x}}}^{i}_{t-\Delta t},{\bm{x}}_{\text{gt}}^{<i},t-\Delta t))],
+(9)
+where 𝒙^t−Δ​ti\hat{{\bm{x}}}^{i}_{t-\Delta t} is obtained by solving ODE from 𝒙ti{\bm{x}}_{t}^{i} using the autoregressive teacher model conditioned on clean prefix 𝒙gt<i{\bm{x}}_{\text{gt}}^{<i}, and other notations follow Sec. 2.3. Consistent with Sec. 3.3, this approach leverages the frame-level injectivity of the native AR teacher, enabling the student to learn the correct flow map. In contrast, asymmetric CD teacher violates this injectivity as stated in Lemma 3.2, leading to collapse. As shown in Fig. 10 in Appendix D, our causal CD substantially outperforms asymmetric CD.
+Such causal CD may also serve as a substitute for causal ODE distillation, providing a strong initialization for the DMD stage. We leave this to future work.
+Figure 5: Performance comparison between Self Forcing (SF) and ours. DMD with Self Forcing’s ODE initialization shows weaker dynamics and artifacts, whereas with causal ODE initialization, it achieves stronger dynamics with higher visual fidelity.
+Figure 6: Qualitative comparisons with existing methods. Our method achieves substantially higher dynamics and better visual quality than existing distilled autoregressive video models (Causvid and Self Forcing), while matching or even surpassing bidirectional diffusion models (Wan2.1). More video demos and all the prompts used in this paper are provided in the supplementary materials.
+Table 1: Quantitative comparisons with existing methods. Our method consistently outperforms all baselines across all metrics. Dynamic., Vision., Instruct., and Rating denote Dynamic Degree, VisionReward, Instruction Following, and user rating, respectively.
+Model
+Throughput ↑\uparrow
+Latency ↓\downarrow
+Total↑\uparrow
+Quality↑\uparrow
+Semantic↑\uparrow
+Dynamic.↑\uparrow
+Vision.↑\uparrow
+Instruct.↑\uparrow
+Rating↓\downarrow
+Bidirectional Video Diffusion Models
+LTX-1.9B (HaCohen et al., 2024)
+8.98
+13.5
+79.83
+81.88
+71.62
+46
+– 6.218
+– 38
+6.40
+Wan2.1-1.3B (Wan et al., 2025)
+0.78
+103
+83.37
+84.30
+79.65
+61
+5.275
+42
+2.29
+Autoregressive Video Diffusion Models
+NOVA (Deng et al., 2024)
+0.88
+4.1
+80.31
+80.66
+78.92
+46
+– 7.381
+– 16
+8.41
+Pyramid Flow (Jin et al., 2024)
+6.70
+2.5
+80.75
+83.41
+70.11
+16
+4.055
+– 2
+6.11
+SkyReels-V2-1.3B (Chen et al., 2025)
+0.49
+112
+81.97
+83.96
+74.01
+37
+3.584
+32
+6.57
+MAGI-1-4.5B (Teng et al., 2025)
+0.19
+282
+78.88
+81.67
+67.72
+42
+0.773
+8
+6.44
+Distilled Autoregressive Video Models
+CausVid (Yin et al., 2025)
+17.0
+0.69
+81.33
+83.98
+70.72
+62
+5.741
+12
+4.27
+Self Forcing (Huang et al., 2025a)
+17.0
+0.69
+83.74
+84.48
+80.77
+57
+5.820
+48
+2.87
+Causal Forcing (Ours)
+17.0
+0.69
+84.04
+84.59
+81.84
+68
+6.326
+56
+1.64
+4 Experiments
+4.1 Setup
+Implementation details.
+Following Self Forcing (Huang et al., 2025a), we adopt Wan2.1-T2V-1.3B (Wan et al., 2025) as our base model to fine-tune from, which generates 81-frame videos at a resolution of 832×480832\times 480. We first train an autoregressive diffusion model with teacher forcing for 2K steps on a 3K dataset 𝒟Bi{\mathcal{D}}_{\text{Bi}} synthesized by the base bidirectional model. When constructing 𝒟Bi{\mathcal{D}}_{\text{Bi}}, we also store noisy intermediates for the baseline ODE distillation for ablation. We then use the autoregressive diffusion model as the teacher to sample 3K causal ODE-trajectories 𝒟Causal{\mathcal{D}}_{\text{Causal}} and perform causal ODE distillation for 1K steps. The resulting model initializes asymmetric DMD, trained on VidProM (Wang and Yang, 2024) for 750 steps until convergence under the same protocol as Self Forcing. Following Self Forcing, we implement all methods in a chunk-wise manner, where each chunk contains 3 latent frames. For causal CD in the following ablation section, we adopt the LCM (Luo et al., 2023a) setting. See more details in Appendix D.
+Evaluation.
+We adopt VBench (Huang et al., 2024) as our primary evaluation benchmark following Self Forcing. For overall visual assessment, we employ VisionReward (Xu et al., 2024), which correlates well with human judgments, and we additionally report VisionReward’s Instruction Following sub-score to measure instruction adherence. Notably, VisionReward scores can be negative, but higher values are always better. Since many VBench prompts involve minimal motion, we further curate a 100-prompt set with rich motion and complex actions, provided in the supplementary materials. We evaluate VisionReward, Instruction Following, and Dynamic Degree on this 100-prompt set. For readability, all these metrics are scaled by 100. Additionally, we conduct a user study with 10 participants on 10 prompts, where users rank the overall video quality across all methods. Finally, to assess real-time capability, we report throughput and latency on a single H100 GPU by FPS and seconds, respectively. See more details in Appendix D.
+4.2 Results
+Performance comparison with existing models.
+We compare our model against baselines of comparable scale, including bidirectional video diffusion models Wan2.1-1.3B (Wan et al., 2025), LTX-1.9B (HaCohen et al., 2024), autoregressive video diffusion models NOVA (Deng et al., 2024), Pyramid Flow (Jin et al., 2024), SkyReels-V2-1.3B (Chen et al., 2025), MAGI-1-4.5B (Teng et al., 2025), and distilled autoregressive video models Causvid (Yin et al., 2025) and Self Forcing (Huang et al., 2025a).
+As shown in Tab. 1, our method consistently outperforms all baselines across all metrics, achieving the best dynamic degree, visual quality, and instruction following ability. Compared to bidirectional diffusion models with a similar parameter scale, our method matches the performance of the SOTA Wan2.1 and even surpasses it, while delivering a 2079% higher throughput and substantially faster inference. In comparison with existing autoregressive diffusion models, our method improves over the best baseline by 47.8% in dynamic degree, 56.0% in VisionReward, and 75.0% in instruction following. Compared to distilled autoregressive video models, we maintain the same exceptionally high throughput and outperform the current SOTA Self Forcing by 19.3% in dynamic degree, 8.7% in VisionReward, and 16.7% in instruction following. Qualitative results in Fig. 6 align with the quantitative findings, showing that our method significantly surpasses the SOTA distilled autoregressive models. Notably, the baseline distilled autoregressive models both perform at least 3K steps of ODE initialization before DMD, the same as our method. Thus, our method uses exactly the same training budget, yet delivers substantial improvements.
+Ablation studies.
+We compare different strategies under autoregressive diffusion training, score distillation, and consistency distillation (CD). For autoregressive diffusion training, Self Forcing’s ODE initialization, and CD, we use the 𝒟Bi\mathcal{D}_{\text{Bi}} dataset; for our causal ODE initialization, we use 𝒟Causal\mathcal{D}_{\text{Causal}}. Since both datasets are internal synthetic data using the same prompts, we ensure that the data quality is identical, thus guaranteeing the fairness of the comparison. We report all results under the chunk-wise setting. In addition, for ODE initialization and DMD, we also report results under the frame-wise setting. See more details in Appendix D.
+Tab. 2 shows that during autoregressive diffusion training, teacher forcing outperforms diffusion forcing across all metrics, with VisionReward improving by 111.2%111.2\%, consistent with Fig. 4. Diffusion forcing attains a higher dynamic degree, but it largely stems from the collapse that pathologically inflates the motion metric. For ODE initialized DMD, our causal ODE initialization substantially outperforms Self Forcing’s ODE initialization. Under the chunk-wise setting, DMD with our causal ODE initialization improves VisionReward by 90.0%, dynamic degree by 183.3%, and instruction following by 47.4%. This improvement is even more pronounced under the frame-wise setting, with a 3100% improvement in dynamic degree and a 218.0% increase in VisionReward. This is consistent with the qualitative results in Fig. 5, demonstrating that causal ODE distillation provides the correct initialization for DMD. We also compare our causal CD with the asymmetric CD, where causal CD improves VisionReward by 9.781 and instruction following by 60. Qualitative visualizations are provided in Appendix D Fig. 10. Notably, our current CD is still a rudimentary instantiation that directly adopts vanilla LCM (Luo et al., 2023a), and therefore underperforms score distillation. Nevertheless, our formulation paves the way for future work (Lu and Song, 2024; Zheng et al., 2025).
+Table 2: Ablation study. Tot., Qua., Sem., Dy., Vis., and Inst. denote Total, Quality, Semantic VBench score, Dynamic Degree, VisionReward, and Instruction Following, respectively.
+Method
+Tot.↑\uparrow
+Qua.↑\uparrow
+Sem.↑\uparrow
+Dy.↑\uparrow
+Vis.↑\uparrow
+Inst.↑\uparrow
+Autoregressive Diffusion Training
+Diffusion Forcing
+81.76
+82.52
+78.71
+60
+1.583
+30
+Teacher Forcing
+82.12
+82.73
+79.67
+50
+3.343
+32
+Score Distillation (Chunk-wise)
+Self Forcing’s ODE + DMD
+82.00
+82.18
+81.29
+24
+3.330
+38
+Causal ODE + DMD
+84.04
+84.59
+81.84
+68
+6.326
+56
+Score Distillation (Frame-wise)
+Self Forcing’s ODE + DMD
+81.83
+82.66
+78.50
+2
+1.951
+– 4
+Causal ODE + DMD
+83.75
+84.35
+81.37
+64
+6.204
+42
+Consistency Distillation
+Asymmetric CD
+79.07
+79.99
+75.37
+59
+– 7.983
+– 42
+Causal CD
+81.48
+82.13
+78.88
+51
+1.798
+18
+5 Further Discussion
+In this section, we further discuss the extended applications of Causal Forcing and its distinctions from prior work.
+Long video generation.
+A common view is that AR modeling naturally fits long video generation due to its streaming capability. However, this is non-trivial: like Self Forcing (Huang et al., 2025a), Causal Forcing is trained on 5s videos with at most 5s attention, so directly extrapolating it longer causes a training-inference gap, and leads to degradation. This issue can be addressed by long-video adaptation methods orthogonal to Causal Forcing, including training-based LongLive (Yang et al., 2025a) and Rolling Forcing (Liu et al., 2025), and training-free Infinity-RoPE (Yesiltepe et al., 2026) and Deep Forcing (Yi et al., 2025).
+Distinction from other AR distillation paradigms.
+Beyond DMD-based AR distillation methods such as CausVid and Self Forcing, another line of work adopts GAN-based AR distillation (Goodfellow et al., 2014), e.g., APT2 (Lin et al., 2026). Unlike CausVid and Self Forcing, APT2 uses teacher-forcing CD for initialization, whose theoretical objective is aligned with the causal ODE initialization in Causal Forcing. Here we emphasize the fundamental distinctions and independent contributions of Causal Forcing.
+First, Causal Forcing is the first work to theoretically show that forward-KL-based distillation, including ODE/CD, should use an AR teacher to train an AR student, whereas APT2 provides no theoretical analysis. Second, Causal Forcing significantly differs from APT2 in both algorithm and architecture: it follows the asymmetric DMD paradigm of CausVid and Self Forcing, using a bidirectional diffusion model as the DMD teacher, and supports temporal KV cache inference. In contrast, APT2 is GAN-based, has no bidirectional-teacher formulation, and uses no temporal KV cache, instead concatenating noise with conditions. Finally, built upon these distinct post-training algorithms and model architectures, Causal Forcing open-sources the first few-step AR model initialized by causal ODE. Since APT2 is not open-source, we do not compare with it in this paper.
+6 Conclusion
+In this paper, we identify the limitations of existing methods for autoregressive video diffusion distillation and clarify that bridging the architectural gap is essential. Focusing on the ODE initialization, we show that a fundamental requirement is frame-level injectivity that existing methods violate. Building on this theoretical analysis, we propose Causal Forcing: we first train an autoregressive diffusion model via teacher forcing, and then use it as the teacher for ODE distillation to initialize the subsequent DMD stage. Experiments show that our method consistently outperforms all baselines across all metrics, demonstrating its effectiveness.
+Acknowledgements
+This work was supported by NSFC Projects (Nos. 62595773, 62522609, 62550004, 92470118, 92370124, U25B6003, 62350080), the Beijing Natural Science Foundation (No. L247030); partially supported by the Shandong Provincial Natural Science Foundation (No. ZR2022ZD01) and Beijing Natural Science Foundation L247011; supported by Tsinghua Institute for Guo Qiang, and the High Performance Computing Center, Tsinghua University. J. Zhu was also supported by the XPlorer Prize.
+Impact Statement
+This paper presents work whose goal is to advance the field of Machine
+Learning. There are many potential societal consequences of our work, none of
+which we feel must be specifically highlighted here.
+References
+Ball et al. (2025)
+P. J. Ball, J. Bauer, F. Belletti, B. Brownfield, A. Ephrat, S. Fruchter, A. Gupta, K. Holsheimer, A. Holynski, J. Hron, C. Kaplanis, M. Limont, M. McGill, Y. Oliveira, J. Parker-Holder, F. Perbet, G. Scully, J. Shar, S. Spencer, O. Tov, R. Villegas, E. Wang, J. Yung, C. Baetu, J. Berbel, D. Bridson, J. Bruce, G. Buttimore, S. Chakera, B. Chandra, P. Collins, A. Cullum, B. Damoc, V. Dasagi, M. Gazeau, C. Gbadamosi, W. Han, E. Hirst, A. Kachra, L. Kerley, K. Kjems, E. Knoepfel, V. Koriakin, J. Lo, C. Lu, Z. Mehring, A. Moufarek, H. Nandwani, V. Oliveira, F. Pardo, J. Park, A. Pierson, B. Poole, H. Ran, T. Salimans, M. Sanchez, I. Saprykin, A. Shen, S. Sidhwani, D. Smith, J. Stanton, H. Tomlinson, D. Vijaykumar, L. Wang, P. Wingfield, N. Wong, K. Xu, C. Yew, N. Young, V. Zubov, D. Eck, D. Erhan, K. Kavukcuoglu, D. Hassabis, Z. Gharamani, R. Hadsell, A. van den Oord, I. Mosseri, A. Bolton, S. Singh, and T. Rocktäschel
+Genie 3: a new frontier for world models.
+External Links:
+Cited by: §1,
+§2.2.
+Bao et al. (2023)
+F. Bao, S. Nie, K. Xue, Y. Cao, C. Li, H. Su, and J. Zhu
+All are worth words: a vit backbone for diffusion models.
+In Proceedings of the IEEE/CVF conference on computer vision and pattern recognition,
+pp. 22669–22679.
+Cited by: Appendix A.
+Bao et al. (2024)
+F. Bao, C. Xiang, G. Yue, G. He, H. Zhu, K. Zheng, M. Zhao, S. Liu, Y. Wang, and J. Zhu
+Vidu: a highly consistent, dynamic and skilled text-to-video generator with diffusion models.
+arXiv preprint arXiv:2405.04233.
+Cited by: Appendix A.
+Bishop and Nasrabadi (2006)
+C. M. Bishop and N. M. Nasrabadi
+Pattern recognition and machine learning.
+Vol. 4, Springer.
+Cited by: §B.1,
+§B.1,
+§3.2.
+Blattmann et al. (2023a)
+A. Blattmann, T. Dockhorn, S. Kulal, D. Mendelevitch, M. Kilian, D. Lorenz, Y. Levi, Z. English, V. Voleti, A. Letts, et al.
+Stable video diffusion: scaling latent video diffusion models to large datasets.
+arXiv preprint arXiv:2311.15127.
+Cited by: Appendix A.
+Blattmann et al. (2023b)
+A. Blattmann, R. Rombach, H. Ling, T. Dockhorn, S. W. Kim, S. Fidler, and K. Kreis
+Align your latents: high-resolution video synthesis with latent diffusion models.
+In Proceedings of the IEEE/CVF conference on computer vision and pattern recognition,
+pp. 22563–22575.
+Cited by: Appendix A.
+Chen et al. (2024)
+B. Chen, D. Martí Monsó, Y. Du, M. Simchowitz, R. Tedrake, and V. Sitzmann
+Diffusion forcing: next-token prediction meets full-sequence diffusion.
+Advances in Neural Information Processing Systems 37, pp. 24081–24125.
+Cited by: §2.2.
+Chen et al. (2025)
+G. Chen, D. Lin, J. Yang, C. Lin, J. Zhu, M. Fan, H. Zhang, S. Chen, Z. Chen, C. Ma, et al.
+Skyreels-v2: infinite-length film generative model.
+arXiv preprint arXiv:2504.13074.
+Cited by: Appendix A,
+§1,
+§1,
+Table 1,
+§4.2.
+Chen et al. (2023)
+H. Chen, M. Xia, Y. He, Y. Zhang, X. Cun, S. Yang, J. Xing, Y. Liu, Q. Chen, X. Wang, et al.
+Videocrafter1: open diffusion models for high-quality video generation.
+arXiv preprint arXiv:2310.19512.
+Cited by: Appendix A.
+Cui et al. (2025)
+J. Cui, J. Wu, M. Li, T. Yang, X. Li, R. Wang, A. Bai, Y. Ban, and C. Hsieh
+Self-forcing++: towards minute-scale high-quality video generation.
+arXiv preprint arXiv:2510.02283.
+Cited by: Appendix A.
+Deng et al. (2024)
+H. Deng, T. Pan, H. Diao, Z. Luo, Y. Cui, H. Lu, S. Shan, Y. Qi, and X. Wang
+Autoregressive video generation without vector quantization.
+arXiv preprint arXiv:2412.14169.
+Cited by: Appendix A,
+Appendix A,
+§1,
+Table 1,
+§4.2.
+Evans (2018)
+L. Evans
+Measure theory and fine properties of functions.
+Routledge.
+Cited by: §B.1.
+Feng et al. (2025)
+Y. Feng, C. Xiang, X. Mao, H. Tan, Z. Zhang, S. Huang, K. Zheng, H. Liu, H. Su, and J. Zhu
+Vidarc: embodied video diffusion model for closed-loop control.
+arXiv preprint arXiv:2512.17661.
+Cited by: Appendix A,
+§1.
+Geng et al. (2025)
+Z. Geng, M. Deng, X. Bai, J. Z. Kolter, and K. He
+Mean flows for one-step generative modeling.
+arXiv preprint arXiv:2505.13447.
+Cited by: §2.3.
+Geng et al. (2024)
+Z. Geng, A. Pokle, W. Luo, J. Lin, and J. Z. Kolter
+Consistency models made easy.
+arXiv preprint arXiv:2406.14548.
+Cited by: Appendix D.
+Goodfellow et al. (2014)
+I. J. Goodfellow, J. Pouget-Abadie, M. Mirza, B. Xu, D. Warde-Farley, S. Ozair, A. Courville, and Y. Bengio
+Generative adversarial nets.
+Advances in neural information processing systems 27.
+Cited by: §5.
+Guo et al. (2025)
+Y. Guo, C. Yang, H. He, Y. Zhao, M. Wei, Z. Yang, W. Huang, and D. Lin
+End-to-end training for autoregressive video diffusion via self-resampling.
+arXiv preprint arXiv:2512.15702.
+Cited by: §C.1,
+§C.1,
+Table 3,
+§3.3.
+Gupta et al. (2024)
+A. Gupta, L. Yu, K. Sohn, X. Gu, M. Hahn, F. Li, I. Essa, L. Jiang, and J. Lezama
+Photorealistic video generation with diffusion models.
+In European Conference on Computer Vision,
+pp. 393–411.
+Cited by: Appendix A.
+HaCohen et al. (2024)
+Y. HaCohen, N. Chiprut, B. Brazowski, D. Shalem, D. Moshe, E. Richardson, E. Levin, G. Shiran, N. Zabari, O. Gordon, et al.
+Ltx-video: realtime video latent diffusion.
+arXiv preprint arXiv:2501.00103.
+Cited by: Appendix A,
+§1,
+Table 1,
+§4.2.
+He et al. (2022)
+Y. He, T. Yang, Y. Zhang, Y. Shan, and Q. Chen
+Latent video diffusion models for high-fidelity long video generation.
+arXiv preprint arXiv:2211.13221.
+Cited by: Appendix A.
+Ho et al. (2022)
+J. Ho, W. Chan, C. Saharia, J. Whang, R. Gao, A. Gritsenko, D. P. Kingma, B. Poole, M. Norouzi, D. J. Fleet, et al.
+Imagen video: high definition video generation with diffusion models.
+arXiv preprint arXiv:2210.02303.
+Cited by: Appendix A.
+Ho et al. (2020)
+J. Ho, A. Jain, and P. Abbeel
+Denoising diffusion probabilistic models.
+Advances in neural information processing systems 33, pp. 6840–6851.
+Cited by: §2.1.
+Hong et al. (2022)
+W. Hong, M. Ding, W. Zheng, X. Liu, and J. Tang
+Cogvideo: large-scale pretraining for text-to-video generation via transformers.
+arXiv preprint arXiv:2205.15868.
+Cited by: Appendix A.
+Hong et al. (2025)
+Y. Hong, Y. Mei, C. Ge, Y. Xu, Y. Zhou, S. Bi, Y. Hold-Geoffroy, M. Roberts, M. Fisher, E. Shechtman, et al.
+RELIC: interactive video world model with long-horizon memory.
+arXiv preprint arXiv:2512.04040.
+Cited by: Appendix A,
+§1.
+Huang et al. (2025a)
+X. Huang, Z. Li, G. He, M. Zhou, and E. Shechtman
+Self forcing: bridging the train-test gap in autoregressive video diffusion.
+arXiv preprint arXiv:2506.08009.
+Cited by: Appendix A,
+Appendix D,
+§1,
+§1,
+§1,
+§2.3,
+§3.1,
+§3.1,
+§3.2,
+Table 1,
+§4.1,
+§4.2,
+§5.
+Huang et al. (2025b)
+Y. Huang, H. Guo, F. Wu, S. Zhang, S. Huang, Q. Gan, L. Liu, S. Zhao, E. Chen, J. Liu, et al.
+Live avatar: streaming real-time audio-driven avatar generation with infinite length.
+arXiv preprint arXiv:2512.04677.
+Cited by: Appendix A,
+§C.1,
+§1.
+Huang et al. (2024)
+Z. Huang, Y. He, J. Yu, F. Zhang, C. Si, Y. Jiang, Y. Zhang, T. Wu, Q. Jin, N. Chanpaisit, et al.
+Vbench: comprehensive benchmark suite for video generative models.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition,
+pp. 21807–21818.
+Cited by: §1,
+§4.1.
+Jin et al. (2024)
+Y. Jin, Z. Sun, N. Li, K. Xu, H. Jiang, N. Zhuang, Q. Huang, Y. Song, Y. Mu, and Z. Lin
+Pyramidal flow matching for efficient video generative modeling.
+arXiv preprint arXiv:2410.05954.
+Cited by: Appendix A,
+§1,
+§1,
+§2.2,
+Table 1,
+§4.2.
+Kallenberg (1997)
+O. Kallenberg
+Foundations of modern probability.
+Springer.
+Cited by: §B.1,
+§B.2.
+Ki et al. (2026)
+T. Ki, S. Jang, J. Jo, J. Yoon, and S. J. Hwang
+Avatar forcing: real-time interactive head avatar generation for natural conversation.
+arXiv preprint arXiv:2601.00664.
+Cited by: Appendix A,
+§1.
+Kingma and Gao (2023)
+D. Kingma and R. Gao
+Understanding diffusion objectives as the elbo with simple data augmentation.
+Advances in Neural Information Processing Systems 36, pp. 65484–65516.
+Cited by: §2.1.
+Kondratyuk et al. (2023)
+D. Kondratyuk, L. Yu, X. Gu, J. Lezama, J. Huang, G. Schindler, R. Hornung, V. Birodkar, J. Yan, M. Chiu, et al.
+Videopoet: a large language model for zero-shot video generation.
+arXiv preprint arXiv:2312.14125.
+Cited by: Appendix A.
+Kong et al. (2024)
+W. Kong, Q. Tian, Z. Zhang, R. Min, Z. Dai, J. Zhou, J. Xiong, X. Li, B. Wu, J. Zhang, et al.
+Hunyuanvideo: a systematic framework for large video generative models.
+arXiv preprint arXiv:2412.03603.
+Cited by: Appendix A,
+§2.2.
+Li et al. (2025)
+X. Li, M. Li, T. Cai, H. Xi, S. Yang, Y. Lin, L. Zhang, S. Yang, J. Hu, K. Peng, et al.
+Radial attention: O⁡(n​log⁡n)O(n\log n) sparse attention with energy decay for long video generation.
+arXiv preprint arXiv:2506.19852.
+Cited by: Appendix A.
+Lin et al. (2024)
+B. Lin, Y. Ge, X. Cheng, Z. Li, B. Zhu, S. Wang, X. He, Y. Ye, S. Yuan, L. Chen, et al.
+Open-sora plan: open-source large video generation model.
+arXiv preprint arXiv:2412.00131.
+Cited by: Appendix A.
+Lin et al. (2026)
+S. Lin, C. Yang, H. He, J. Jiang, Y. Ren, X. Xia, Y. Zhao, X. Xiao, and L. Jiang
+Autoregressive adversarial post-training for real-time interactive video generation.
+Advances in Neural Information Processing Systems 38, pp. 41061–41086.
+Cited by: §5.
+Lipman et al. (2022)
+Y. Lipman, R. T. Chen, H. Ben-Hamu, M. Nickel, and M. Le
+Flow matching for generative modeling.
+arXiv preprint arXiv:2210.02747.
+Cited by: §2.1.
+Liu et al. (2025)
+K. Liu, W. Hu, J. Xu, Y. Shan, and S. Lu
+Rolling forcing: autoregressive long video diffusion in real time.
+arXiv preprint arXiv:2509.25161.
+Cited by: Appendix A,
+§5.
+Liu et al. (2022)
+X. Liu, C. Gong, and Q. Liu
+Flow straight and fast: learning to generate and transfer data with rectified flow.
+arXiv preprint arXiv:2209.03003.
+Cited by: §1,
+§2.1,
+§3.2.
+Lu and Song (2024)
+C. Lu and Y. Song
+Simplifying, stabilizing and scaling continuous-time consistency models.
+arXiv preprint arXiv:2410.11081.
+Cited by: Appendix D,
+§2.3,
+§4.2.
+Luo et al. (2023a)
+S. Luo, Y. Tan, L. Huang, J. Li, and H. Zhao
+Latent consistency models: synthesizing high-resolution images with few-step inference.
+arXiv preprint arXiv:2310.04378.
+Cited by: Appendix D,
+§4.1,
+§4.2.
+Luo et al. (2023b)
+W. Luo, T. Hu, S. Zhang, J. Sun, Z. Li, and Z. Zhang
+Diff-instruct: a universal approach for transferring knowledge from pre-trained diffusion models.
+Advances in Neural Information Processing Systems 36, pp. 76525–76546.
+Cited by: §2.4.
+Ma et al. (2025)
+G. Ma, H. Huang, K. Yan, L. Chen, N. Duan, S. Yin, C. Wan, R. Ming, X. Song, X. Chen, et al.
+Step-video-t2v technical report: the practice, challenges, and future of video foundation model.
+arXiv preprint arXiv:2502.10248.
+Cited by: Appendix A.
+Mao et al. (2025)
+X. Mao, Z. Li, C. Li, X. Xu, K. Ying, T. He, J. Pang, Y. Qiao, and K. Zhang
+Yume-1.5: a text-controlled interactive world generation model.
+arXiv preprint arXiv:2512.22096.
+Cited by: Appendix A,
+§1.
+Peebles and Xie (2023)
+W. Peebles and S. Xie
+Scalable diffusion models with transformers.
+In Proceedings of the IEEE/CVF international conference on computer vision,
+pp. 4195–4205.
+Cited by: Appendix A,
+§3.1.
+Po et al. (2025)
+R. Po, E. R. Chan, C. Chen, and G. Wetzstein
+BAgger: backwards aggregation for mitigating drift in autoregressive video diffusion models.
+arXiv preprint arXiv:2512.12080.
+Cited by: §C.1,
+§C.1,
+Table 3,
+§3.3.
+Polyak et al. (2024)
+A. Polyak, A. Zohar, A. Brown, A. Tjandra, A. Sinha, A. Lee, A. Vyas, B. Shi, C. Ma, C. Chuang, et al.
+Movie gen: a cast of media foundation models.
+arXiv preprint arXiv:2410.13720.
+Cited by: Appendix A.
+Salimans and Ho (2022)
+T. Salimans and J. Ho
+Progressive distillation for fast sampling of diffusion models.
+arXiv preprint arXiv:2202.00512.
+Cited by: §2.1.
+Shin et al. (2025)
+J. Shin, Z. Li, R. Zhang, J. Zhu, J. Park, E. Shechtman, and X. Huang
+Motionstream: real-time video generation with interactive motion controls.
+arXiv preprint arXiv:2511.01266.
+Cited by: Appendix A,
+§1.
+Singer et al. (2022)
+U. Singer, A. Polyak, T. Hayes, X. Yin, J. An, S. Zhang, Q. Hu, H. Yang, O. Ashual, O. Gafni, et al.
+Make-a-video: text-to-video generation without text-video data.
+arXiv preprint arXiv:2209.14792.
+Cited by: Appendix A.
+Song et al. (2025)
+K. Song, B. Chen, M. Simchowitz, Y. Du, R. Tedrake, and V. Sitzmann
+History-guided video diffusion.
+arXiv preprint arXiv:2502.06764.
+Cited by: §C.1,
+§2.2.
+Song et al. (2023)
+Y. Song, P. Dhariwal, M. Chen, and I. Sutskever
+Consistency models.
+Cited by: §2.3.
+Song and Dhariwal (2023)
+Y. Song and P. Dhariwal
+Improved techniques for training consistency models.
+arXiv preprint arXiv:2310.14189.
+Cited by: §2.3.
+Song et al. (2020)
+Y. Song, J. Sohl-Dickstein, D. P. Kingma, A. Kumar, S. Ermon, and B. Poole
+Score-based generative modeling through stochastic differential equations.
+arXiv preprint arXiv:2011.13456.
+Cited by: 1st item,
+Appendix B,
+§2.1.
+Sun et al. (2025a)
+W. Sun, H. Zhang, H. Wang, J. Wu, Z. Wang, Z. Wang, Y. Wang, J. Zhang, T. Wang, and C. Guo
+WorldPlay: towards long-term geometric consistency for real-time interactive world modeling.
+arXiv preprint arXiv:2512.14614.
+Cited by: Appendix A,
+§1.
+Sun et al. (2025b)
+Z. Sun, Z. Peng, Y. Ma, Y. Chen, Z. Zhou, Z. Zhou, G. Zhang, Y. Zhang, Y. Zhou, Q. Lu, et al.
+StreamAvatar: streaming diffusion models for real-time interactive human avatars.
+arXiv preprint arXiv:2512.22065.
+Cited by: Appendix A.
+Tang et al. (2025)
+J. Tang, J. Liu, J. Li, L. Wu, H. Yang, P. Zhao, S. Gong, X. Yuan, S. Shao, and Q. Lu
+Hunyuan-gamecraft-2: instruction-following interactive game world model.
+arXiv preprint arXiv:2511.23429.
+Cited by: Appendix A,
+§1.
+Teng et al. (2025)
+H. Teng, H. Jia, L. Sun, L. Li, M. Li, M. Tang, S. Han, T. Zhang, W. Zhang, W. Luo, et al.
+MAGI-1: autoregressive video generation at scale.
+arXiv preprint arXiv:2505.13211.
+Cited by: Appendix A,
+§1,
+§1,
+§2.2,
+Table 1,
+§4.2.
+Wan et al. (2025)
+T. Wan, A. Wang, B. Ai, B. Wen, C. Mao, C. Xie, D. Chen, F. Yu, H. Zhao, J. Yang, et al.
+Wan: open and advanced large-scale video generative models.
+arXiv preprint arXiv:2503.20314.
+Cited by: Appendix A,
+Appendix D,
+§1,
+Table 1,
+§4.1,
+§4.2.
+Wang and Yang (2024)
+W. Wang and Y. Yang
+Vidprom: a million-scale real prompt-gallery dataset for text-to-video diffusion models.
+Advances in Neural Information Processing Systems 37, pp. 65618–65642.
+Cited by: Appendix D,
+§4.1.
+Wang et al. (2023)
+Z. Wang, C. Lu, Y. Wang, F. Bao, C. Li, H. Su, and J. Zhu
+Prolificdreamer: high-fidelity and diverse text-to-3d generation with variational score distillation.
+Advances in neural information processing systems 36, pp. 8406–8441.
+Cited by: §2.4.
+Weissenborn et al. (2019)
+D. Weissenborn, O. Täckström, and J. Uszkoreit
+Scaling autoregressive video models.
+arXiv preprint arXiv:1906.02634.
+Cited by: Appendix A.
+Wu et al. (2021)
+C. Wu, L. Huang, Q. Zhang, B. Li, L. Ji, F. Yang, G. Sapiro, and N. Duan
+Godiva: generating open-domain videos from natural descriptions.
+arXiv preprint arXiv:2104.14806.
+Cited by: Appendix A.
+Wu et al. (2022)
+C. Wu, J. Liang, L. Ji, F. Yang, Y. Fang, D. Jiang, and N. Duan
+Nüwa: visual synthesis pre-training for neural visual world creation.
+In European conference on computer vision,
+pp. 720–736.
+Cited by: Appendix A.
+Wu et al. (2025)
+X. Wu, G. Zhang, Z. Xu, Y. Zhou, Q. Lu, and X. He
+Pack and force your memory: long-form and consistent video generation.
+arXiv preprint arXiv:2510.01784.
+Cited by: §C.1,
+§C.1,
+Table 3,
+§1,
+§3.3.
+Xi et al. (2025)
+H. Xi, S. Yang, Y. Zhao, C. Xu, M. Li, X. Li, Y. Lin, H. Cai, J. Zhang, D. Li, et al.
+Sparse videogen: accelerating video diffusion transformers with spatial-temporal sparsity.
+arXiv preprint arXiv:2502.01776.
+Cited by: §B.1.
+Xiao et al. (2025)
+S. Xiao, X. Zhang, D. Meng, Q. Wang, P. Zhang, and B. Zhang
+Knot forcing: taming autoregressive video diffusion models for real-time infinite interactive portrait animation.
+arXiv preprint arXiv:2512.21734.
+Cited by: Appendix A,
+§1.
+Xing et al. (2024)
+J. Xing, M. Xia, Y. Zhang, H. Chen, W. Yu, H. Liu, G. Liu, X. Wang, Y. Shan, and T. Wong
+Dynamicrafter: animating open-domain images with video diffusion priors.
+In European Conference on Computer Vision,
+pp. 399–417.
+Cited by: Appendix A.
+Xu et al. (2024)
+J. Xu, Y. Huang, J. Cheng, Y. Yang, J. Xu, Y. Wang, W. Duan, S. Yang, Q. Jin, S. Li, et al.
+Visionreward: fine-grained multi-dimensional human preference learning for image and video generation.
+arXiv preprint arXiv:2412.21059.
+Cited by: §1,
+§4.1.
+Yan et al. (2021)
+W. Yan, Y. Zhang, P. Abbeel, and A. Srinivas
+Videogpt: video generation using vq-vae and transformers.
+arXiv preprint arXiv:2104.10157.
+Cited by: Appendix A.
+Yang et al. (2025a)
+S. Yang, W. Huang, R. Chu, Y. Xiao, Y. Zhao, X. Wang, M. Li, E. Xie, Y. Chen, Y. Lu, et al.
+Longlive: real-time interactive long video generation.
+arXiv preprint arXiv:2509.22622.
+Cited by: Appendix A,
+§5.
+Yang et al. (2025b)
+Y. Yang, H. Huang, X. Peng, X. Hu, D. Luo, J. Zhang, C. Wang, and Y. Wu
+Towards one-step causal video generation via adversarial self-distillation.
+arXiv preprint arXiv:2511.01419.
+Cited by: Appendix A.
+Yang et al. (2024)
+Z. Yang, J. Teng, W. Zheng, M. Ding, S. Huang, J. Xu, Y. Yang, W. Hong, X. Zhang, G. Feng, et al.
+Cogvideox: text-to-video diffusion models with an expert transformer.
+arXiv preprint arXiv:2408.06072.
+Cited by: Appendix A,
+§2.2.
+Yesiltepe et al. (2026)
+H. Yesiltepe, T. Meral, A. K. Akan, K. Oktay, and P. Yanardag
+Infinity-rope: action-controllable infinite video generation emerges from autoregressive self-rollout.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition,
+pp. 40256–40265.
+Cited by: §5.
+Yi et al. (2025)
+J. Yi, W. Jang, P. H. Cho, J. Nam, H. Yoon, and S. Kim
+Deep forcing: training-free long video generation with deep sink and participative compression.
+arXiv preprint arXiv:2512.05081.
+Cited by: Appendix A,
+§5.
+Yin et al. (2024)
+T. Yin, M. Gharbi, R. Zhang, E. Shechtman, F. Durand, W. T. Freeman, and T. Park
+One-step diffusion with distribution matching distillation.
+In Proceedings of the IEEE/CVF conference on computer vision and pattern recognition,
+pp. 6613–6623.
+Cited by: §1,
+§2.4,
+§3.1.
+Yin et al. (2025)
+T. Yin, Q. Zhang, R. Zhang, W. T. Freeman, F. Durand, E. Shechtman, and X. Huang
+From slow bidirectional to fast autoregressive video diffusion models.
+In Proceedings of the Computer Vision and Pattern Recognition Conference,
+pp. 22963–22974.
+Cited by: Appendix A,
+§C.1,
+§1,
+§1,
+§1,
+§2.3,
+§3.1,
+Table 1,
+§4.2.
+Zhao et al. (2022)
+M. Zhao, F. Bao, C. Li, and J. Zhu
+Egsde: unpaired image-to-image translation via energy-guided stochastic differential equations.
+Advances in Neural Information Processing Systems 35, pp. 3609–3623.
+Cited by: Appendix A.
+Zhao et al. (2025a)
+M. Zhao, G. He, Y. Chen, H. Zhu, C. Li, and J. Zhu
+Riflex: a free lunch for length extrapolation in video diffusion transformers.
+arXiv preprint arXiv:2502.15894.
+Cited by: Appendix A.
+Zhao et al. (2025b)
+M. Zhao, R. Wang, F. Bao, C. Li, and J. Zhu
+ControlVideo: conditional control for one-shot text-driven video editing and beyond.
+Science China Information Sciences 68 (3), pp. 132107.
+Cited by: Appendix A.
+Zhao et al. (2025c)
+M. Zhao, B. Yan, X. Yang, H. Zhu, J. Zhang, S. Liu, C. Li, and J. Zhu
+UltraImage: rethinking resolution extrapolation in image diffusion transformers.
+arXiv preprint arXiv:2512.04504.
+Cited by: Appendix A.
+Zhao et al. (2025d)
+M. Zhao, H. Zhu, Y. Wang, B. Yan, J. Zhang, G. He, L. Yang, C. Li, and J. Zhu
+UltraViCo: breaking extrapolation limits in video diffusion transformers.
+arXiv preprint arXiv:2511.20123.
+Cited by: §B.1.
+Zhao et al. (2024)
+M. Zhao, H. Zhu, C. Xiang, K. Zheng, C. Li, and J. Zhu
+Identifying and solving conditional image leakage in image-to-video diffusion model.
+Advances in Neural Information Processing Systems 37, pp. 30300–30326.
+Cited by: Appendix A.
+Zheng et al. (2025)
+K. Zheng, Y. Wang, Q. Ma, H. Chen, J. Zhang, Y. Balaji, J. Chen, M. Liu, J. Zhu, and Q. Zhang
+Large scale diffusion distillation via score-regularized continuous-time consistency.
+arXiv preprint arXiv:2510.08431.
+Cited by: Appendix D,
+§2.3,
+§4.2.
+Zheng et al. (2024)
+Z. Zheng, X. Peng, T. Yang, C. Shen, S. Li, H. Liu, Y. Zhou, T. Li, and Y. You
+Open-sora: democratizing efficient video production for all.
+arXiv preprint arXiv:2412.20404.
+Cited by: Appendix A.
+Appendix A Extended Related Work
+Video Generative Models.
+Building on the tremendous success of diffusion models, many works have applied them to video generation (He et al., 2022; Ho et al., 2022; Singer et al., 2022; Blattmann et al., 2023a; Blattmann et al., 2023b; Chen et al., 2023; Gupta et al., 2024; Zhao et al., 2024; Xing et al., 2024; Zhao et al., 2025b; Zhao et al., 2022). With diffusion transformers (DiTs) demonstrating strong scalability (Bao et al., 2023; Peebles and Xie, 2023), many works have introduced DiT-based large-scale video models (Lin et al., 2024; Zheng et al., 2024; Polyak et al., 2024; Yang et al., 2024; HaCohen et al., 2024; Kong et al., 2024; Ma et al., 2025; Li et al., 2025), such as CogVideoX (Yang et al., 2024), Vidu (Bao et al., 2024) and Wan2.1 (Wan et al., 2025). Apart from the full-sequence diffusion models, some works adopt autoregressive next-token prediction to enable video generation (Wu et al., 2021; Hong et al., 2022; Wu et al., 2022; Weissenborn et al., 2019; Yan et al., 2021; Zhao et al., 2025c; Zhao et al., 2025a), such as NOVA (Deng et al., 2024) and VideoPoet (Kondratyuk et al., 2023). Video generation based on full-sequence diffusion models currently achieves better overall quality than autoregressive next-token prediction. However, full-sequence diffusion models must generate all frames in one shot, which incurs substantial latency and prevents displaying frames to users as they are produced, hindering interactivity and real-time use. In contrast, autoregressive models can generate videos in a streaming manner, enabling user interaction.
+Autoregressive Diffusion Models for Interactive Video Generation.
+To combine the high quality of diffusion models with the interactivity of autoregressive models, recent works have proposed autoregressive diffusion video models (Jin et al., 2024; Deng et al., 2024; Teng et al., 2025; Chen et al., 2025). These models adopt a frame-wise autoregressive formulation while using diffusion within each frame, e.g., Pyramid Flow (Jin et al., 2024), MAGI-1 (Teng et al., 2025), and SkyReels-v2 (Chen et al., 2025). Such autoregressive diffusion models can display each frame to the user as soon as it is generated, and can adjust the conditioning for subsequent frames based on user feedback, enabling interactive generation. Nevertheless, interactivity typically requires real-time performance, meaning the generation speed should be comparable to the video playback rate. However, diffusion models rely on multi-step sampling and are therefore too slow to meet this requirement. To address this, recent works such as ASD (Yang et al., 2025b), CausVid (Yin et al., 2025) and Self Forcing (Huang et al., 2025a) introduce distillation strategies to obtain few-step generation models.
+Such real-time, interactive video generation models are highly promising and have broad applications across many domains. One prominent application is video world modeling. HY-WorldPlay (Sun et al., 2025a), RELIC (Hong et al., 2025), Hunyuan-GameCraft-2 (Tang et al., 2025), and Yume-1.5 (Mao et al., 2025) train real-time interactive video models for realistic world simulation, allowing users to freely explore and take actions in the simulated environment. This interactive world-modeling paradigm further enables embodied intelligence, such as closed-loop control in Vidarc (Feng et al., 2025).
+Another major application lies in entertainment and media, supporting interactive content generation (Sun et al., 2025b; Ki et al., 2026), including Knot Forcing (Xiao et al., 2025), Live avatar (Huang et al., 2025b), and Motionstream (Shin et al., 2025). Beyond interactivity, these autoregressive diffusion models have also been shown to excel at long-video generation, as demonstrated by Rolling Forcing (Liu et al., 2025), LongLive (Yang et al., 2025a), Self-Forcing++ (Cui et al., 2025), and Deep Forcing (Yi et al., 2025).
+Appendix B Proofs of Propositions
+We assume that all expectations appearing below are well-defined and finite, and that all probability density functions involved are integrable, which are mild regularity conditions standard in diffusion modeling (Song et al., 2020).
+B.1 The Flaw of Self Forcing’s ODE Distillation
+In this section, we first present a formal mathematical statement of Lemma 3.2 and provide its proof. Building on this result, we then prove Proposition 3.3.
+Lemma B.1 (Chunk-wise non-injectivity of PF-ODE).
+Let 𝐱t∈ℝd{\bm{x}}_{t}\in\mathbb{R}^{d} satisfy the PF-ODE d​𝐱t=𝐯θ​(xt,t)​d​t\mathrm{d}{\bm{x}}_{t}={\bm{v}}_{\theta}(x_{t},t)\,\mathrm{d}t with the unique
+solution. Define the flow map
+ϕ:ℝd×(0,1]→ℝd{\bm{\phi}}:\mathbb{R}^{d}\times(0,1]\to\mathbb{R}^{d} by ϕ⁡(𝐱t,t)=𝐱0∼pdata​(𝐱0).{\bm{\phi}}({\bm{x}}_{t},t)={\bm{x}}_{0}\sim p_{\text{data}}({\bm{x}}_{0}).
+Partition coordinates into 𝐱tu:=(𝐱t(m),…,𝐱t(n)){\bm{x}}_{t}^{u}:=({\bm{x}}_{t}^{(m)},\ldots,{\bm{x}}_{t}^{(n)}) and
+𝐱tz:=𝐱t[d]∖{m,…,n}{\bm{x}}_{t}^{z}:={\bm{x}}_{t}^{[d]\setminus\{m,\ldots,n\}}, with k:=n−m+1<dk:=n-m+1<d.
+If ϕ​(𝐱t,t)u{\bm{\phi}}({\bm{x}}_{t},t)^{u} is not a.e. constant in 𝐱tz{\bm{x}}_{t}^{z} for each fixed (𝐱tu,t)({\bm{x}}_{t}^{u},t), then
+∀t∈(0,1],∀𝒙t∈ℝd,∃𝒚t∈ℝd,such that​𝒚tu=𝒙tu,and​ϕ​(𝒚t,t)u≠ϕ​(𝒙t,t)u.\displaystyle\forall t\in(0,1],\ \forall{\bm{x}}_{t}\in\mathbb{R}^{d},\ \exists{\bm{y}}_{t}\in\mathbb{R}^{d},\text{such that}\,{\bm{y}}_{t}^{u}={\bm{x}}_{t}^{u},\,\text{and}\,{\bm{\phi}}({\bm{y}}_{t},t)^{u}\neq{\bm{\phi}}({\bm{x}}_{t},t)^{u}.
+(10)
+Moreover, if 𝐱T∼𝒩⁡(𝟎,𝐈){\bm{x}}_{T}\sim\mathcal{N}({\bm{0}},{\bm{I}})
+and pt​(𝐱t)>0​for Lebesgue-a.e. ​𝐱tp_{t}({\bm{x}}_{t})>0\,\text{for Lebesgue-a.e. }{\bm{x}}_{t}, then
+ℙ⁡(Var⁡(ϕ​(𝒙t,t)u∣𝒙tu,t)>0)>0.\displaystyle\mathbb{P}\!\left(\mathrm{Var}\!\left({\bm{\phi}}({\bm{x}}_{t},t)^{u}\mid{\bm{x}}_{t}^{u},t\right)>0\right)>0.
+(11)
+Proof.
+Fix t∈(0,1]t\in(0,1]. Write any 𝒙∈ℝd{\bm{x}}\in\mathbb{R}^{d} as 𝒙=(𝒙u,𝒙z){\bm{x}}=({\bm{x}}^{u},{\bm{x}}^{z}) with 𝒙u∈ℝk{\bm{x}}^{u}\in\mathbb{R}^{k} and 𝒙z∈ℝd−k{\bm{x}}^{z}\in\mathbb{R}^{d-k}. Fix an arbitrary 𝒙t∈ℝd{\bm{x}}_{t}\in\mathbb{R}^{d} and denote 𝒖1:=𝒙tu{\bm{u}}_{1}:={\bm{x}}_{t}^{u} and 𝒛1:=𝒙tz{\bm{z}}_{1}:={\bm{x}}_{t}^{z}.
+Define the measurable map
+𝒇𝒖1,t:ℝd−k→ℝk,𝒇𝒖1,t​(𝒛):=ϕ​((𝒖1,𝒛),t)u.\displaystyle{\bm{f}}_{{\bm{u}}_{1},t}:\mathbb{R}^{d-k}\to\mathbb{R}^{k},\qquad{\bm{f}}_{{\bm{u}}_{1},t}({\bm{z}}):={\bm{\phi}}(({\bm{u}}_{1},{\bm{z}}),t)^{u}.
+(12)
+By assumption, for this fixed (𝒖1,t)({\bm{u}}_{1},t), the function 𝒛↦𝒇u1,t​(𝒛){\bm{z}}\mapsto{\bm{f}}_{u_{1},t}({\bm{z}}) is not a.e. constant
+(with respect to Lebesgue measure on ℝd−k\mathbb{R}^{d-k}).
+We claim that then for every 𝒛1∈ℝd−k{\bm{z}}_{1}\in\mathbb{R}^{d-k} there exists some 𝒛2∈ℝd−k{\bm{z}}_{2}\in\mathbb{R}^{d-k} such that
+𝒇𝒖1,t​(𝒛2)≠𝒇𝒖1,t​(𝒛1){\bm{f}}_{{\bm{u}}_{1},t}({\bm{z}}_{2})\neq{\bm{f}}_{{\bm{u}}_{1},t}({\bm{z}}_{1}).
+Indeed, if for some 𝒛1{\bm{z}}_{1} one had 𝒇𝒖1,t​(𝒛)=𝒇𝒖1,t​(𝒛1){\bm{f}}_{{\bm{u}}_{1},t}({\bm{z}})={\bm{f}}_{{\bm{u}}_{1},t}({\bm{z}}_{1}) for all 𝒛{\bm{z}}, then 𝒇𝒖1,t{\bm{f}}_{{\bm{u}}_{1},t} would be
+everywhere constant, contradicting the assumption.
+Choose such a 𝒛2{\bm{z}}_{2} for the above 𝒛1{\bm{z}}_{1}, and set 𝒚t:=(𝒖1,𝒛2){\bm{y}}_{t}:=({\bm{u}}_{1},{\bm{z}}_{2}).
+Then 𝒚tu=𝒙tu{\bm{y}}_{t}^{u}={\bm{x}}_{t}^{u} while
+ϕ​(𝒚t,t)u=𝒇𝒖1,t​(𝒛2)≠𝒇𝒖1,t​(𝒛1)=ϕ​(𝒙t,t)u,\displaystyle{\bm{\phi}}({\bm{y}}_{t},t)^{u}={\bm{f}}_{{\bm{u}}_{1},t}({\bm{z}}_{2})\neq{\bm{f}}_{{\bm{u}}_{1},t}({\bm{z}}_{1})={\bm{\phi}}({\bm{x}}_{t},t)^{u},
+(13)
+which proves the expression (10).
+Combining the above result with the fact that 𝒙T∼𝒩⁡(𝟎,𝑰){\bm{x}}_{T}\sim{\mathcal{N}}({\bm{0}},{\bm{I}}) and 𝒙t{\bm{x}}_{t} admits a nondegenerate probability density, standard measure-theoretic arguments (Kallenberg, 1997; Evans, 2018) imply the following:
+for the above 𝒛1,𝒛2{\bm{z}}_{1},{\bm{z}}_{2}, in a neighborhood of 𝒛2{\bm{z}}_{2} there exist uncountably many 𝒛k{\bm{z}}_{k}, each of which maps to a distinct ϕ​(𝒙t,t)u{\bm{\phi}}({\bm{x}}_{t},t)^{u}, just as 𝒛2{\bm{z}}_{2} does. Equivalently, ℙ⁡(Var⁡(ϕ​(𝒙t,t)u∣𝒙tu,t)>0)> 0.\mathbb{P}\!\left(\mathrm{Var}\!\left({\bm{\phi}}({\bm{x}}_{t},t)^{u}\mid{\bm{x}}_{t}^{u},t\right)>0\right)\;>\;0.
+∎
+We next prove Proposition 3.3. First, we formalize this in the following statement.
+Proposition B.2 (Distribution mismatch in chunk-wise regression).
+Using the notation of Lemma B.1, and for each fixed (𝐱tu,t)({\bm{x}}_{t}^{u},t), ϕ​(𝐱t,t)u{\bm{\phi}}({\bm{x}}_{t},t)^{u} is not a.e. constant in 𝐱tz{\bm{x}}_{t}^{z}. Consider training a chunk-level model
+Gθ:ℝk×(0,1]→ℝkG_{\theta}:\mathbb{R}^{k}\times(0,1]\to\mathbb{R}^{k} with the regression target
+θ∗=minθ⁡𝔼𝒙t,t​[‖Gθ​(𝒙tu,t)−𝒙0u‖2],\displaystyle\theta^{*}=\min_{\theta}\mathbb{E}_{{\bm{x}}_{t},t}\!\left[\left\|G_{\theta}({\bm{x}}_{t}^{u},t)-{\bm{x}}_{0}^{u}\right\|^{2}\right],
+(14)
+where 𝐱0=ϕ⁡(𝐱t,t){\bm{x}}_{0}={\bm{\phi}}({\bm{x}}_{t},t). Then the optimal solution is the conditional mean, which does not follow the chunk-wise data distribution, i.e.,
+Gθ∗(𝒙tu,t)=𝔼[𝒙0u∣𝒙tu,t]≁pdata(𝒙0u).\displaystyle G_{\theta}^{*}({\bm{x}}_{t}^{u},t)=\mathbb{E}[{\bm{x}}_{0}^{u}\mid{\bm{x}}_{t}^{u},t]\nsim p_{\mathrm{data}}({\bm{x}}_{0}^{u}).
+(15)
+Since DiT-based bidirectional diffusion models contain attention modules that are not constant as evidenced by attention-map experiments in prior works (Xi et al., 2025; Zhao et al., 2025d), the condition in Lemma B.1 holds: for each fixed (𝒙tu,t)({\bm{x}}_{t}^{u},t), ϕ​(𝒙t,t)u{\bm{\phi}}({\bm{x}}_{t},t)^{u} is not a.e. constant in 𝒙tz{\bm{x}}_{t}^{z}. We then prove Proposition B.2 using the expression (11).
+Proof.
+Let t∼q⁡(t)t\sim q(t) be the time sampling used in training and let 𝒙0=ϕ⁡(𝒙t,t){\bm{x}}_{0}=\phi({\bm{x}}_{t},t). Denote
+U:=𝒙tu∈ℝk,Y:=𝒙0u∈ℝk,Y^:=𝔼[Y∣U,t].\displaystyle U:={\bm{x}}_{t}^{u}\in\mathbb{R}^{k},\qquad Y:={\bm{x}}_{0}^{u}\in\mathbb{R}^{k},\qquad\widehat{Y}:=\mathbb{E}[Y\mid U,t].
+(16)
+By the standard squared-loss regression result (Bishop and Nasrabadi, 2006), the minimizer satisfies
+Gθ∗(U,t)=Y^=𝔼[𝒙0u∣𝒙tu,t].\displaystyle G_{\theta}^{*}(U,t)=\widehat{Y}=\mathbb{E}[{\bm{x}}_{0}^{u}\mid{\bm{x}}_{t}^{u},t].
+(17)
+It remains to show Y^≁Y\widehat{Y}\nsim Y (hence Y^≁pdata​(𝒙0u)\widehat{Y}\nsim p_{\mathrm{data}}({\bm{x}}_{0}^{u})). Using the
+L2L^{2}-orthogonal projection identity (Bishop and Nasrabadi, 2006),
+𝔼​‖Y‖2=𝔼​‖Y^‖2+𝔼​‖Y−Y^‖2=𝔼​‖Y^‖2+𝔼⁡[Var⁡(Y∣U,t)],\displaystyle\mathbb{E}\|Y\|^{2}=\mathbb{E}\|\widehat{Y}\|^{2}+\mathbb{E}\|Y-\widehat{Y}\|^{2}=\mathbb{E}\|\widehat{Y}\|^{2}+\mathbb{E}\!\left[\mathrm{Var}(Y\mid U,t)\right],
+(18)
+where Var(Y∣U,t):=𝔼[∥Y−𝔼[Y∣U,t]∥2∣U,t]\mathrm{Var}(Y\mid U,t):=\mathbb{E}[\|Y-\mathbb{E}[Y\mid U,t]\|^{2}\mid U,t].
+By Lemma B.1 (expression 11),
+ℙ⁡(Var⁡(Y∣U,t)>0)>0\mathbb{P}(\mathrm{Var}(Y\mid U,t)>0)>0, hence 𝔼⁡[Var⁡(Y∣U,t)]>0\mathbb{E}[\mathrm{Var}(Y\mid U,t)]>0 and therefore
+𝔼​‖Y‖2>𝔼​‖Y^‖2.\displaystyle\mathbb{E}\|Y\|^{2}>\mathbb{E}\|\widehat{Y}\|^{2}.
+(19)
+If Y^\widehat{Y} and YY have the same distribution, then 𝔼​‖Y^‖2=𝔼​‖Y‖2\mathbb{E}\|\widehat{Y}\|^{2}=\mathbb{E}\|Y\|^{2}, a contradiction.
+Thus Y^≁Y\widehat{Y}\nsim Y, i.e.,
+Gθ∗(𝒙tu,t)=𝔼[𝒙0u∣𝒙tu,t]≁pdata(𝒙0u).\displaystyle G_{\theta}^{*}({\bm{x}}_{t}^{u},t)=\mathbb{E}[{\bm{x}}_{0}^{u}\mid{\bm{x}}_{t}^{u},t]\nsim p_{\mathrm{data}}({\bm{x}}_{0}^{u}).
+(20)
+∎
+B.2 Distribution Mismatch in Autoregressive Diffusion Forcing
+In this section, we first present the basic regularity assumptions and then prove Proposition 3.4.
+Let Y:=𝒙0<iY:={\bm{x}}_{0}^{<i}, X:=𝒙0iX:={\bm{x}}_{0}^{i}, and let Z:=𝒙t<iZ:={\bm{x}}_{t}^{<i} be obtained by independently noising each frame of YY via the forward kernel qt|0​(Z∣Y)q_{t\mid 0}(Z\mid Y) at some fixed t>0t>0. We have the following mild assumptions.
+•
+(A1) The model yields the optimal conditional distribution under the diffusion training objective, denoted as pDF​(X∣Z)=:pDF​(𝒙0i∣𝒙t<i)=pdata​(x∣z)p_{\mathrm{DF}}(X\mid Z)=:p_{\mathrm{DF}}({\bm{x}}_{0}^{i}\mid{\bm{x}}_{t}^{<i})=p_{\mathrm{data}}(x\mid z). This is a trivial assumption widely used (Song et al., 2020).
+•
+(A2) XX is not independent of YY under pdata​(X,Y)p_{\mathrm{data}}(X,Y), i.e., pdata​(X∣Y=y)p_{\mathrm{data}}(X\mid Y=y) is not pdata​(Y)p_{\mathrm{data}}(Y)-a.e. constant. The intuitive understanding of this assumption is that different frames within the same video are not independent, but are closely related.
+•
+(A3) The posterior kernel pdata​(Y∣Z=y)p_{\mathrm{data}}(Y\mid Z=y) is positive and non-degenerate on the support of pdata​(Y)p_{\mathrm{data}}(Y). In particular, for y∈supp​(pdata​(Y))y\in\text{supp}(p_{\mathrm{data}}(Y)), the density of pdata​(Y∣Z=y)p_{\mathrm{data}}(Y\mid Z=y) is positive.
+Proof.
+By (A1), querying the DF-trained model at a clean prefix value yy induces
+pDF​(x∣y)=pDF​(x∣Z=y)=pdata​(x∣Z=y).\displaystyle p_{\mathrm{DF}}(x\mid y)=p_{\mathrm{DF}}(x\mid Z=y)=p_{\mathrm{data}}(x\mid Z=y).
+(21)
+Therefore, it suffices to prove
+𝔼Y[DKL(pdata(X∣Z=Y)||pdata(X∣Y))]>0.\displaystyle\mathbb{E}_{Y}\Big[D_{\mathrm{KL}}\big(p_{\mathrm{data}}(X\mid Z=Y)\,||\,p_{\mathrm{data}}(X\mid Y)\big)\Big]>0.
+(22)
+We prove by contradiction. Assume for contradiction that the left-hand side of expression (22) equals 00.
+This implies
+pdata​(X∣Z=y)=pdata​(X∣Y=y)for ​pdata​(Y)​-a.e. ​y.\displaystyle p_{\mathrm{data}}(X\mid Z=y)=p_{\mathrm{data}}(X\mid Y=y)\qquad\text{for }p_{\mathrm{data}}(Y)\text{-a.e. }y.
+(23)
+Fix any measurable set AA in the sample space of XX and define
+fA​(y):=ℙdata​(X∈A∣Y=y).\displaystyle f_{A}(y):=\mathbb{P}_{\mathrm{data}}(X\in A\mid Y=y).
+(24)
+By Eq. (23), for pdata​(Y)p_{\mathrm{data}}(Y)-a.e. yy,
+ℙdata​(X∈A∣Z=y)=fA​(y).\displaystyle\mathbb{P}_{\mathrm{data}}(X\in A\mid Z=y)=f_{A}(y).
+(25)
+On the other hand, since ZZ is generated from YY via independent noising, we have the Markov chain X→Y→ZX\to Y\to Z under pdatap_{\mathrm{data}}.
+Thus, by the tower property (Kallenberg, 1997),
+ℙdata​(X∈A∣Z=y)\displaystyle\mathbb{P}_{\mathrm{data}}(X\in A\mid Z=y)
+=𝔼data​[ℙdata​(X∈A∣Y)|Z=y]\displaystyle=\mathbb{E}_{\mathrm{data}}\!\left[\mathbb{P}_{\mathrm{data}}(X\in A\mid Y)\,\middle|\,Z=y\right]
+(26)
+=𝔼data​[fA​(Y)|Z=y].\displaystyle=\mathbb{E}_{\mathrm{data}}\!\left[f_{A}(Y)\,\middle|\,Z=y\right].
+(27)
+Combining Eq. (25) and Eq. (27) yields
+fA​(y)=𝔼data​[fA​(Y)|Z=y]for ​pdata​(Y)​-a.e. ​y.\displaystyle f_{A}(y)=\mathbb{E}_{\mathrm{data}}\!\left[f_{A}(Y)\,\middle|\,Z=y\right]\qquad\text{for }p_{\mathrm{data}}(Y)\text{-a.e. }y.
+(28)
+By the regularity conditions (A3), the conditional expectation operator
+T​f​(y):=𝔼⁡[f⁡(Y)∣Z=y]Tf(y):=\mathbb{E}[f(Y)\mid Z=y] admits only pdata​(Y)p_{\mathrm{data}}(Y)-a.e. constant bounded fixed points. Applying this fact to Eq. (28) implies that fAf_{A} is pdata​(Y)p_{\mathrm{data}}(Y)-a.e. constant for every measurable AA.
+Hence pdata​(X∣Y=y)p_{\mathrm{data}}(X\mid Y=y) is pdata​(Y)p_{\mathrm{data}}(Y)-a.e. constant, i.e., X⟂⟂Y,X\perp\!\!\!\perp Y, which contradicts (A2). Therefore, the contradiction assumption is false, and the expression (22) holds. Consequently,
+𝔼y∼pdata​(Y)[DKL(pDF(X∣y)||pdata(X∣y))]>0.\displaystyle\mathbb{E}_{y\sim p_{\mathrm{data}}(Y)}\Big[D_{\mathrm{KL}}\big(p_{\mathrm{DF}}(X\mid y)\,||\,p_{\mathrm{data}}(X\mid y)\big)\Big]>0.
+(29)
+∎
+Appendix C More Discussion of Our Method
+C.1 Further Remarks on Autoregressive Diffusion Training Strategies
+In this section, we first provide further remarks on diffusion forcing, and then report results for other training strategies, including PFVG (Wu et al., 2025), BAgger (Po et al., 2025), and Resampling Forcing (Guo et al., 2025).
+As stated in Proposition 3.4, applying diffusion forcing to autoregressive diffusion training is suboptimal. However, this does not render diffusion forcing useless. Specifically, diffusion forcing was originally introduced to train a bidirectional diffusion model for video continuation to enable long-video generation (Song et al., 2025). In this setting, continuation at inference time concatenates a clean prefix (the tail frames of the given video) with noise, which matches the training setup and thus avoids a train–inference mismatch. Therefore, this bidirectional diffusion forcing regime is not covered by our suboptimality claim. Moreover, diffusion forcing allows different frames to have different noise levels. Even in autoregressive diffusion training, this is not an issue, since each frame is actually trained independently. The only practice we refute is conditioning on a noisy prefix for autoregressive diffusion training, as proposed by CausVid (Yin et al., 2025) and recent works (e.g., LiveAvatar (Huang et al., 2025b)).
+Apart from diffusion forcing and teacher forcing, we also experiment with several recent alternatives, including PFVG (Wu et al., 2025), BAgger (Po et al., 2025), and Resampling Forcing (Guo et al., 2025). However, as shown in Tab. 3, these methods provide no significant improvement over teacher forcing. Notably, most of them are primarily designed for long-video training and generation, so the limited gains in our 5s setting are understandable. We leave a deeper investigation of these strategies for future work.
+Table 3: Quantitative comparison of Autoregressive diffusion training strategies. The recent works perform on par with teacher forcing in our setting.
+Method
+Dynamic Degree↑\uparrow
+VisionReward↑\uparrow
+Instruction Following↑\uparrow
+Teacher Forcing
+50
+3.343
+32
+PFVG (Wu et al., 2025)
+61
+2.857
+32
+BAgger (Po et al., 2025)
+53
+2.715
+28
+Resampling Forcing (Guo et al., 2025)
+51
+3.336
+22
+C.2 Multi-Step Autoregressive Diffusion as Initialization for Asymmetric DMD
+In this section, we investigate directly using a teacher forcing-trained multi-step autoregressive diffusion model to initialize asymmetric DMD. We find that, compared to Self Forcing’s ODE distillation initialization, multi-step autoregressive diffusion initialization yields substantial improvements in both dynamics and visual quality, as illustrated in Fig. 8 (middle vs. left).
+Despite these improvements, the multi-step autoregressive diffusion model only narrows the bidirectional-to-causal architectural gap under multi-step sampling (e.g., 50 steps) and does not fully resolve it in the few-step regime. Specifically, under few-step sampling, autoregressive generation induces an additional mismatch in the conditional context: the ii-th frame conditions on preceding frames 0∼i−10\sim i-1, whose quality degrades at low step counts, whereas training conditions on a high-quality ground-truth prefix. As a result, this degraded conditioning accumulates throughout autoregressive generation, causing error propagation across chunks. As illustrated in Fig. 7 (top), before the DMD stage, we evaluate the autoregressive diffusion model on 4-step generation only; it exhibits abrupt transitions between chunks, indicating that a substantial architectural gap remains in the few-step setting.
+This analysis suggests that it’s necessary to convert the multi-step autoregressive diffusion model to a few-step model before using it to initialize DMD. As illustrated in Fig. 7 (bottom), the causal ODE-distilled model exhibits stronger temporal consistency under few-step sampling, making it a more suitable DMD initialization. Consistently, Fig. 8 (middle vs. right) further shows that replacing multi-step autoregressive diffusion initialization with causal ODE initialization yields clear gains in the subsequent DMD stage. This is also supported by the quantitative results in Tab. 4, where causal ODE attains markedly better VisionReward and Instruction Following scores.
+Table 4: Quantitative comparison of DMD with different initializations. DMD with Self Forcing’s ODE initialization shows weak dynamics and low visual quality. Initializing with a Teacher Forcing-trained autoregressive diffusion model yields a large improvement, while causal ODE initialization achieves the best overall quality and VisionReward score.
+Method
+Total↑\uparrow
+Quality↑\uparrow
+Semantic↑\uparrow
+Dynamic Degree↑\uparrow
+VisionReward↑\uparrow
+Instruction Following↑\uparrow
+Self Forcing’s ODE + DMD
+82.00
+82.18
+81.29
+24
+3.330
+38
+Autoregressive diffusion + DMD
+84.02
+84.72
+81.23
+66
+5.863
+48
+Causal ODE + DMD
+84.04
+84.59
+81.84
+68
+6.326
+56
+Type
+Generated video with 4 steps
+Autoregressive diffusion
+Causal ODE distillation
+Figure 7: Performance comparison with 4-step generation before the DMD stage. Without having reached the DMD stage yet, we directly compare the 4-step generation of the autoregressive diffusion model with the 4-step generation of the causal ODE-distilled model. Autoregressive diffusion exhibits inter-frame abrupt changes, indicating suboptimal causality under 4 steps, whereas the causal ODE–distilled model remains more stable.
+Asymmetric DMD with Self Forcing’s ODE initialization
+Asymmetric DMD with autoregressive diffusion initialization
+Asymmetric DMD with causal ODE initialization
+Figure 8: Performance comparison of DMD with different initialization. DMD with Self Forcing’s ODE initialization shows weak dynamics and abrupt artifacts. Initializing with TF-trained autoregressive diffusion brings a large improvement but still exhibits abrupt changes (e.g., two red flowers turning into one), whereas causal ODE initialization yields the highest quality and the most stable results.
+C.3 Causal ODE Distillation from Bidirectional Initial Model
+Recall from Sec. 3.2 that we claim that we should adopt causal ODE distillation rather than Self Forcing’s ODE distillation. For causal ODE distillation, the paired data (𝒙ti,𝒙0i)({\bm{x}}_{t}^{i},{\bm{x}}_{0}^{i}) are generated by an autoregressive diffusion model, and the student is initialized from this autoregressive diffusion model as well. For Self Forcing’s ODE distillation, the paired data are generated by a bidirectional diffusion model, and the student is initialized from this bidirectional diffusion model as well. Though our main argument attributes the performance gap of these two methods to how the paired data are constructed, yet these two methods also differ in their initialization, raising a natural question: is the observed difference in Fig. 3 mainly driven by the paired data construction, or by the initialization difference?
+To answer this question, we use paired data synthesized by the autoregressive diffusion model, i.e., 𝒟Causal\mathcal{D}_{\text{Causal}} in Sec. 4, while initializing the student from the bidirectional diffusion model. As shown in Fig. 9, the resulting quality is comparable to initializing from the autoregressive diffusion model, still much better than that of the Self Forcing’s ODE distillation. This indicates that the performance gap in ODE distillation is not primarily due to student initialization, but rather to the distillation setup: the teacher should be an autoregressive diffusion model rather than a bidirectional one.
+Self Forcing’s ODE distillation, bidirectional initial model
+Causal ODE distillation, causal initial model
+Causal ODE distillation, bidirectional initial model
+Figure 9: Student initialization is not the bottleneck of ODE distillation. With causal ODE distillation, the student with a bidirectional initial model achieves similar performance to that with a causal initial model, both better than Self Forcing’s ODE distillation.
+Appendix D More Implementation Details
+In this section, we provide more details of Sec. 4.
+Training details of our method.
+We first construct a dataset 𝒟Bi\mathcal{D}_{\text{Bi}} consisting of about 3K samples generated by Wan (bidirectional) (Wan et al., 2025) with the VidProM (Wang and Yang, 2024) prompts and train a teacher forcing autoregressive diffusion model for 2K steps. Next, we sample ODE trajectories from the autoregressive diffusion model to construct a causal ODE dataset 𝒟Causal\mathcal{D}_{\text{Causal}} with 3K samples. Notably, since the causal ODE distillation conducts teacher forcing conditioned on the ground-truth clean data, we save the corresponding relationship between each data point in 𝒟Causal\mathcal{D}_{\text{Causal}} and 𝒟Bi\mathcal{D}_{\text{Bi}}. Throughout training, including the teacher forcing autoregressive diffusion model and both ODE-initialization variants, we use either 𝒟Bi{\mathcal{D}}_{\text{Bi}} or 𝒟Causal{\mathcal{D}}_{\text{Causal}}, both internally synthesized by the model, and using about the same prompts, thus guaranteeing that there is no gap in terms of data quality. This ensures the fairness of the comparison in the ablation study. Then, we perform causal ODE distillation on 𝒟Causal\mathcal{D}_{\text{Causal}} for 1K steps via teacher forcing, conditioned on the corresponding clean data in 𝒟Bi\mathcal{D}_{\text{Bi}}. In this stage, the ODE student is initialized from the autoregressive diffusion teacher. Finally, we use this model as initialization for the standard asymmetric DMD, where sreals_{\text{real}} is Wan2.1-14B, and sfakes_{\text{fake}} is Wan2.1-1.3B, strictly following the setting of Self Forcing (Huang et al., 2025a) to guarantee the fair comparison. For both the chunk-wise and frame-wise settings, we adopt the same overall formulation and pipeline.
+Throughout all training stages, we use a batch size of 64 and the Adam optimizer with a learning rate of 2×10−62\times 10^{-6}, β1=0\beta_{1}=0, and β2=0.999\beta_{2}=0.999, while keeping all other settings identical to Self Forcing. During inference, we use 4-step sampling with timesteps shared by causal ODE initialization and asymmetric DMD, i.e., 11, 0.93750.9375, 0.83330.8333, and 0.6250.625.
+For the extended causal consistency distillation, we adopt the LCM (Luo et al., 2023a) scheme with 48 discretized timesteps, using the UniPC ODE solver with an EMA rate of 0.99. We train the model for 3K steps on 𝒟Bi{\mathcal{D}}_{\text{Bi}}, and inference also uses 4 steps, with the same timesteps as DMD. Notably, discrete-time consistency distillation requires the boundary condition Gθ​(𝒙i,𝒙gt<i,0)≡𝒙iG_{\theta}({\bm{x}}^{i},{\bm{x}}_{\text{gt}}^{<i},0)\equiv{\bm{x}}^{i}, which is typically implemented by introducing a wraped network FθF_{\theta} to parameterize GθG_{\theta}:
+Gθ​(𝒙i,𝒙gt<i,t)=cskip​(t)​𝒙i+cout​(t)​Fθ​(𝒙i,𝒙gt<i,t),\displaystyle G_{\theta}({\bm{x}}^{i},{\bm{x}}_{\text{gt}}^{<i},t)=c_{\text{skip}}(t){\bm{x}}^{i}+c_{\text{out}}(t)F_{\theta}({\bm{x}}^{i},{\bm{x}}_{\text{gt}}^{<i},t),
+(30)
+where cskip​(0)=1,cout​(0)=0c_{\text{skip}}(0)=1,\,c_{\text{out}}(0)=0. However, since we use flow matching, i.e., a vv-prediction parameterization for the diffusion model 𝒗θ{\bm{v}}_{\theta}, an x0x_{0}-prediction form for GθG_{\theta} already satisfies the required boundary conditions, without any additional design:
+Gθ​(𝒙i,𝒙gt<i,t)=𝒙i−t​𝒗θ​(𝒙i,𝒙gt<i,t).\displaystyle G_{\theta}({\bm{x}}^{i},{\bm{x}}_{\text{gt}}^{<i},t)={\bm{x}}^{i}-t{\bm{v}}_{\theta}({\bm{x}}^{i},{\bm{x}}_{\text{gt}}^{<i},t).
+(31)
+This simplified design may not be optimal and leaves substantial design space for further exploration (Geng et al., 2024; Lu and Song, 2024; Zheng et al., 2025), which we leave to future work. Fig. 10 visualizes that causal CD outperforms asymmetric CD, where asymmetric CD appears highly blurry and exhibits abrupt artifacts, whereas our results achieve better quality and are more stable. This agrees with Tab. 2 and highlights the necessity of a native causal teacher for autoregressive CD.
+Type
+Generated video
+Asymmetric CD
+Causal CD
+Figure 10: Comparison between asymmetric CD and causal CD. Asymmetric CD appears highly blurry and exhibits abrupt artifacts, whereas causal CD results remain much better quality and more stable.
+Evaluation details.
+In this section, we focus on the setups of Dynamic Degree, VisionReward, and Instruction Following. We use 100 prompts with rich action sequences and dynamics, provided in the supplementary material.
+For Dynamic Degree, we use the official VBench evaluation code in the custom-input mode. Note that the Dynamic Degree reported in our table is evaluated on the 100-prompt motion set; however, when computing VBench’s Total, Quality, and Semantic scores, the Dynamic Degree term is still evaluated on the standard VBench official prompts rather than inherited from our custom set. In addition, we use VisionReward to evaluate overall visual quality. Each sub-score can be positive or negative and lies in [−1,1][-1,1], where −1-1 indicates the worst quality and 11 the best. The final VisionReward score is computed as a weighted sum using the official weights. We additionally use VisionReward’s prompt-alignment sub-score to evaluate instruction following, by querying VisionReward with the official prompt: Does the video meet some of the requirements stated in the text ”[[prompt]]”?
+Performance comparison details.
+All baselines use the same spatial resolution as Self Forcing. Throughput and latency on the H100 GPU for the baselines are taken directly from the Self Forcing paper.
+Ablation details.
+For autoregressive diffusion training, both teacher forcing and diffusion forcing are trained for 3K steps. For Self Forcing’s ODE initialization, we start from the bidirectional diffusion model and train for 3K steps. For causal ODE initialization, we first train a teacher forcing autoregressive diffusion model for 2K steps, and then run an additional 1K-step causal ODE distillation initialized from it. This aligns the training overall computation (both 3K in total) of the two ODE-initialization variants and ensures a fair comparison. Both CD variants are trained for 3K steps as well, each distilled using the teacher forcing autoregressive diffusion model as the teacher, ensuring a fair within-CD comparison. All other settings follow the main experiments.
+Experimental support, please
+view the build logs
+for errors. Generated by
+L
+A
+T
+E
+xml
+.
+Instructions for reporting errors
+We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile
+support. To report errors in the HTML that will help us improve conversion and rendering, choose any of the
+methods listed below:
+Click the "Report Issue" (
+) button, located in the page header.
+Tip: You can select the relevant text first, to include it in your report.
+Our team has already identified the following issues. We appreciate your time reviewing and reporting rendering errors we
+may not have found yet. Your efforts will help us improve the HTML versions for all readers, because disability
+should not be a barrier to accessing research. Thank you for your continued support in championing open access for
+all.
+Have a free development cycle? Help support accessibility at arXiv! Our collaborators at LaTeXML maintain a list of packages that need conversion, and welcome developer contributions.
+We gratefully acknowledge support from
+our major funders,
+member institutions, ,
+and all contributors.
+About
+·
+Help
+·
+Contact
+·
+Subscribe
+·
+Copyright
+·
+Privacy
+·
+Accessibility
+·
+Operational Status (opens in new tab)
+Major funding support from

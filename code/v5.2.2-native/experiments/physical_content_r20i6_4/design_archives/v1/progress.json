@@ -1,0 +1,78 @@
+{
+  "version": "R20IT6.4-design-v1",
+  "updated_utc": "2026-11-22T13:06:52.212054+00:00",
+  "status": "design_ready_submission_held",
+  "base_model": "Wan2.2-TI2V-5B",
+  "primary_design_comparison": "R20IT6",
+  "additional_references": [
+    "R20IT2",
+    "R20IT3"
+  ],
+  "not_architecture_baseline": [
+    "R20IT6.3"
+  ],
+  "design_file": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_4/DESIGN.zh.txt",
+  "user_submission_hold": true,
+  "formal_training_submitted": false,
+  "implementation_complete": false,
+  "code_audit_complete": false,
+  "full_size_gpu_verified": false,
+  "quality_improvement_proven": false,
+  "goal_achieved": false,
+  "design_review_rounds": 4,
+  "adopted_proposal_mechanisms": [
+    "independent_reasoning_cross_attention",
+    "video_state_and_time_conditioned_reasoning_read",
+    "conditional_local_interaction",
+    "direct_reasoning_conditioned_local_execution"
+  ],
+  "changes_vs_it6": [
+    "source_word_queries_replace_intermediate_256_query_aggregation",
+    "state_times_video_time_reader_query",
+    "caption_grounded_semantic_execution_at_0_7",
+    "multiscale_local_interaction_at_14_21_28",
+    "post_block_conditioned_execution_replaces_full_block_difference_and_FFN_operand",
+    "remove_wrong_source_margin_and_use_local_KL_plus_generated_relations",
+    "200_interface_plus_200_joint_updates"
+  ],
+  "full_width_parameter_estimate": {
+    "parts": {
+      "source_word_enhancement": 281018368,
+      "five_independent_readers": 283115520,
+      "two_semantic_executors": 56623104,
+      "three_local_attentions": 169869312,
+      "three_local_executors": 141557760,
+      "five_depthwise_contexts": 414720
+    },
+    "new_modules_excluding_minor_norms": 932598784,
+    "native_video_lora_approximate": 57000000,
+    "total_approximate": 989598784,
+    "measured": false
+  },
+  "loss_contract": {
+    "generation": {
+      "fm": 0.8,
+      "tail": 0.2
+    },
+    "process": {
+      "local_real_key_kl": 0.5,
+      "generated_local_relations": 0.5,
+      "outer_coefficient": 0.1,
+      "sigma_weight": "4*sigma*(1-sigma)",
+      "ramp_updates": 32
+    },
+    "read_matching": 0,
+    "order": 0,
+    "endpoint_fm": 0
+  },
+  "existing_runs_unmodified": [
+    71481,
+    71490
+  ],
+  "remaining": [
+    "user_design_review",
+    "implementation_and_necessary_logic_checks",
+    "full_size_resource_measurement_if_submission_resumed",
+    "training_and_evidence_of_quality_improvement"
+  ]
+}

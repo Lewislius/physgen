@@ -1,0 +1,29 @@
+**结论：不足以把问题归为“R 噪声/公共统计”。caption grounding 和过程执行也是实证指向的缺口。caption Q/K LoRA 合理但只能算补齐，不是动作执行器。我不会另造动作模块；在现有通路上，最合规的实质改进是让源查询条件化于原生全视频 self-attention 的当前上下文，而不是新增视频混合或独立预测器。**
+
+## 1. 诊断：至少四类原因
+
+VP003 的 R 已写“hands contacting floor before feet”“feet land flat”，视频却始终手撑倒立。这不是 R 缺词，而是动作词没有绑定到脚/落地阶段；逐 token 的 source-conditioned FFN 只改变该 token 的 FFN 激活，缺少“当前处于腾空/触地/站稳哪一阶段”的条件。VP004 的 R 有 bending、microcrack propagates、crack widens，尺子全程基本直，说明局部过程词没有形成跨时刻传播；现有 process 是 clean latent 局部相邻 pair KL，能约束局部状态，但不直接要求“弯曲—裂纹扩展”的顺序被执行。VP002 约 51 帧一条木片变两条并持续到末帧，涉及对象数量/时间一致性；可能含 R 对象数错误，但不能只归公共统计。VP005 球晚出现、近景撞击未发生，含 caption/相机 grounding 和 native 先验，且 R 的“contact <0.01s”本身是不可靠必要性。故至少四类：R 过强/缺过程；源查询公共化；caption 对动作/近景绑定不足；逐 token 条件缺少阶段协调。单条外观不能归因参数。
+
+## 2. caption Q/K LoRA：合理，但别当主创新
+
+我同意全部 30 层、rank16、只 Q/K、V/O 冻结、零初始化、约 5.9M，与原生视觉 LoRA 和物理接口同一 FM/tail+process 从第一步训练。caption grounding 是全局的，只加五站反而不足；Q 改视频侧查询，K 改 caption 词匹配，能帮助“close-up/feet/landing/bends”这些原词被读取。它不是第二套 semantic value，也没有 Qwen→caption routing bias。
+
+风险具体是：caption 注意力本已强，Q/K 适配可能让 caption 压倒 R；400 步内也可能只强化高频词/通用锐化，而不是动作。取舍是保留全 30 层但零初始化、低 rank、V/O 冻结；同一 checkpoint 必须有无 caption-LoRA 对照，并看 swapped R/空 R。若 swapped R 输出近似 normal，或 mean 仍高 PC 但主体/脚/球消失，判 caption 压倒源路径，删。它不能替代 R 动作：原 caption 未必含“后手翻”，所以不能靠它完成 VP003。
+
+## 3. 我自己的合规改进：原生上下文条件化源查询
+
+主路径仍是完整原词 query + 预训练 Qwen 五套私有尾层 LoRA + 同词 native 锚点×Qwen 内容增量；A/C 仍等 MQ 结果。我只加一个很小的源查询条件，不新增视频注意力、不新增视频 value、不做自由 visual MLP：在 0/7/14/21/28，取该站原生 self-attn 的归一化输入 \(u_n^\ell\) 和该 token 已算出的原生 self-attn 输出 \(o_n^\ell\)（输出投影后、残差加回前）。源查询写成
+\[
+q_n^\ell=u_n^\ell W_Q^\ell+o_n^\ell W_{Qo}^\ell,\quad W_{Qo}^\ell=0,
+\]
+再用 \(q_n^\ell\) 读完整 R 的逐词 K/V，得到 \(c_n^\ell\)，经同一 \(P^\ell\) 得 \(r_n^\ell\)，进入已讨论的 C：\(\Delta u=\mathrm{LN}(h+r)-\mathrm{LN}(h)\)，或进入 A 的源 read。初始 \(W_{Qo}=0\)，严格等于现有源查询；没有额外视频自注意力，\(o_n\) 本来就是原生全视频 self-attn 的输出。
+
+机制：\(o_n\) 已含当前视频阶段/邻帧上下文（腾空、接近地面、接触、材质变化），让源查询在“落地”阶段更读“feet land”，在“弯曲”阶段更读“crack propagates”，而不是所有 token 用同一源统计。它比另加动作模块更可信，因为动作协调来自原生全视频 attention，不来自新预测器；也比 caption Q/K 更直接使用 R 的动作词。但它不保证生成动作：若源查询本身塌成公共向量，或 R 的动作词没有被 Qwen 尾层增强，这个条件也无效。
+
+它是否比完整词预训练 query+A/C 更值得？**不作为替代，只作为源查询的低风险变体。** 优先级仍是完整词预训练 query + C/A；只有当 MQ 的 off/swapped 证明源分支确实被用、但动作词在画面上不体现时，才值得测这个 \(o_n\) 条件。若源分支未被用，它不会修；若 caption 已压倒源，它也不会修。不要独立造动作执行器：没有真实过程目标时，任何新模块都容易变成自由外观写入。
+
+## 4. R-only 与 request 语境
+
+默认 R-only 在线编码，去掉 donor request 的隐藏旁路，但不声称语义完全隔离。部分 R 的指代依赖 request；若 40 出现明显指代错误，合规回退是 request+R 只进冻结前 28 层，查询 mask 只读 R 正文、输出只取 R 词行，request 行不作 K/V、不作查询；这仍是指令/R 间接进入，不是干净隔离，必须如实标注。不要新增缓存/API，也不要把 R-only 当天然正确。
+
+**最强反例**：caption Q/K 只学高频词；\(o_n\) 条件让所有阶段都读同一“落地/必须”词；源查询词间方差低，C 把原生 FFN 推成公共偏移；swapped R 与 normal 近似，mean 仍高 PC，但 VP003 仍是手撑倒立、VP002 仍是两条木片、脚/球消失。此时拒绝，不靠门控/限幅/更强 CFG 补救。当前 MQ 不动，等完整 40/60/16；A/B/C 与上述变体都必须同源读取、同 checkpoint 匹配对照，未过 40 的 PC≥3.9、SA≥3.25、Joint≥13 和画面审查，不跑 600/HARD180。

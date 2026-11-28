@@ -1,0 +1,27 @@
+先修正事实：当前 MQ 也是完整 R 各词输出，SourceRelationEnhancement 逐词增强；16 随机 MQ 是增强上下文，不是最终 R 词身份。新 source 的差别是预训练全上下文读出、私有尾层、R-only 内容，不是“保留词身份”本身。8190 token 的约 6GiB 是全部 24 头 FP32，单头约 0.25GiB，仍不足证明全 GPU 可行。normal 不优于 off/mean 是缺正收益证据，不是证明零 source 使用；接口可以损害内容，A/C 都仍可能改善。VP057 是严重身份/结构错误，不在 paired16，normal-only 不能归因。
+
+## 判断：q_sem 拒绝作为下一版主模块
+
+它不是完全无意义，但相较 current query 新增价值不足，风险具体：
+
+1. **与 h 共用同一 A，信息不新。** 原生 caption 输出已是 \(\sum_k A_{ik}V(T_k)\)，h_i 含它；q_sem \(=\sum_k A_{ik}Q_{\rm sem}(T_k)\) 只是同一注意力权重的另一个线性读出。它提供“更纯的 caption 方向”，但没有新的词—画面对应。若 A 弥散、被填充 sink 占据或把球/人绑错，q_sem 会继承并放大。VP057 的人/球/衣服收缩混合，正可能是 A 本身错；q_sem 可能让错误区域更强烈地读“碰撞”类 R 词。
+
+2. **Q_sem 从 native K 初始化不自明正确。** q_sem 加到物理 query，而物理 query 要与 R 的 K 匹配；native K 是 caption key 空间，不是同一投影。norm 复制 native K norm 也不保证它与 \(W_qLN(h)\) 的尺度相称。非零 q_sem 在 step0 不改变输出，因为 \(E_{\rm content}=0\Rightarrow V=0\)，但它会改变 \(E_{\rm content}\) 的梯度方向，容易先学成 caption-only 捷径。若一定要测，至少要用 per-head A、FP32 重算、零初始化输出投影或等价的尺度控制；但那已不是“直接注入预训练语义”，而是另一个可学习 caption query 残差，收益更不确定。
+
+3. **多头的 A 未定义。** 原生 caption attention 是 per-head；q_sem 若平均各头，会丢掉头特定的绑定；若 per-head 拼接，则要再加投影和 norm。实现上 native Flash 不会免费给 A；用同一 q/k 在 FP32 重算，权重与原生 BF16 前向并不逐位相同，不能声称“完全复用 native A”。这些不是不可做，但成本与一致性要先解决。
+
+4. **q_sem 只改 query，不改 V/FFN 执行。** VP051 台球不滚不碰、VP055 泡泡不破、VP054 无释放，是值容量/时序/FFN 执行问题，query 偏置很难修。它可能提高 caption 一致性和 PC，但不提高过程上限；若 normal 仍不优于 off/mean，q_sem 也救不了。
+
+5. **公共 caption 总结捷径。** caption 短，A 常弥散；q_sem 很容易变成所有视频 token 共享的 caption 均值，所有 token 读同一批 R 词。PC 可能升，SA/结构却坏，且 swapped R 近似无效。这是最强反例。
+
+## 更直接的语义/物理融合
+
+现阶段我不另造 q_sem，只保留 **caption Q/K-only LoRA**：30 层、rank16、零初始化、V/O 冻结、无 bias。它直接改原生 caption 的检索，而不是在同一 A 上叠第二个读出；能让 socket wrench、player/ball/lamp post、feet landing 这些词更容易被读到。它仍有风险：caption 压倒 R、只强化高频词；必须有 caption-off 同版对照，若 swapped R 近似 normal 或主体/结构坏，删。它不证明提高 SA，也不是物理执行器。
+
+物理执行值仍用 R-only：target request 只经 native caption→h→q 提供定位，不进入 R 的 K/V。VP046 的 socket 在 caption 而不在 R，正确杠杆是 caption Q/K，而不是把 request 藏进每个 R 词。若 R-only 出现明确指代错误，只跑固定 request+R 对照，输出仍只取 R 词行、K/V 只 R 词，不按样本 fallback。这样 swap 固定 target caption/time/noise，只换完整 R 及 native 词锚点，去掉 donor request 混杂。
+
+## A/C 与下一步
+
+q_sem 不帮助选 A/C，也不改变上限。当前 40 是 3.15/3.60/11，PC 还低于 native3.625；16 的 3.3125/3.9375/6 只是子集。等真实 16：normal 对 off/mean 有可见过程/Joint 正收益，才说明 source 被用；若 A 出现对象数量错误（VP002），C 是下一个受控融合测试；若 source 未被用，A/C 都不换；若 VP057/VP046 更像 caption 绑定错误，先测 caption Q/K，而不是 q_sem。完整交互块仍不因内存可行就加入，当前证据无法把“缺 Q/K 交互”与“私有 FFN 写错”分开。
+
+**最强反例**：q_sem 塌成 caption 均值，所有 token 读同一 R；VP057 人/球混合更严重；normal 仍不优于 off/mean；PC 靠 caption 一致错误升高，过程仍失败。此时拒绝，不靠门控/限幅/更强 CFG。未过完整 40 的 PC≥3.9、SA≥3.25、Joint≥13 及画面/过程审查，不跑 600/HARD180。

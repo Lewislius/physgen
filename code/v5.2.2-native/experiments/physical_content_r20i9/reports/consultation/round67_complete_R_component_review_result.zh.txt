@@ -1,0 +1,58 @@
+三份代码整体与第66轮设计一致，没有发现致命静态错误。下面只列我认为**真正需要改或必须验证**的点，不重复设计争论。
+
+## 一、源取值与层输入对齐：正确，但有两个边界要确认
+
+`hidden_states[-2]` 作为最后 block 输入、复制最后层、最终 norm 冻结、原绝对位置和 RoPE 保留、`searchsorted` 映射原词末子词——这些逻辑与设计一致。`prefinal` 已验证与 forward_pre_hook 逐元素相等，单层 causal 复现 7.15e-7，说明取值位置正确。
+
+需要确认两点：
+
+1. **`rotary_emb` 对 4096 宽输入的兼容性**。当前 Qwen 实现只用 `x.dtype` 生成 cos/sin，不取 `x.shape[-1]` 当 head_dim，所以可以；但换 Qwen 版本时若改为按最后一维算，会静默出错。保留“用真实最后层 q/k 的 head_dim 校验 rotary 形状”的断言。
+2. **R 正文首尾 token 可能跨模板边界**。`indices` 判断是“与 R 正文区间有重叠”，所以首尾可能保留含模板分隔符字符的 token。这些 token 的 state 因果地包含模板前缀，不影响 R 内部，但严格说不是纯 R 正文。若要求“只保留完全落在 R 区间内的 token”，可把判断改成 `offsets[:,0] >= begin` 且 `offsets[:,1] <= end`；但这可能丢掉 R 首字符所在 token。当前保留重叠 token 更安全，不算错误，记录即可。
+
+## 二、双向是否真生效：必须实际检查，不能只靠零 mask
+
+`mask = state.new_zeros(1,1,L,L)` 传给 `self.block.self_attn`，逻辑上应双向。但 Qwen 的 attention 实现可能在内部仍根据 `position_ids`/`cache_position` 生成 causal mask 再与传入 mask 相加，或 `self_attn` 带 `sliding_window` 限制可见范围。**这是候选的核心假设，静态代码不能证明。**
+
+具体修改/检查：在 `CompleteReasoningEnhancement` 加一个不参与训练的诊断方法：取一段 R，把后文 token 的 `state` 替换为不同值，比较前文输出；若前文不变，说明双向未生效。此时显式构造 4D additive mask（上三角 `-inf` 去掉了）或检查 `self_attn` 的 `sliding_window` 并临时设为全窗口。不要用 gate/clamp 绕过；这是接口验证。
+
+## 三、残差/FFN：没有重复，但 law 每轮重复投影
+
+`state + attention`、`state + knowledge`、`state + mlp(post_norm(state))` 各一次；`self.block.self_attn` 和 `self.block.mlp` 都不含残差，所以没有重复 FFN。正确。
+
+`self.knowledge(state, knowledge.states.detach().float())` 每轮都重新对 law 做 `source_norm`、`k_proj`、`v_proj`。law 状态不变，这是重复计算，不是逻辑错误。可在第一轮前缓存 law 的 K/V，后续轮复用；不改变数学，只省计算。不是必须，先记录。
+
+## 四、原 Qwen 冻结：正确，但需确认 `self.block` 不共享参数
+
+`self.foundation` 冻结、`self.block` 是 `deepcopy`、`self.final_norm` 冻结、`self.knowledge` 是 `deepcopy`，没有共享参数。`self.block.requires_grad_(True)` 只训练副本。正确。
+
+需要确认 `self.block.self_attn` 是否引用 `text_model.rotary_emb`；当前代码显式传 `position_embeddings`，不依赖内部 rotary，所以即使引用也不影响。保留“训练后原 Qwen 参数逐元素不变”的现有检查即可。
+
+## 五、Law 参数独立/融合：独立，law 不进入 video V
+
+`ReasoningKnowledgeReading` 独立复制 q/k/v/o、q/k norm、input_layernorm；`self.block` 另一份副本；law 只作 K/V，R 作 Q，输出加回 R 状态，不进入 video V。正确。
+
+需要确认：**law 的 K/V 没有位置编码**，这是设计选择；但 R 的 Q 也没有位置编码（`ReasoningKnowledgeReading` 没传 `position_embeddings`），所以 R 查询 law 时完全无位置信息。若希望 R 内部位置影响“读 law 的哪一段”，需要给 R 的 Q 加原 R 的 RoPE，或接受无位置。当前设计说“跨源不共享位置”，但 R 的 Q 是 R 自己的位置，加 R 的 RoPE 不涉及跨源对应。建议：R 的 Q 用原 R 的 `position_embeddings` 做 RoPE，law 的 K/V 不加；这样 R 内部位置保留，law 作为无位置知识。这是单变量修改，需要明确是否要加；不加也能跑，但会丢失 R 内部顺序对读 law 的影响。
+
+## 六、精度：FP32 副本、BF16 源，正确；`caption_query` 输入未 norm
+
+`prefinal`、`states`、`rotary`、`self.block`、`final_norm`、`knowledge.states`、`caption_update`、`native_words` 都走 FP32；`caption_query(caption_update.float())` 也 FP32。正确。
+
+`caption_query` 直接吃 `c_i` 实际幅度，没有 RMSNorm，符合第66轮建议。保持。
+
+## 七、零入口是否永久无梯度：不是
+
+`self.content`（E）零初始化，第一步有梯度；`caption_query` 零初始化，第一步因 `values=0` 无生成梯度，第二步 `values` 非零后才有。不是永久无梯度。与“第一步 E 更新，第二/三步 caption_query 有非零梯度”一致。保留两步启动口径，不要声称首步全通。
+
+## 八、caption query 是否成为另一条物理 V 旁路：不是
+
+它只加到物理 query，不进入 `values`；V 仍由 `native_words * E(physical_content)` 决定。不是 V 旁路。风险是 caption 主导 query，不是代码错误。
+
+## 九、真正要改的集成接口
+
+`semantic_reading.py` 的 `NativeSemanticPhysicalReading` 期望第 5 个位置参数是 `caption_update`；当前 `WholeReasoningPhysicalSite` 仍传 `semantic_conditions`。接 IT10 时必须改调用，并显式传 `native.cross_attn(native.norm3(state), context, None)` 的输出，不能传 `semantic`（否则重复 residual）。这是集成时的接口不匹配，不是当前模块逻辑错误。
+
+另外 `semantic_reading.py` 跨目录导入 IT9 的 `PhysicalReadingModule`；确保 IT9 文件不被改动，或把所需基类固定到 IT10 目录。不是逻辑错误，是依赖管理。
+
+## 十、结论
+
+代码逻辑与“完整 R 直接增强、law 只被 R 读、caption 更新只进 query”一致；没有发现原 Qwen 误训练、残差/FFN 重复、E 永久无梯度、caption 进入 V 旁路。**必须实际验证的只有一条：双向是否真的生效**；需要改的只有集成时 `caption_update` 的传参，以及可选的 law K/V 缓存和 R Q 的 RoPE。其余是未验证的收益假设，不是代码错误，不能由组件单测推导 SA/PC/Joint 达标。不提交 IT10，不新增 gate/裁剪/低秩/损失。

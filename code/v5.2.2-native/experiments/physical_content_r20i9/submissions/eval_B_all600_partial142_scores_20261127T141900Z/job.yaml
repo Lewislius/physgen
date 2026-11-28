@@ -1,0 +1,51 @@
+{
+  "name": "2h-R20IT9B-ALL600-partial142-scoring",
+  "description": "Official VideoPhy2 AutoEval SA/PC for the first 142 completed R20IT9-B ALL600 videos. Scores only existing videos; no generation, training, or checkpoint changes.",
+  "workspace": "ALL-IN-ONE",
+  "project": "wan-animate",
+  "max_restarts": 0,
+  "resources": {
+    "resource_pool": "blk-96g",
+    "slots_per_trial": 1,
+    "is_single_node": true,
+    "shm_size": 34359738368
+  },
+  "bind_mounts": [
+    {
+      "host_path": "/mount/HOME/liuzhirui",
+      "container_path": "/home/liuzhirui"
+    },
+    {
+      "host_path": "/mount/NAS1/public",
+      "container_path": "/run/determined/NAS1/public"
+    }
+  ],
+  "environment": {
+    "image": "10.130.130.5:8192/lab-dev:latest",
+    "environment_variables": [
+      "OMP_NUM_THREADS=4",
+      "PYTHONUNBUFFERED=1",
+      "HF_HUB_OFFLINE=1",
+      "TRANSFORMERS_OFFLINE=1",
+      "HF_DATASETS_OFFLINE=1",
+      "TOKENIZERS_PARALLELISM=false"
+    ]
+  },
+  "checkpoint_storage": {
+    "type": "shared_fs",
+    "host_path": "/mount/HOME/liuzhirui",
+    "storage_path": "Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i9/submissions/eval_B_all600_partial142_scores_20261127T141900Z/determined",
+    "save_experiment_best": 0,
+    "save_trial_best": 0,
+    "save_trial_latest": 0
+  },
+  "searcher": {
+    "name": "single",
+    "metric": "completed",
+    "max_length": {
+      "epochs": 1
+    },
+    "smaller_is_better": false
+  },
+  "entrypoint": "/home/liuzhirui/miniconda3/envs/physvid/bin/python -I -B -u /home/liuzhirui/Project/physGen/code/v5.2.2-native/tools/evaluate_videophy2.py /home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i9/runs/fresh400_B_1600_blk96_20261126T112333Z/evaluation/prophy600_partial142 && /home/liuzhirui/miniconda3/envs/physvid/bin/python -I -B -u /home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i7/evaluate.py --summarize-only /home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i9/runs/fresh400_B_1600_blk96_20261126T112333Z/evaluation/prophy600_partial142"
+}

@@ -1,0 +1,43 @@
+代码整体与“完整 R 直接增强、law 只被 R 读、caption 更新只进 query”的设计一致。我没有发现原 Qwen 误训练、残差/FFN 重复、E 永久无梯度、caption_query 进入物理 V 旁路，也没有发现不靠 R 就能出独立物理 delta 的路径：`physical_content` 和 `source_addresses` 都来自 enhancement，enhancement 只接收 R 和可选 law；`native_words` 为空时 `present=False`，物理分支不执行。下面只列我认为需要改或必须核实的点。
+
+## 一、需要改的具体问题
+
+**1. `checkpoint` 很可能实际不生效。** `checkpoint(enhancement, *args, use_reentrant=False)` 的 `args` 是 `(physical, knowledge)`，其中 `physical.states`、`position_embeddings`、`knowledge.states` 都是 `.detach().float()`，没有任何输入 `requires_grad=True`。PyTorch 非重入 checkpoint 在这种情况下会发出警告并退回普通前向：enhancement 参数梯度仍然正确，但**没有省显存**，checkpoint 的目的落空。两种修法选一：去掉 checkpoint，或把 `physical.states` 在 detach 后设 `requires_grad_(True)` 再传入（它没有上游，states 梯度是死的，但 checkpoint 会真正保存/重算，enhancement 参数梯度不变）。不要在 enhancement 内部再套一层 checkpoint，除非实测显存确实需要。
+
+**2. `physical_enhancement_off` 不是“物理为零”控制。** 该模式下 `words = physical.frozen_word_states`，但 reader 的 `key_update`、`content`、`V/O` 仍是训练后的参数，仍作用于 frozen 词状态，`read` 不一定为零。它测的是“增强块替换为冻结 Qwen 最终状态”的贡献，不是“关闭物理分支”。解释和记录必须写清楚；若想要物理为零，用 `off`。同理，`source_mean_values` 把 values 变成序列均值广播，但 key 仍由增强词状态决定，它测的是“值逐词差异”，不是“content 是否公共”的唯一证据。
+
+**3. `semantic_query_off` 只关 `caption_query(caption_update)`，不关 `semantic` 里的 `caption_update`。** `semantic = state + caption_update`，reader 的 query 仍有 `Q(norm(state+caption_update))`。所以这个控制测的是“显式 caption_query 旁路”的贡献，不是“无 caption 条件”。解释需准确。
+
+**4. 原词对齐可能含标点。** `reasoning_source.py` 用 `re.finditer(r'\S+', text)` 取每个非空白序列的最后一个 subword。若原词是 “bend,”，最后一个 subword 可能是 “,”，而 native T5 值若按纯词 “bend” 对齐，则 `word_indices` 指向的增强状态与 native 词不是严格同词。`reasoning.split() == word_strings` 只保证数量一致，不保证每个词精确对应。需要确认 native T5 的 `word_strings` 是否也包含标点；若包含，则一致；若不包含，应把分词改为与 native 词相同的边界，或在 `word_indices` 上取词内最后一个非标点 subword。这是潜在的同词对齐错误，不是必然错误。
+
+**5. `off` 模式返回 `sources=None, native_words=None`，下游必须显式跳过物理 reader/FFN/association。** 当前 `prepare_content` 只负责返回，未看到 `SourcePhysicalWan` 的 forward；集成时必须确认 `source=None` 时 `physical_sites` 不执行、`read` 不参与 FFN、association 不执行，否则会 None 解包或把零当物理。这是集成检查，不是当前模块错误。
+
+## 二、需要核实但未发现错误
+
+- `hidden_states[-2]` 作为最后 block 输入、复制最后层、最终 norm 冻结、原绝对位置和 RoPE 保留，逻辑正确；`expected_rotary` 的 head_dim 校验已加。
+- 双向 mask 已由“改后句、冻结 prefinal 首词不变、增强后首词变”实证，不再需要额外诊断。
+- `state + attention`、`state + knowledge`、`state + mlp(...)` 各一次；`self.block.self_attn` 和 `mlp` 不含残差，没有重复 FFN。
+- `law_values` 投影一次、两轮复用，梯度图保留，law 参数两轮都反传；law 不进入 video V。
+- `self.block`、`self.knowledge`、`self.final_norm` 都是独立副本；`self.foundation` 冻结；`learned_names` 检查正确。
+- `caption_query` 只加 `q_phys`，不进 `values`；`caption_update` 直接捕获原生 cross-attn 输出，不靠残差相减。
+- 所有副本在 `install_native_lora` 之前创建，副本是 LoRA 前原生权重；`install_native_lora` 只改 `wan`，不改副本。
+
+## 三、必须由现有对照决定，不能由代码推出
+
+- `source_mean_values` 与 normal 的差异大小：差异小说明值逐词差异弱，但注意 key 仍依赖增强词状态；不能只凭它说 content 公共。
+- `reasoning_swapped`（若已有）与 normal：R 内容依赖强弱；swap 必须换 R 文本和 native T5，不是只换 content。
+- `physical_association_off` vs `off`：无 Q 关联时物理 reader/FFN 的净贡献。
+- `normal` vs `physical_association_off`：FFN 存在时 Q 关联的贡献/伤害。
+- `physical_vo_initial`：V/O 训练是否承担主要转换，是否公共增益。
+- `physical_enhancement_off`：增强块相对冻结 Qwen 状态的贡献；读法按上面第 2 条修正。
+- `semantic_query_off`：显式 caption_query 的贡献；读法按第 3 条修正。
+- `phys_law_off`：law 在 A 类模型中的条件作用；不隔离训练长期作用。
+
+## 四、不能声称已解决
+
+- 共同 R 统计风险：`values` 仍依赖 `native_words`，即使 enhancement 输出公共，物理 delta 也可能是对 R 原生 T5 的全局调制；`source_mean_values` 可能检测到逐词差异，但不能证明语义正确。
+- 意外肢体、工具解体、角色错位：私有 FFN、Q 关联、共同 LoRA、caption_query 仍可能各自贡献，现有三格不能完全分离。
+- “接触先于碎裂”的时序：FM/tail/process 不直接监督该语义先后，代码不能保证。
+- 额外 `physical_enhancement_off`/`semantic_query_off` 是新控制，需确认它们的预测确实改变且不引入 NaN/零除；用户说“各个已声明控制均改变预测”，保留该检查。
+
+目标未达到，不能由这些小模型组件检查推导 SA/PC/Joint 收益。不新增随机候选，不谈 IT11；正式 IT10 仍由现有 40/60/16 和上述控制决定。

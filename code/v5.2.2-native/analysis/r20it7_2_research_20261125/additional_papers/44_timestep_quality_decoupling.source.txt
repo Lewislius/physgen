@@ -1,0 +1,794 @@
+Source: https://arxiv.org/html/2603.25527
+
+Beyond the Golden Data: Resolving the Motion-Vision Quality Dilemma via Timestep Selective Training
+Report GitHub Issue
+×
+Title:
+Content selection saved. Describe the issue below:
+Description:
+Submit without GitHub
+Submit in GitHub
+arXiv is now an independent nonprofit!
+Learn more
+×
+Back to arXiv
+Why HTML?
+Report Issue
+Back to Abstract
+Download PDF
+Abstract
+1 Introduction
+2 Related Work
+2.1 Video Diffusion Models
+2.2 Data Selection and Curation
+2.3 Timestep and Loss Reweighting
+3 Method
+3.1 The Vision-Motion Quality Dilemma
+3.2 Quality Dynamics Analysis in Video Diffusion Process
+3.3 Timestep-Selective Training with TQD
+4 Experiments
+4.1 Implementation Details
+4.1.1 Model Setup
+4.1.2 Dataset Setup
+4.1.3 Training Setup
+4.2 Quantitative Evaluation
+4.3 Qualitative Evaluation
+4.4 Ablation Study
+5 Conclusion
+6 Timestep Distribution Analysis
+7 Computational Analysis
+8 Dataset Settings
+8.1 Data Distribution Visualization
+8.2 Video Caption Generation
+9 More Qualitative Comparisons
+10 Robustness to Scorer Noise
+References
+License: CC BY 4.0
+arXiv:2603.25527v2 [cs.CV] 01 Apr 2026
+Beyond the Golden Data: Resolving the Motion-Vision Quality Dilemma via Timestep Selective Training
+Xiangyang Luo
+Affiliation: Tsinghua University
+Affiliation: Kling Team, Kuaishou Technology
+Qingyu Li
+Affiliation: Kling Team, Kuaishou Technology
+Yuming Li
+Affiliation: Kling Team, Kuaishou Technology
+Guanbo Huang
+Affiliation: Tsinghua University
+Yongjie Zhu
+Affiliation: Kling Team, Kuaishou Technology
+Wenyu Qin
+Affiliation: Kling Team, Kuaishou Technology
+Meng Wang
+Affiliation: Kling Team, Kuaishou Technology
+Pengfei Wan
+Affiliation: Kling Team, Kuaishou Technology
+Shao-Lun Huang
+Affiliation: Tsinghua University
+Abstract
+Recent advances in video generation models have achieved impressive results. However, these models heavily rely on the use of high-quality data that combines both high visual quality and high motion quality. In this paper, we identify a key challenge in video data curation: the Motion-Vision Quality Dilemma. We discovered that visual quality and motion intensity inherently exhibit a negative correlation, making it hard to obtain golden data that excels in both aspects. To address this challenge, we first examine the hierarchical learning dynamics of video diffusion models and conduct gradient-based analysis on quality-degraded samples. We discover that quality-imbalanced data can produce gradients similar to golden data at appropriate timesteps. Based on this, we introduce the novel concept of Timestep selection in Training Process. We propose Timestep-aware Quality Decoupling (TQD), which modifies the data sampling distribution to better match the model’s learning process. For certain types of data, the sampling distribution is skewed toward higher timesteps for motion-rich data, while high visual quality data is more likely to be sampled during lower timesteps. Through extensive experiments, we demonstrate that TQD enables training exclusively on separated imbalanced data to achieve performance surpassing conventional training with better data, challenging the necessity of perfect data in video generation. Moreover, our method also boosts model performance when trained on high-quality data, showcasing its effectiveness across different data scenarios.
+††footnotetext: ∗ This work was conducted during the author’s internship at Kling Team, Kuaishou Technology.
+† Corresponding authors.
+1 Introduction
+Figure 1: The motion-vision dilemma in video data. (a) Illustrates two cases: a high-MQ, low-VQ action scene (left) and a low-MQ, high-VQ static scene (right), with their corresponding optical flow maps below visualizing the difference in motion intensity. (b) The 2D density plot over Koala36M dataset confirms this trade-off. MQ and VQ exhibit a negative correlation, with the majority of samples (56.3%56.3\% total) falling into the high-VQ/low-MQ or low-VQ/high-MQ quadrants, as defined by the median lines. Data with both high qualities is less common (21.9%21.9\%).
+Recent advancements in video generation models [13, 3, 14, 22, 39] have made impressive strides in the field of Artificial Intelligence Generated Content. Video generation models are capable of producing high-quality, coherent videos, with applications spanning entertainment [42, 28, 12, 30, 29], advertising [7, 44], and education [16, 27]. These models, however, heavily depend on high-quality training data—specifically, golden data that combines both high vision quality (VQ) and high motion quality (MQ). Unfortunately, such datasets are rare and expensive to obtain, which presents a major limitation in scaling these models.
+Most existing works address this issue from the data selection perspective [19, 4, 39]. Large video datasets are first collected and then filtered using strict criteria to retain only samples that satisfy both high VQ and high MQ. For instance, videos with minor blur or irregular motion are typically filtered out, even though they may still contain valuable learning signals for either visual or motion representation. While this filtering improves training data quality, it also removes a substantial portion of potentially useful videos, leading to significant data waste and a dataset biased toward perfect samples.
+To better understand the scarcity of such dual-quality data, we analyzed the Koala36M dataset [41] and visualized the relationship between VQ and MQ, as shown in Figure 1. Figure 1(a) presents two representative imperfect cases: a high-MQ but low-VQ action scene (left) and a high-VQ but low-MQ static scene (right), with corresponding optical-flow visualizations highlighting their motion intensity differences. Figure 1(b) further depicts the distribution of all samples, revealing a clear negative correlation between motion and visual quality (r=−0.2419r=-0.2419). Only 21.9%21.9\% of videos fall into the quadrant with both high VQ and MQ (defined by median lines; practical filtering would use much higher thresholds), confirming that the golden data emphasized by prior data-selection pipelines is statistically rare. We refer to this inherent conflict between motion and visual fidelity as the Motion-Vision Quality Dilemma.
+In this work, we take a different perspective—shifting the question from which videos should be kept to how can we use imperfect videos more effectively? We begin by analyzing the learning behavior of video diffusion models and make two key observations. First, the denoising process exhibits hierarchical learning: motion emerges at high-noise timesteps while details refine at low-noise timesteps. Second, and more critically, through gradient-based analysis we discover that quality-imbalanced samples can match golden data’s gradients at appropriate timesteps.
+This reveals that imbalanced data need not be discarded but should be strategically allocated to matching denoising phases where they provide equivalent learning signals.
+Building upon this observation, we adopt timestep selection in the training process and instantiate it through Timestep-aware Quality Decoupling. Instead of sampling timesteps equally across all data, we adjust the sampling distribution based on each video’s quality profile. High-MQ videos are biased toward higher-noise timesteps, whereas high-VQ videos are biased toward lower-noise timesteps. This design allows the model to leverage imperfect data effectively, aligning each sample with the phase of diffusion training where it provides the most benefit.
+Extensive experiments demonstrate that TQD enables training exclusively on separated imbalanced data—containing only high-VQ/low-MQ or high-MQ/low-VQ samples—to achieve performance surpassing conventional timestep sampling trained on datasets with golden data, challenging the necessity of dual-quality samples in video generation. Moreover, TQD further boosts model performance when applied to high-quality data, showcasing its effectiveness and robustness across diverse data scenarios. These results open a more data-efficient and scalable path for video generation.
+The key contributions of this paper are as follows:
+•
+We identify and define the Motion-Vision Quality Dilemma in video generation.
+•
+We conduct gradient analysis revealing that quality-imbalanced data can produce learning signals equivalent to golden data at appropriate timesteps, providing theoretical foundation for timestep-selective training.
+•
+We introduce and implement Timestep-Selective Training and propose the Timestep-aware Quality Decoupling (TQD) framework for video diffusion models.
+•
+We empirically demonstrate that TQD allows training with imbalanced data to achieve performance surpassing conventional training method, validating the effectiveness of this new paradigm.
+2 Related Work
+2.1 Video Diffusion Models
+Recent progress in video generation is largely driven by video diffusion models [39, 22, 46, 14, 3, 38, 36, 13], which synthesize videos by progressively denoising Gaussian noise into coherent temporal sequences. Early approaches [13, 3] factorized spatial and temporal modeling through separated attention mechanisms—applying spatial self-attention within frames followed by temporal attention across frames. This decomposition enables efficient training by leveraging pretrained image models [6, 34, 1], but the separated treatment of space and time can cause temporal artifacts and inconsistent motion. Recent architectures [33, 22, 46] have shifted toward unified 3D attention that jointly models spatiotemporal correlations, naturally capturing space-time dependencies and achieving better motion coherence, though at higher computational cost.
+The training formulation has also evolved beyond the classical diffusion objective [17], which learns to predict noise ϵθ​(xt,t)\epsilon_{\theta}(x_{t},t) by minimizing ℒdiff=𝔼⁡[‖ϵ−ϵθ​(xt,t)‖2]\mathcal{L}_{\text{diff}}=\mathbb{E}[\|\epsilon-\epsilon_{\theta}(x_{t},t)\|^{2}], where xt=α¯t​x0+1−α¯t​ϵx_{t}=\sqrt{\bar{\alpha}_{t}}x_{0}+\sqrt{1-\bar{\alpha}_{t}}\epsilon. While this stochastic denoising excels at spatial fidelity, recent frameworks [22, 39, 24] adopt flow matching [25], which deterministically transports samples from noise to data by learning a velocity field: d​xtd​t=vθ​(xt,t)\tfrac{dx_{t}}{dt}=v_{\theta}(x_{t},t). This ODE-based formulation directly models probability flow, favoring temporally stable trajectories and smoother motion. Despite these advances, existing methods all assume high-quality data with both excellent visual and motion quality. Our work addresses the practical challenge of quality imbalance, demonstrating that principled timestep-aware training effectively leverages imperfect data and achieves consistent improvements across both diffusion and flow matching paradigms.
+2.2 Data Selection and Curation
+Data curation plays an important role in large-scale generative modeling. In vision-language modeling, both curated datasets [35] and recent model-driven selection approaches [11, 43, 32, 23] show that selecting informative examples under limited compute can significantly improve generalization.
+In diffusion models, explicit data-centric work is more limited. D2C [19] condenses training sets via difficulty scoring; FiFA [45] filters preference data based on informativeness; and Alchemist [37] upgrades noisy public text-to-image data through iterative filtering. Mild corruption applied to pre-training data has also been shown to improve robustness [5]. Works like Ambient Diffusion [10] demonstrate that training on uncurated or imperfect data can yield robust models, highlighting the potential of data-centric approaches to handle noisy data.
+For video generation, recent systems [39, 22] adopt multi-stage filtering pipelines evaluating visual quality, motion consistency, and caption alignment. Yet these pipelines discard videos whenever either VQ or MQ is low, meaning that samples strong in only one dimension are never exploited. In contrast, our approach explicitly leverages such imbalanced data by routing high-MQ/low-VQ and high-VQ/low-MQ videos to different regions of the denoising process, reducing reliance on rare jointly high-quality video samples.
+2.3 Timestep and Loss Reweighting
+Diffusion models learn across a sequence of noise levels, and many works redesign timestep sampling or loss weighting to improve training. Foundational improvements such as cosine schedules [31] and SNR-based loss reweighting [15] highlight that different timesteps contribute unequally to optimization. Perception Prioritized training [8] further adjusts weights to favor perceptually important denoising stages, while curriculum-based strategies [21] gradually expand the range of timesteps used during training to improve stability. Most of these methods apply a global strategy shared across samples, without explicitly adapting timestep allocation to the characteristics of individual training examples.
+Recent work has also explored timestep-dependent data utilization beyond such global designs. In particular, Ambient Diffusion Omni [10] demonstrates that selectively utilizing imperfect or out-of-distribution data across diffusion timesteps can improve optimization, highlighting the importance of timestep selection during training.
+Inspired by this line of research, we introduce timestep-dependent perspective into video training. Different from prior work that mainly studies general imperfect-data utilization, we identify the motion–visual quality dilemma in large-scale video data and propose Timestep-aware Quality Decoupling (TQD), which assigns sample-dependent timestep distributions according to motion and visual quality, enabling imbalanced video data to contribute more effectively during training.
+3 Method
+Figure 2: (a) Video diffusion models exhibit hierarchical denoising: high-noise stages (t=0.9,0.6t=0.9,0.6) establish motion and composition, while low-noise stages (t=0.3,0.0t=0.3,0.0) refine details and textures. (b) Gradient analysis under quality degradations, averaged over 120 samples with three VQ degradation types (blur, compression, noise) and MQ degradation (shuffle). VQ degradation aligns with the original at high timesteps, while MQ degradation aligns at low timesteps, revealing that quality-imbalanced samples can match golden data’s gradients at appropriate timesteps and should be strategically allocated across the denoising process.
+3.1 The Vision-Motion Quality Dilemma
+We employ the VideoAlign [26] framework to score a random sampled subset of the Koala-36M dataset [41]. Since the original VideoAlign is trained on generated videos, we retrain the model on real-world videos to better suit our analysis of natural video distributions. We then plot the distribution of MQ and VQ scores.
+As illustrated in Fig. 1(b), we divide the data into four quadrants based on the median values of the collected data for analysis purposes (note that practical filtering pipelines would use much higher thresholds). Notably, data satisfying both high VQ and high MQ (above median) accounts for only 21.9%\%, while high-VQ/low-MQ and high-MQ/low-VQ data each comprise around 28%\%. This reveals a clear pattern: data excelling in both metrics is less common than data showing strength in one metric while being weak in the other.
+In addition, we compute the Pearson correlation coefficient between VQ and MQ as −0.2187-0.2187, with a pp-value <0.001<0.001, indicating a trade-off between VQ and MQ. We term this phenomenon the Motion-Vision Quality Dilemma, which contributes to the scarcity of golden data with high quality in both metrics. Through this analysis, we highlight that while golden data is sparse, there exist large amounts of data that excel in only one metric (either VQ or MQ, but not both). Conventional filtering pipelines [39, 22] discard these, yet our timestep selection framework demonstrates their utility in training effective video diffusion models.
+3.2 Quality Dynamics Analysis in Video Diffusion Process
+Prior work has shown that image diffusion models determine layout in early timesteps and refine details in later ones [40]. Building upon this insight, we investigate its extension to video diffusion models and empirically verify that they prioritize motion information in early timesteps and visual details in later ones. As depicted in Fig. 2(a), visualizing the video generation process demonstrates that layout and motion are established early, with content refined subsequently.
+Furthermore, to demonstrate that imbalanced data can provide gains comparable to golden data at specific timesteps, we conduct a gradient-based analysis across 120 samples with three types of VQ degradation (blur, compression, noise; 40 each) and MQ degradation (frame shuffling). For each degraded sample, we compute gradients of a video diffusion model [39] at various timesteps and measure the L2 distance to gradients from the original sample, averaging across all samples. As shown in Fig. 2(b), VQ degradation maintains gradient similarity with the original at high timesteps (high noise levels), suggesting that high-MQ/low-VQ data effectively supports motion learning in early denoising stages. Conversely, MQ degradation preserves gradient similarity at low timesteps (low noise levels), indicating that high-VQ/low-MQ data contributes meaningfully to detail refinement in later stages. These complementary patterns motivate our timestep-aware training strategy: samples with high VQ can be effectively utilized at lower timesteps, while samples with high MQ contribute meaningfully at higher timesteps, enabling efficient exploitation of data with varying quality characteristics.
+3.3 Timestep-Selective Training with TQD
+Based on the analysis in Sec. 3.2, we propose Timestep-aware Quality Decoupling (TQD), a data-aware timestep selection training method that adaptively adjusts sampling strategies for each individual sample. Unlike conventional video generation models that apply uniform or logit-normal timestep sampling equally across all samples, TQD adapts the timestep sampling to each sample’s quality characteristics through a two-level adaptive mechanism: (1) sample-level weighting based on absolute quality to down-weight samples lacking distinctive strengths in either dimension, and (2) timestep-level distribution adjustment based on relative quality to match specialized data to appropriate denoising stages. The overall method is shown in Fig. 3.
+Figure 3: Overview of our timestep selective training process. Given bimodal quality distributions in training data (left), TQD employs quality-based sample dropout (middle) and adaptive timestep sampling via Beta distributions (right). Samples with high motion intensity are directed toward large timesteps, those with high visual quality toward small timesteps, achieving specialized learning across denoising process.
+We precompute VQ and MQ scores for each sample in the training dataset, and normalize them to vqnorm,mqnorm∈[0,1]\text{vq}_{\text{norm}},\text{mq}_{\text{norm}}\in[0,1] via min-max normalization. These normalized scores serve as the foundation for both sample-level and timestep-level adaptation.
+Sample-Level Weighting via Absolute Quality.
+To filter low-quality samples where both motion and visual quality are poor, we introduce a quality-based dropout mechanism. We use max⁡(vqnorm,mqnorm)\max(\text{vq}_{\text{norm}},\text{mq}_{\text{norm}}) as an absolute quality indicator, representing the sample’s best attribute. During batch preparation, each sample is retained with probability:
+psample=max⁡(vqnorm,mqnorm).p_{\text{sample}}=\max(\text{vq}_{\text{norm}},\text{mq}_{\text{norm}}).
+(1)
+This weighting scheme ensures that samples with at least one distinctive quality (high MQ or high VQ) receive sufficient training emphasis, while suppressing samples lacking notable strengths in either dimension. Samples with both low MQ and low VQ are naturally down-weighted, preventing them from dominating the training despite having small relative quality differences.
+Timestep-Level Distribution Adjustment via Relative Quality.
+For retained samples, we adaptively adjust their timestep sampling distribution based on the relative quality difference between motion and visual attributes. We parameterize the timestep distribution as a quality-dependent Beta distribution over the normalized interval [0,1][0,1]:
+p⁡(t|x0)∝Beta​(t,μ⁡(x0)×κ⁡(x0),(1−μ⁡(x0))×κ⁡(x0)),p(t|x_{0})\propto\text{Beta}(t;\mu(x_{0})\times\kappa(x_{0}),(1-\mu(x_{0}))\times\kappa(x_{0})),
+(2)
+where t∈[0,1]t\in[0,1] denotes the normalized timestep and x0x_{0} represents the data sample. The Beta distribution is characterized by two sample-dependent parameters: the center μ⁡(x0)\mu(x_{0}) and the concentration κ⁡(x0)\kappa(x_{0}), which are dynamically computed from the sample’s quality metrics.
+The sampling center μ\mu captures the relative strength between motion and visual quality:
+μ=0.5+0.5×(mqnorm−vqnorm),\mu=0.5+0.5\times(\text{mq}_{\text{norm}}-\text{vq}_{\text{norm}}),
+(3)
+where (mqnorm−vqnorm)∈[−1,1](\text{mq}_{\text{norm}}-\text{vq}_{\text{norm}})\in[-1,1] reflects the comparative advantage. Samples with high MQ relative to VQ (μ>0.5\mu>0.5) shift the distribution toward higher timesteps, focusing on motion learning during early denoising stages. Conversely, samples with high VQ relative to MQ (μ<0.5\mu<0.5) bias toward lower timesteps, emphasizing appearance details in later refinement stages.
+The concentration parameter κ\kappa controls the distribution’s peakedness based on the quality disparity:
+κ=κbase+(κmax−κbase)×|mqnorm−vqnorm|,\kappa=\kappa_{\text{base}}+(\kappa_{\text{max}}-\kappa_{\text{base}})\times|\text{mq}_{\text{norm}}-\text{vq}_{\text{norm}}|,
+(4)
+where |mqnorm−vqnorm|∈[0,1]|\text{mq}_{\text{norm}}-\text{vq}_{\text{norm}}|\in[0,1] quantifies the quality imbalance. A larger disparity produces a higher κ\kappa, yielding a more peaked distribution around μ\mu, thus providing stronger timestep specialization for imbalanced samples. For balanced samples (golden data with high MQ and VQ, or low-quality data already filtered by sample-level weighting), the distribution becomes flatter and approaches the baseline sampling. The base concentration κbase\kappa_{\text{base}} is set to match the original training scheme: κbase=2\kappa_{\text{base}}=2 for uniform timestep sampling (equivalent to Beta​(1,1)\text{Beta}(1,1)), or κbase=4\kappa_{\text{base}}=4 to approximate logit-normal distributions. This design ensures that when mqnorm=vqnorm\text{mq}_{\text{norm}}=\text{vq}_{\text{norm}}, our method degenerates to the standard sampling strategy.
+Combined Quality-Weighted Distribution.
+Combining both sample-level and timestep-level mechanisms, the complete quality-weighted timestep distribution becomes:
+p⁡(t)∝max⁡(vqnorm,mqnorm)⋅Beta​(t,μ×κ,(1−μ)×κ).p(t)\propto\max(\text{vq}_{\text{norm}},\text{mq}_{\text{norm}})\cdot\text{Beta}(t;\mu\times\kappa,(1-\mu)\times\kappa).
+(5)
+This formulation ensures that: (1) low-quality samples (LMLV) are down-weighted through the absolute quality term, (2) motion-specialized samples (HMLV) concentrate on large timesteps, (3) visual-specialized samples (LMHV) concentrate on small timesteps, and (4) golden samples (HMHV) maintain balanced timestep coverage. We provide visualization examples of sample-specific timestep distributions in the Appendix for intuitive understanding.
+Training Algorithm.
+Our complete training procedure is outlined in Alg. 1. The method operates in two stages: (1) batch preparation where samples are retained with probability max⁡(vqnorm,mqnorm)\max(\text{vq}_{\text{norm}},\text{mq}_{\text{norm}}) (Lines 4-10), implementing absolute quality weighting, and (2) timestep sampling where retained samples draw timesteps from Beta distributions parameterized by their relative quality difference (Lines 12-16). This design effectively utilizes imbalanced data while filtering low-quality samples, achieving superior performance to models trained on curated data while expanding the usable training corpus.
+Algorithm 1 Timestep-Selective Training with TQD
+1:
+Dataset 𝒟\mathcal{D} with precomputed {vq,mq}\{\text{vq},\text{mq}\}, concentrations κbase,κmax\kappa_{\text{base}},\kappa_{\text{max}}
+2:
+Normalize {mq,vq}\{\text{mq},\text{vq}\} to [0,1][0,1] for all x0∈𝒟x_{0}\in\mathcal{D}
+3:
+// Sample-level weighting via absolute quality
+4:
+function PrepareBatch(𝒟\mathcal{D}, batch_size)
+5:
+ℬ←∅\mathcal{B}\leftarrow\emptyset
+6:
+while |ℬ|<|\mathcal{B}|< batch_size do
+7:
+Sample data x0x_{0} from 𝒟\mathcal{D} with probability max⁡(vqnorm,mqnorm)\max(\text{vq}_{\text{norm}},\text{mq}_{\text{norm}}) ⊳\triangleright Eq. (1)
+8:
+Add x0x_{0} to ℬ\mathcal{B}
+9:
+end while
+10:
+return ℬ\mathcal{B}
+11:
+end function
+12:
+// Timestep-level sampling via relative quality
+13:
+while not converged do
+14:
+ℬ←\mathcal{B}\leftarrow PrepareBatch(𝒟\mathcal{D}, batch_size)
+15:
+for each x0∈ℬx_{0}\in\mathcal{B} do
+16:
+Compute μ\mu and κ\kappa ⊳\triangleright Eq. (3) (4)
+17:
+Sample t∼Beta​(μ​κ,(1−μ)​κ)t\sim\text{Beta}(\mu\kappa,(1-\mu)\kappa) ⊳\triangleright Eq. (5)
+18:
+Sample x1∼𝒩⁡(0,I)x_{1}\sim\mathcal{N}(0,I)
+19:
+Compute xt←t​x1+(1−t)​x0x_{t}\leftarrow tx_{1}+(1-t)x_{0}
+20:
+end for
+21:
+Update model: ℒ=𝔼x0,x1,t​[‖vθ​(xt,t,c)−(x1−x0)‖2]\mathcal{L}=\mathbb{E}_{x_{0},x_{1},t}[\|v_{\theta}(x_{t},t,c)-(x_{1}-x_{0})\|^{2}]
+22:
+end while
+4 Experiments
+4.1 Implementation Details
+4.1.1 Model Setup
+We conduct experiments on two high performance video diffusion models: CogVideoX-5B [46] and Wan-T2V-1.3B [39]. CogVideoX employs a standard diffusion process with uniform timestep sampling, while Wan-T2V utilizes flow matching with logit-normal timestep sampling. This diverse setup demonstrates the robustness of our method across different generative frameworks and sampling strategies.
+4.1.2 Dataset Setup
+We curate a training set of 280K video-text pairs online for supervised fine-tuning. All samples are scored using VideoAlign [26] to obtain MQ and VQ metrics. The quality distribution is relatively balanced across the dataset. To analyze the effectiveness of our method under different quality regimes, we partition the data into four categories based on quality thresholds (MQ=2.5, VQ=2.7): High-MQ-High-VQ (HMHV, 100K samples), High-MQ-Low-VQ (HMLV, 80K samples), Low-MQ-High-VQ (LMHV, 80K samples), and Low-MQ-Low-VQ (LMLV, 30K samples). Detailed quality distributions are provided in the Appendix. Dense captions for all videos are generated using a vision-language model [9].
+4.1.3 Training Setup
+We finetune Wan-T2V-1.3B with full parameter training using a batch size of 128, and fine-tune CogVideoX-5B with LoRA (rank=256) [18] using a batch size of 96. All models are trained for 2,000 steps from their respective base checkpoints. To comprehensively evaluate our method, we construct three training configurations: Set-A uses all four quality categories to simulate realistic data distributions commonly encountered in practice; Set-B uses only HMLV and LMHV samples to assess our method’s effectiveness under extreme quality imbalance where dual-quality data is completely absent; Set-C uses only HMHV samples to verify whether TQD provides additional gains even on rare golden data.
+4.2 Quantitative Evaluation
+We evaluate video generation quality using VBench [20] and VideoAlign [26]. Following standard practice, we use an LLM [9] to expand evaluation prompts into detailed descriptions matching our training data format. The baseline methods employ the default fine-tuning strategies for each model: uniform timestep sampling for CogVideoX and logit-normal sampling for Wan.
+As shown in Table 1, TQD yields consistent gains across all data scenarios. Notably, under extreme quality imbalance (Set-B containing only HMLV and LMHV samples), TQD reaches or even surpasses results from naive fine-tuning on naturally distributed data—for example, Wan-T2V with TQD on Set-B (MQ: 2.1477, VQ: 3.2679) exceeds the baseline on Set-A (MQ: 2.1388, VQ: 3.2537). This shows that timestep-aware training can effectively exploit separated imperfect data and close, or even reverse, the gap with mixed-quality training. TQD also improves performance when trained solely on high-quality data (Set-C), demonstrating its robustness across different data regimes. We also observe smaller gains on CogVideoX, likely due to its LoRA-based fine-tuning setup, which constrains the model’s ability to fully adapt.
+Table 1: Quantitative comparison on VBench and VideoAlign metrics across different data settings. Best results in each setting are shown in bold.
+Model
+Setting
+Method
+VBench
+VideoAlign
+IQ
+Aesthetic
+Dynamic
+MotionSmooth
+MQ
+VQ
+Wan 1.3B
+-
+Basemodel
+0.6935
+0.5874
+0.5938
+0.9889
+2.1993
+3.3236
+Set-A
+Baseline
+0.6916
+0.5722
+0.5312
+0.9935
+2.1388
+3.2537
+TQD
+0.7010
+0.5757
+0.6384
+0.9923
+2.2557
+3.3450
+Set-B
+Baseline
+0.6769
+0.5702
+0.5224
+0.9923
+2.0905
+3.2338
+TQD
+0.6921
+0.5668
+0.5447
+0.9935
+2.1477
+3.2679
+Set-C
+Baseline
+0.6939
+0.5798
+0.5268
+0.9920
+2.1917
+3.3378
+TQD
+0.7556
+0.5847
+0.6473
+0.9931
+2.2200
+3.3743
+CogVideoX 5B
+-
+Basemodel
+0.6796
+0.5361
+0.7455
+0.9780
+2.2134
+3.2379
+Set-A
+Baseline
+0.6811
+0.5388
+0.7500
+0.9781
+2.1855
+3.2593
+TQD
+0.6816
+0.5386
+0.7723
+0.9780
+2.2345
+3.2570
+Set-B
+Baseline
+0.6798
+0.5379
+0.7679
+0.9781
+2.1821
+3.2407
+TQD
+0.6848
+0.5381
+0.7768
+0.9793
+2.2010
+3.2499
+Set-C
+Baseline
+0.6814
+0.5386
+0.7723
+0.9779
+2.2028
+3.2373
+TQD
+0.6857
+0.5397
+0.7679
+0.9783
+2.2448
+3.2392
+Interestingly, we also observe that fine-tuning with our curated dataset enhances downstream physical reasoning capabilities. We evaluate Wan 1.3B Set-A checkpoints on VideoPhy2 [2], specifically testing on hard cases that require understanding of physical dynamics. As shown in Table 2, TQD surpasses the baseline in both physical commonsense adherence and semantic alignment. To isolate TQD’s contribution from data filtering effects, we include a Data Filter Only variant that applies quality-based dropout without adaptive timestep allocation. TQD outperforms both, confirming that gains stem from timestep-aware routing rather than mere data selection.
+Table 2: Quantitative comparison on Subject Alignment (SA) and Prompt Consistency (PC) metrics with VideoPhy2.
+Model
+SA ↑\uparrow
+PC ↑\uparrow
+Wan 1.3B
+3.738
+3.690
+Baseline
+3.786
+3.709
+Data Filter Only
+3.795
+3.756
+TQD (Ours)
+3.820
+3.843
+4.3 Qualitative Evaluation
+Fig. 4 compares models trained on quality-imbalanced data from Set-B. Baseline training on such imbalanced data revealsquality degradation: visual artifacts such as hand distortions (top-left), motion incoherence failing to match prompt dynamics (top-right), and struggles with physical realism including unnatural foam dissipation and improper liquid spreading (bottom rows, red boxes).
+TQD effectively addresses these limitations by directing each sample to timesteps that match its quality strengths—motion-rich samples to high-noise stages, visually clean samples to low-noise stages. This yields videos with both visual fidelity and motion coherence, while notably improving physical plausibility in dynamics like foam dissipation and liquid flow, achieving quality on par with curated-data training.
+Figure 4: Qualitative comparison. TQD demonstrates superior performance across multiple quality dimensions. Top rows: improved visual quality with reduced hand distortion (left) and better motion coherence matching prompt dynamics (right). Bottom rows: enhanced physical plausibility in foam dissipation (left) and liquid dynamics (right), as highlighted in red boxes.
+4.4 Ablation Study
+We conduct comprehensive ablation studies to validate our design choices. All experiments are performed on Wan 1.3B with Set-A.
+Table 3: Component ablation of TQD on Wan Set-A. We VBench metrics alongside VideoAlign scores to dissect motion-visual synergies.
+Method
+VBench
+VideoAlign
+IQ
+Aesthetic
+Dynamic
+MotionSmooth
+MQ
+VQ
+Baseline
+0.6916
+0.5722
+0.5312
+0.9935
+2.1388
+3.2537
++ Adaptive timestep
+0.6972
+0.5735
+0.6340
+0.9937
+2.2193
+3.3044
++ Quality dropout
+0.6956
+0.5701
+0.5357
+0.9916
+2.1909
+3.2921
++ Both (TQD)
+0.7010
+0.5757
+0.6384
+0.9923
+2.2557
+3.3450
+Component Analysis.
+Table 3 dissects TQD’s two core components on Wan Set-A. Adaptive timestep allocation via Beta distributions brings substantial improvements by directing samples to their optimal denoising stages based on quality characteristics. Quality-based dropout further enhances performance by filtering low-quality samples and rebalancing the training distribution. Combining both mechanisms yields synergistic gains (+0.1169 MQ, +0.0913 VQ), demonstrating that sample-level filtering and timestep-level adaptation mutually reinforce each other to achieve superior video quality. MotionSmooth scores shows minimal and comparable variation across methods.
+Concentration Parameter.
+The concentration parameter κmax\kappa_{\text{max}} controls the peakedness of timestep distributions—higher values create more concentrated distributions, with samples exhibiting larger MQ-VQ disparities receiving proportionally higher κ\kappa for stronger specialization. We set κbase=2\kappa_{\text{base}}=2 for CogVideoX to match its baseline uniform sampling (Beta(1,1)), and κbase=4\kappa_{\text{base}}=4 for Wan to approximate its logit-normal sampling. Table 4 systematically examines κmax\kappa_{\text{max}} across both architectures. We observe that CogVideoX achieves optimal performance at lower values, while Wan performs best at higher values. This difference suggests that models trained with uniform sampling may require more conservative distribution adjustments. Importantly, while κmax\kappa_{\text{max}} influences performance, all configurations of Wan substantially outperform their respective baselines (Wan baseline: MQ 2.1388, VQ 3.2537), demonstrating TQD’s robustness to this hyperparameter. Based on these findings, we adopt κmax=20\kappa_{\text{max}}=20 for CogVideoX and κmax=30\kappa_{\text{max}}=30 for Wan in all our experiments.
+Table 4: Ablation study on concentration parameter κmax\kappa_{\text{max}} across CogVideoX and Wan architectures.
+κmax\kappa_{\text{max}}
+CogVideoX
+Wan
+MQ ↑\uparrow
+VQ ↑\uparrow
+MQ ↑\uparrow
+VQ ↑\uparrow
+10
+2.2018
+3.2596
+2.2282
+3.2808
+20
+2.2345
+3.2570
+2.2338
+3.3020
+30
+2.2249
+3.2543
+2.2557
+3.3450
+40
+2.2192
+3.2535
+2.2503
+3.3152
+50
+2.2199
+3.2504
+2.2378
+3.3089
+5 Conclusion
+This paper identifies the Motion-Vision Quality Dilemma—a negative correlation between motion and visual quality that makes golden data statistically rare. Through gradient analysis, we reveal that quality-imbalanced samples can match golden data’s learning effectiveness at appropriate timesteps, motivating a shift from data filtering to timestep-aware training. We introduce Timestep-aware Quality Decoupling (TQD), which dynamically aligns each sample’s timestep distribution with its quality profile, achieving performance comparable to golden-data-only training with substantial gains on imbalanced datasets.
+Supplementary Material
+6 Timestep Distribution Analysis
+Fig. 5 visualizes the timestep distributions across samples with different MQ and VQ scores under two κbase\kappa_{\text{base}} configurations.
+We set κbase=2\kappa_{\text{base}}=2 and 44 such that when MQ=VQ\text{MQ}=\text{VQ}, the distributions degenerate to uniform and logit-normal, respectively.
+Notably, samples with higher MQ scores shift the distribution toward larger timesteps,
+while those with higher VQ scores concentrate sampling at lower timesteps.
+This adaptive reweighting allows our approach to dynamically allocate timesteps based on sample-specific quality metrics.
+However, samples with uniformly low or high MQ and VQ scores exhibit similar relative quality metrics,
+rendering timestep reweighting alone insufficient for differentiation.
+To complement this, we incorporate a probabilistic retention strategy during data loading,
+where each sample is kept with probability max⁡(vqn​o​r​m,mqn​o​r​m)\max(\text{vq}_{norm},\text{mq}_{norm}) (see Sec. 3.3).
+Figure 5:
+Timestep sampling distributions under varying quality scores.
+We visualize the Beta distributions with κbase=4\kappa_{\text{base}}=4 (top) and κbase=2\kappa_{\text{base}}=2 (bottom) for samples with different MQ and VQ scores.
+Left: High MQ, low VQ shifts toward large timesteps.
+Middle: Equal MQ and VQ yields centered distributions.
+Right: Low MQ, high VQ concentrates on small timesteps.
+Note that κbase=2\kappa_{\text{base}}=2 degenerates to uniform when MQ = VQ (middle-bottom).
+7 Computational Analysis
+Our proposed training strategy requires VQ and MQ scores for each sample, which can be pre-computed offline before training begins. During training, we only perform two lightweight operations: sample dropout and timestep distribution computation based on VQ and MQ scores. The former seamlessly integrates with the dataloader’s prefetch mechanism, while the latter incurs negligible computational overhead. Consequently, our method achieves nearly identical GPU training time compared to the baseline, making it practically cost-free in terms of computational resources.
+8 Dataset Settings
+8.1 Data Distribution Visualization
+Fig. 6 illustrates the distribution of MQ and VQ scores across our 280K training samples, scored using VideoAlign [26]. The MQ distribution (left) exhibits clear bimodality with peaks at ≈\approx2.3 and ≈\approx2.8, reflecting the natural divide between static and dynamic video content. In contrast, VQ distribution (right) follows a unimodal, right-skewed pattern centered at ≈\approx2.7, with most samples concentrated between 2.0–3.5. We partition this data into four subsets based on median-aligned thresholds (MQ=2.5, VQ=2.7): HMHV (100K), HMLV (80K), LMHV (80K), and LMLV (20K). Note that these distributions reflect our curated dataset where we deliberately selected different amounts from each quality category and mixed them together to ensure balanced training data.
+Figure 6: Data distribution of our collected training set.
+8.2 Video Caption Generation
+To obtain precise and detailed video descriptions, we employ Gemini 2.5 Pro with carefully designed prompts that emphasize comprehensive scene analysis. Our prompting strategy instructs the model to provide structured captions covering eight key dimensions: (1) brief summary, (2) subject details including appearance and attire, (3) environment and context, (4) chronological actions and interactions, (5) aesthetic style, (6) technical visual attributes, (7) cinematography, and (8) camera movement. This structured approach ensures consistent, high-fidelity annotations that capture both visual content and stylistic nuances essential for training high-quality video generation models. Figure 7 illustrates our complete prompting template alongside a representative caption example generated for a wedding celebration scene.
+Figure 7: Dense video captioning example. We leverage Gemini 2.5 Pro with structured prompts (top) to generate comprehensive video descriptions. The bottom panel shows an example caption (300+ words) for a wedding scene, demonstrating fine-grained descriptions of subjects’ clothing, spatial dynamics, lighting, and camera techniques. This structured approach ensures annotation quality and consistency across our 280K training dataset.
+9 More Qualitative Comparisons
+Additional qualitative video comparisons are included in the supplementary materials, which further demonstrate the effectiveness of our approach.
+10 Robustness to Scorer Noise
+TQD employs probabilistic Beta-distribution sampling rather than hard-threshold filtering, providing inherent resilience to scorer noise—minor scoring errors only cause slight shifts in the sampling center (μ\mu) without excluding any data. To quantify this, we inject 10% and 20% Gaussian noise into MQ and VQ scores on Wan Set-A.
+Table 5: Robustness to scorer noise on Wan Set-A. TQD maintains substantial gains over the baseline even with 20% noise.
+Method
+IQ
+Aesthetic
+Dynamic
+Smooth
+MQ
+VQ
+Uniform (no TQD)
+0.6916
+0.5722
+0.5312
+0.9935
+2.1388
+3.2537
+TQD (0% noise)
+0.7010
+0.5757
+0.6384
+0.9923
+2.2557
+3.3450
+TQD (10% noise)
+0.6985
+0.5743
+0.6251
+0.9931
+2.2431
+3.3285
+TQD (20% noise)
+0.6953
+0.5731
+0.6012
+0.9928
+2.2114
+3.3085
+As shown in Table 5, TQD with 20% noise still significantly outperforms the baseline across all metrics. This robustness is further validated by consistent improvements on the independent VBench metrics.
+References
+[1]
+S. AI (2022)
+Stable diffusion.
+External Links: Link
+Cited by: §2.1.
+[2]
+H. Bansal, C. Peng, Y. Bitton, R. Goldenberg, A. Grover, and K. Chang (2025)
+Videophy-2: a challenging action-centric physical commonsense evaluation in video generation.
+arXiv preprint arXiv:2503.06800.
+Cited by: §4.2.
+[3]
+A. Blattmann, T. Dockhorn, S. Kulal, D. Mendelevitch, M. Kilian, D. Lorenz, Y. Levi, Z. English, V. Voleti, A. Letts, et al. (2023)
+Stable video diffusion: scaling latent video diffusion models to large datasets.
+arXiv preprint arXiv:2311.15127.
+Cited by: §1,
+§2.1.
+[4]
+R. Briq, J. Wang, and S. Kesselheim (2024)
+Data pruning in generative diffusion models.
+arXiv preprint arXiv:2411.12523.
+Cited by: §1.
+[5]
+H. Chen, Y. Han, D. Misra, X. Li, K. Hu, D. Zou, M. Sugiyama, J. Wang, and B. Raj (2024)
+Slight corruption in pre-training data makes better diffusion models.
+Advances in neural information processing systems 37, pp. 126149–126206.
+Cited by: §2.2.
+[6]
+J. Chen, J. Yu, C. Ge, L. Yao, E. Xie, Y. Wu, Z. Wang, J. Kwok, P. Luo, H. Lu, et al. (2023)
+Pixart-a​l​p​h​aalpha: fast training of diffusion transformer for photorealistic text-to-image synthesis.
+arXiv preprint arXiv:2310.00426.
+Cited by: §2.1.
+[7]
+J. Cheng, Y. Ge, Y. Ge, J. Liao, and Y. Shan (2025)
+Animegamer: infinite anime life simulation with next game state prediction.
+In Proceedings of the IEEE/CVF International Conference on Computer Vision,
+pp. 10875–10885.
+Cited by: §1.
+[8]
+J. Choi, J. Lee, C. Shin, S. Kim, H. Kim, and S. Yoon (2022)
+Perception prioritized training of diffusion models.
+CoRR abs/2204.00227.
+External Links: Link
+Cited by: §2.3.
+[9]
+G. Comanici, E. Bieber, M. Schaekermann, I. Pasupat, N. Sachdeva, I. Dhillon, M. Blistein, O. Ram, D. Zhang, E. Rosen, et al. (2025)
+Gemini 2.5: pushing the frontier with advanced reasoning, multimodality, long context, and next generation agentic capabilities.
+arXiv preprint arXiv:2507.06261.
+Cited by: §4.1.2,
+§4.2.
+[10]
+G. Daras, A. Rodriguez-Munoz, A. Klivans, A. Torralba, and C. Daskalakis (2025)
+Ambient diffusion omni: training good models with bad data.
+arXiv preprint arXiv:2506.10038.
+Cited by: §2.2,
+§2.3.
+[11]
+B. Feuer, J. Xu, N. Cohen, P. Yubeaton, G. Mittal, and C. Hegde (2024)
+SELECT: a large-scale benchmark of data curation strategies for image classification.
+External Links: 2410.05057,
+Link
+Cited by: §2.2.
+[12]
+X. Guo, F. Ye, X. Li, P. Tu, P. Zhang, Q. Sun, S. Zhao, X. Hou, and Q. He (2026)
+DreamID-v: bridging the image-to-video gap for high-fidelity face swapping via diffusion transformer.
+arXiv preprint arXiv:2601.01425.
+Cited by: §1.
+[13]
+Y. Guo, C. Yang, A. Rao, Z. Liang, Y. Wang, Y. Qiao, M. Agrawala, D. Lin, and B. Dai (2023)
+Animatediff: animate your personalized text-to-image diffusion models without specific tuning.
+arXiv preprint arXiv:2307.04725.
+Cited by: §1,
+§2.1.
+[14]
+Y. HaCohen, N. Chiprut, B. Brazowski, D. Shalem, D. Moshe, E. Richardson, E. Levin, G. Shiran, N. Zabari, O. Gordon, et al. (2024)
+Ltx-video: realtime video latent diffusion.
+arXiv preprint arXiv:2501.00103.
+Cited by: §1,
+§2.1.
+[15]
+T. Hang, S. Gu, C. Li, J. Bao, D. Chen, H. Hu, X. Geng, and B. Guo (2023)
+Efficient diffusion training via min-snr weighting strategy.
+In Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV),
+pp. 7441–7451.
+External Links: Link
+Cited by: §2.3.
+[16]
+S. Hannouni S. El Filali et al. (2025)
+Generative ai for education: a study of text-to-video generation for personalized learning.
+In 2025 International Conference on Circuit, Systems and Communication (ICCSC),
+pp. 1–6.
+Cited by: §1.
+[17]
+J. Ho, A. Jain, and P. Abbeel (2020)
+Denoising diffusion probabilistic models.
+Advances in neural information processing systems 33, pp. 6840–6851.
+Cited by: §2.1.
+[18]
+E. J. Hu, Y. Shen, P. Wallis, Z. Allen-Zhu, Y. Li, S. Wang, L. Wang, W. Chen, et al. (2022)
+Lora: low-rank adaptation of large language models..
+ICLR 1 (2), pp. 3.
+Cited by: §4.1.3.
+[19]
+R. Huang, S. Shao, Z. Zhou, P. Zhao, H. Guo, T. Ye, L. Bai, S. Yang, and Z. Xie (2025)
+Diffusion dataset condensation: training your diffusion model faster with less data.
+External Links: 2507.05914,
+Link
+Cited by: §1,
+§2.2.
+[20]
+Z. Huang, Y. He, J. Yu, F. Zhang, C. Si, Y. Jiang, Y. Zhang, T. Wu, Q. Jin, N. Chanpaisit, et al. (2024)
+Vbench: comprehensive benchmark suite for video generative models.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition,
+pp. 21807–21818.
+Cited by: §4.2.
+[21]
+J. Kim, H. Go, S. Kwon, and H. Kim (2024)
+Denoising task difficulty-based curriculum for training diffusion models.
+arXiv preprint arXiv:2403.10348.
+Cited by: §2.3.
+[22]
+W. Kong, Q. Tian, Z. Zhang, R. Min, Z. Dai, J. Zhou, J. Xiong, X. Li, B. Wu, J. Zhang, et al. (2024)
+Hunyuanvideo: a systematic framework for large video generative models.
+arXiv preprint arXiv:2412.03603.
+Cited by: §1,
+§2.1,
+§2.1,
+§2.2,
+§3.1.
+[23]
+X. Liang, L. Yang, J. Wang, Y. Lu, R. Wu, H. Chen, and J. Hao
+Boosting multi-domain fine-tuning of large language models through evolving interactions between samples.
+In Forty-second International Conference on Machine Learning,
+Cited by: §2.2.
+[24]
+B. Lin, Y. Ge, X. Cheng, Z. Li, B. Zhu, S. Wang, X. He, Y. Ye, S. Yuan, L. Chen, et al. (2024)
+Open-sora plan: open-source large video generation model.
+arXiv preprint arXiv:2412.00131.
+Cited by: §2.1.
+[25]
+Y. Lipman, R. T. Chen, H. Ben-Hamu, M. Nickel, and M. Le (2022)
+Flow matching for generative modeling.
+arXiv preprint arXiv:2210.02747.
+Cited by: §2.1.
+[26]
+J. Liu, G. Liu, J. Liang, Z. Yuan, X. Liu, M. Zheng, X. Wu, Q. Wang, M. Xia, X. Wang, et al. (2025)
+Improving video generation with human feedback.
+arXiv preprint arXiv:2501.13918.
+Cited by: §3.1,
+§4.1.2,
+§4.2,
+§8.1.
+[27]
+X. Luo, J. Cheng, Y. Xie, X. Zhang, T. Feng, Z. Liu, F. Ma, and F. Yu (2025)
+Object isolated attention for consistent story visualization.
+arXiv preprint arXiv:2503.23353.
+Cited by: §1.
+[28]
+X. Luo, Q. Li, X. Liu, W. Qin, M. Yang, M. Wang, P. Wan, D. Zhang, K. Gai, and S. Huang (2025)
+FilmWeaver: weaving consistent multi-shot videos with cache-guided autoregressive diffusion.
+arXiv preprint arXiv:2512.11274.
+Cited by: §1.
+[29]
+X. Luo, X. Zhang, Y. Xie, X. Tong, W. Yu, H. Chang, F. Ma, and F. R. Yu (2024)
+Codeswap: symmetrically face swapping based on prior codebook.
+In Proceedings of the 32nd ACM International Conference on Multimedia,
+pp. 6910–6919.
+Cited by: §1.
+[30]
+X. Luo, Y. Zhu, Y. Liu, L. Lin, C. Wan, Z. Cai, Y. Li, and S. Huang (2025)
+Canonswap: high-fidelity and consistent video face swapping via canonical space modulation.
+In Proceedings of the IEEE/CVF International Conference on Computer Vision,
+pp. 10064–10074.
+Cited by: §1.
+[31]
+A. Q. Nichol and P. Dhariwal (2021)
+Improved denoising diffusion probabilistic models.
+In International conference on machine learning,
+pp. 8162–8171.
+Cited by: §2.3.
+[32]
+M. Nikdan, V. Cohen-Addad, D. Alistarh, and V. Mirrokni (2025)
+Efficient data selection at scale via influence distillation.
+arXiv preprint arXiv:2505.19051.
+Cited by: §2.2.
+[33]
+OpenAI (2024)
+Sora: creating video from text.
+Technical report
+OpenAI.
+External Links: Link
+Cited by: §2.1.
+[34]
+R. Rombach, A. Blattmann, D. Lorenz, P. Esser, and B. Ommer (2022)
+High-resolution image synthesis with latent diffusion models.
+In Proceedings of the IEEE/CVF conference on computer vision and pattern recognition,
+pp. 10684–10695.
+Cited by: §2.1.
+[35]
+C. Schuhmann, R. Beaumont, R. Vencu, C. Gordon, R. Wightman, M. Cherti, T. Coombes, A. Katta, C. Mullis, M. Wortsman, P. Schramowski, S. Kundurthy, K. Crowson, L. Schmidt, R. Kaczmarczyk, and J. Jitsev (2022)
+LAION-5b: an open large-scale dataset for training next generation image-text models.
+External Links: 2210.08402,
+Link
+Cited by: §2.2.
+[36]
+U. Singer, A. Polyak, T. Hayes, X. Yin, J. An, S. Zhang, Q. Hu, H. Yang, O. Ashual, O. Gafni, et al. (2022)
+Make-a-video: text-to-video generation without text-video data.
+arXiv preprint arXiv:2209.14792.
+Cited by: §2.1.
+[37]
+V. Startsev, A. Ustyuzhanin, A. Kirillov, D. Baranchuk, and S. Kastryulin (2025)
+Alchemist: turning public text-to-image data into generative gold.
+arXiv preprint arXiv:2505.19297.
+Cited by: §2.2.
+[38]
+C. Wan, X. Luo, H. Luo, Z. Cai, Y. Song, Y. Zhao, Y. Bai, F. Wang, Y. He, and Y. Gong (2024)
+Grid: omni visual generation.
+arXiv preprint arXiv:2412.10718.
+Cited by: §2.1.
+[39]
+T. Wan, A. Wang, B. Ai, B. Wen, C. Mao, C. Xie, D. Chen, F. Yu, H. Zhao, J. Yang, et al. (2025)
+Wan: open and advanced large-scale video generative models.
+arXiv preprint arXiv:2503.20314.
+Cited by: §1,
+§1,
+§2.1,
+§2.1,
+§2.2,
+§3.1,
+§3.2,
+§4.1.1.
+[40]
+B. Wang and J. J. Vastola (2023)
+Diffusion models generate images like painters: an analytical theory of outline first, details later.
+arXiv preprint arXiv:2303.02490.
+Cited by: §3.2.
+[41]
+Q. Wang, Y. Shi, J. Ou, R. Chen, K. Lin, J. Wang, B. Jiang, H. Yang, M. Zheng, X. Tao, et al. (2025)
+Koala-36m: a large-scale video dataset improving consistency between fine-grained conditions and video content.
+In Proceedings of the Computer Vision and Pattern Recognition Conference,
+pp. 8428–8437.
+Cited by: §1,
+§3.1.
+[42]
+W. Wu, Z. Zhu, and M. Z. Shou (2025)
+Automated movie generation via multi-agent cot planning.
+arXiv preprint arXiv:2503.07314.
+Cited by: §1.
+[43]
+M. Xia, S. Malladi, S. Gururangan, S. Arora, and D. Chen (2024)
+Less: selecting influential data for targeted instruction tuning.
+arXiv preprint arXiv:2402.04333.
+Cited by: §2.2.
+[44]
+H. Xue, X. Luo, Z. Hu, X. Zhang, X. Xiang, Y. Dai, J. Liu, Z. Zhang, M. Li, J. Yang, et al. (2025)
+Human motion video generation: a survey.
+IEEE Transactions on Pattern Analysis and Machine Intelligence.
+Cited by: §1.
+[45]
+Y. Yang, S. Kim, H. Jung, S. Bae, S. Kim, S. Yun, and K. Lee (2024)
+Automated filtering of human feedback data for aligning text-to-image diffusion models.
+External Links: 2410.10166,
+Link
+Cited by: §2.2.
+[46]
+Z. Yang, J. Teng, W. Zheng, M. Ding, S. Huang, J. Xu, Y. Yang, W. Hong, X. Zhang, G. Feng, et al. (2024)
+Cogvideox: text-to-video diffusion models with an expert transformer.
+arXiv preprint arXiv:2408.06072.
+Cited by: §2.1,
+§4.1.1.
+Experimental support, please
+view the build logs
+for errors. Generated by
+L
+A
+T
+E
+xml
+.
+Instructions for reporting errors
+We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile
+support. To report errors in the HTML that will help us improve conversion and rendering, choose any of the
+methods listed below:
+Click the "Report Issue" (
+) button, located in the page header.
+Tip: You can select the relevant text first, to include it in your report.
+Our team has already identified the following issues. We appreciate your time reviewing and reporting rendering errors we
+may not have found yet. Your efforts will help us improve the HTML versions for all readers, because disability
+should not be a barrier to accessing research. Thank you for your continued support in championing open access for
+all.
+Have a free development cycle? Help support accessibility at arXiv! Our collaborators at LaTeXML maintain a list of packages that need conversion, and welcome developer contributions.
+We gratefully acknowledge support from
+our major funders,
+member institutions, ,
+and all contributors.
+About
+·
+Help
+·
+Contact
+·
+Subscribe
+·
+Copyright
+·
+Privacy
+·
+Accessibility
+·
+Operational Status (opens in new tab)
+Major funding support from

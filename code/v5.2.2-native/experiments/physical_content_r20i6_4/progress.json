@@ -1,0 +1,233 @@
+{
+  "version": "R20IT6.4-TAR-local600-unique2400-v2",
+  "updated_utc": "2026-11-22T14:52:50.175221+00:00",
+  "status": "training",
+  "base_model": "Wan2.2-TI2V-5B",
+  "primary_design_comparison": "R20IT6",
+  "additional_references": [
+    "R20IT2",
+    "R20IT3"
+  ],
+  "not_architecture_baseline": [
+    "R20IT6.3"
+  ],
+  "design_file": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_4/DESIGN.zh.txt",
+  "user_submission_hold": false,
+  "formal_training_submitted": true,
+  "implementation_complete": true,
+  "code_audit_complete": true,
+  "full_size_gpu_verified": true,
+  "quality_improvement_proven": false,
+  "goal_achieved": false,
+  "design_review_rounds": 7,
+  "adopted_proposal_mechanisms": [
+    "independent_reasoning_cross_attention",
+    "video_state_and_time_conditioned_reasoning_read",
+    "conditional_local_interaction",
+    "direct_reasoning_conditioned_local_execution"
+  ],
+  "changes_vs_it6": [
+    "source_word_queries_replace_intermediate_256_query_aggregation",
+    "state_times_video_time_reader_query",
+    "direct_reasoning_cross_attention_execution_at_all_five_sites",
+    "multiscale_local_interaction_at_14_21_28",
+    "post_block_conditioned_execution_replaces_full_block_difference_and_FFN_operand",
+    "remove_wrong_source_margin_and_use_local_spatial_KL_ordered_temporal_pair_KL_and_spatial_relations",
+    "200_interface_plus_400_joint_updates"
+  ],
+  "full_width_parameter_estimate": {
+    "parts": {
+      "source_word_enhancement": 281018368,
+      "five_independent_readers": 283115520,
+      "three_local_attentions": 169869312,
+      "three_local_executors": 141557760,
+      "five_depthwise_contexts": 414720,
+      "five_direct_reasoning_outputs": 47185920
+    },
+    "new_modules_excluding_minor_norms": 923161600,
+    "native_video_lora_approximate": 57000000,
+    "total_approximate": 980161600,
+    "measured": false
+  },
+  "loss_contract": {
+    "generation": {
+      "fm": 0.8,
+      "tail": 0.2
+    },
+    "process": {
+      "local_real_key_kl": "mean(spatial_local_KL, ordered_temporal_pair_KL)",
+      "generated_local_relations": "spatial_only; mean(cell2, cell4, cell8)",
+      "outer_coefficient": 0.1,
+      "sigma_weight": "4*sigma*(1-sigma)",
+      "ramp_updates": 32,
+      "kl_mix_weight": 0.5,
+      "relation_mix_weight": 0.5
+    },
+    "read_matching": 0,
+    "order": 0,
+    "endpoint_fm": 0
+  },
+  "existing_runs_unmodified": [
+    71481,
+    71490
+  ],
+  "remaining": [
+    "complete_added800_local_caches",
+    "audit_all2400_and_refit_normalization",
+    "new_full_size_disposable_preflight",
+    "official_fresh200_plus400",
+    "fixed40_full60_four_paired16",
+    "review_actual_physics_and_video_quality"
+  ],
+  "changes_from_design_v1": [
+    "replace_caption_multiplicative_semantic_executor_with_direct_TAR_execution_at_all_five_sites",
+    "replace_temporal_single_state_query_with_ordered_state_pairs_at_gaps_1_2_4_8",
+    "use_generated_Gram_relations_only_for_multiscale_spatial_structure_not_as_causality"
+  ],
+  "design_checks": {
+    "ordered_pair_KL_synthetic_CPU": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_4/reports/process_relation_probe.json",
+    "passed": true,
+    "real_video_quality_checked": false,
+    "whole_model_implemented_or_audited": true,
+    "audit_scope": "CPU small Wan integration plus existing cache and mocked train/eval pipeline; full-size GPU and real quality pending"
+  },
+  "unproven_critical_requirements": [
+    "correct_reasoning_improves_actual_generation_over_unrelated_reasoning",
+    "different_positions_select_appropriate_physics_not_merely_different_vectors",
+    "reduce_motion_deformation_artifacts_and_color_blocks",
+    "improve_detail_and_complete_correct_physical_processes",
+    "fixed40_PC_at_least_3_85_SA_at_least_3_25_Joint_at_least_13_and_full60_improvement",
+    "same_protocol_600_HARD180_all_metrics_above_ProPhy"
+  ],
+  "design_evidence_scope": [
+    "R20IT6",
+    "R20IT2",
+    "R20IT3",
+    "TAR-XAttn proposal",
+    "Local Interaction proposal",
+    "relevant primary research"
+  ],
+  "exclude_it6_3_further_analysis": true,
+  "implementation_version": "R20IT6.4-TAR-local600-unique2400-v2",
+  "core_audit_report": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_4/reports/code_integration_audit.json",
+  "core_audit_passed": true,
+  "cpu_code_audit_complete": true,
+  "training_condition_probabilities": {
+    "joint": 0.95,
+    "text_only": 0.05
+  },
+  "training_input_contract": "2400 unique train videos, each once; 95% joint and5% text-only",
+  "data_pipeline_audit_report": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_4/snapshots/20261122T145017Z/reports/data_pipeline_audit.json",
+  "audit_summary": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_4/CODE_AUDIT.zh.txt",
+  "data_pipeline_audit_passed": true,
+  "submission_authorization": "User authorizes 200+400 training and evaluations after sufficient design evidence and essential preflight",
+  "training_updates": 600,
+  "phase_updates": [
+    200,
+    400
+  ],
+  "preflight_experiment": null,
+  "submitted_snapshot": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_4/snapshots/20261122T145017Z",
+  "preflight_report": null,
+  "real_objective_audit_passed": true,
+  "preflight_trial": null,
+  "actual_gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+  "formal_experiment": 71574,
+  "parameter_count_measured": 980325376,
+  "experiment_id": 71574,
+  "trial_id": 73451,
+  "formal_trial": 73451,
+  "latest_training_status": {
+    "status": "training",
+    "update": 229,
+    "cursor": 916
+  },
+  "last_checked_utc": "2026-11-22T16:22:51.964507+00:00",
+  "next_check_utc": "2026-11-22T16:52:51.964507+00:00",
+  "monitor_interval_minutes": 30,
+  "authoritative_last_state": "STATE_RUNNING",
+  "replacement_training_submitted": true,
+  "user_requested_unique_samples": 2400,
+  "retain_existing_artifacts": true,
+  "unique_training_samples": 2400,
+  "reused_training_samples": 1600,
+  "added_training_samples": 800,
+  "training_budget": [
+    200,
+    400
+  ],
+  "next_routine_check_utc": "2026-11-22T16:52:51.964507+00:00",
+  "experiment": 71574,
+  "trial": 73451,
+  "master_state": "STATE_RUNNING",
+  "snapshot": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_4/snapshots/20261122T145017Z",
+  "config": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_4/snapshots/20261122T145017Z/configs/r20it6_4.json",
+  "submission_report": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_4/reports/submission_plan2400.json",
+  "run_dir": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_4/runs/r20it6_4_tar_local600_unique2400",
+  "pipeline_submitted": true,
+  "formal_training_started": true,
+  "formal_updates": 229,
+  "last_verified_utc": "2026-11-22T16:22:51.964507+00:00",
+  "preflight_passed": true,
+  "prior_preflight_reference": {
+    "experiment": 71552,
+    "trial": 73429,
+    "applies_to": "old1600-repeat config only; not current data/config"
+  },
+  "stopped_run": {
+    "experiment": 71557,
+    "trial": 73434,
+    "reason": "user requested2400 unique samples"
+  },
+  "preprocessing_position_bug_fixed": true,
+  "preprocessing_regression": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_4/reports/qwen_request_position_regression.json",
+  "cache_preparation_progress": {
+    "stage": "qwen",
+    "completed": 176,
+    "total": 800,
+    "seconds": 91.9362485036254,
+    "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+    "api_calls": 0,
+    "new_model_downloads": 0,
+    "original_cache_modified": false
+  },
+  "real_qwen_after_position_fix_verified": true,
+  "last_local_progress_utc": "2026-11-22T14:53:56.183837+00:00",
+  "previous_goal_turn_classification": "progress",
+  "last_observer_evidence": {
+    "experiment": 71574,
+    "trial": 73451,
+    "state": "STATE_RUNNING",
+    "training": {
+      "status": "training",
+      "update": 55,
+      "cursor": 220
+    },
+    "preparation": {
+      "stage": "complete",
+      "completed": 2400,
+      "total": 2400
+    },
+    "pipeline": {
+      "stage": "preflight_train600_evaluation"
+    },
+    "data_audit": {
+      "status": "passed",
+      "unique_training_samples": 2400
+    },
+    "full_size": {
+      "status": "passed",
+      "weights_saved": false,
+      "peak_gib": 31.254762649536133
+    }
+  },
+  "existing_nas20k_cache": {
+    "root": "/run/determined/NAS1/public/Dataset/WISA/data/r20ft_wisa20k",
+    "records": 20000,
+    "additional_to_original1600": 18400,
+    "compatible_with_it64": true,
+    "additional800_files_verified": true,
+    "review": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_4/reports/nas20k_cache_reuse_review.json",
+    "new_qwen_preprocessing_not_required_for_future_expansion": true
+  }
+}

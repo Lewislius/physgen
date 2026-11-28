@@ -1,0 +1,63 @@
+{
+  "checkpoint": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i5_2/runs/r20it5_2_threeway400/step0400.pt",
+  "step": 400,
+  "case": "VP018",
+  "seed": 42,
+  "guidance": {
+    "kind": "three_arm_separate_physical_cfg",
+    "scale": 5.0,
+    "physical_scale": 1.0,
+    "formula": "v = vn + 5*(v0-vn) + 1*(vC-v0)",
+    "negative": "null native text; physical blocks disabled",
+    "text_only": "own native text; physical blocks disabled",
+    "positive": "own native text and physical evidence",
+    "task": "t2v",
+    "separate_physical_guidance": true
+  },
+  "suite": "videophy40",
+  "task": "t2v",
+  "revision": "R20-it5.2-threeway-20261120",
+  "caption": "A bulldozer pulls a heavy load attached with a chain, moving it across the ground.",
+  "sampler": {
+    "num_frames": 81,
+    "width": 832,
+    "height": 480,
+    "steps": 50,
+    "sampler": "shifted_euler",
+    "shift": 5.0,
+    "cfg": 5.0,
+    "seed": 42,
+    "best_of_n": 1,
+    "clamp_first": false,
+    "physical_scale": 1.0,
+    "guidance": "three_arm_separate_physical_cfg"
+  },
+  "intervention": "reasoning_swapped",
+  "donor": "VP024",
+  "canvas": null,
+  "positive_analysis": "1. Bulldozer’s engine torque drives wheels, creating friction against ground to propel the chain and load forward.  \n2. Chain links must remain taut and connected to load to transmit force without slippage or detachment.  \n3. Load’s mass resists acceleration, requiring continuous force to maintain motion across uneven terrain.  \n4. Ground surface must provide sufficient friction to prevent bulldozer or load from sliding backward or tipping.",
+  "physical_analysis": "1. Car’s kinetic energy transfers to wall upon impact, deforming metal due to material yield strength.  \n2. Crumpling absorbs energy, slowing car via force over distance, preserving momentum conservation.  \n3. Wall’s rigidity resists deformation, transferring force to car’s front end, causing structural collapse.  \n4. Friction between tires and road persists during deceleration, anchoring car’s motion until stop.",
+  "negative_analysis": "",
+  "guidance_statistics": [
+    {
+      "sigma": 1.0,
+      "physical_delta_over_text_guided_rms": 0.03797569498419762,
+      "actual_scaled_physical_ratio": 0.03797569498419762,
+      "old_cfg5_physical_ratio_at_same_state": 0.18987847864627838
+    },
+    {
+      "sigma": 0.8441558480262756,
+      "physical_delta_over_text_guided_rms": 0.013161277398467064,
+      "actual_scaled_physical_ratio": 0.013161277398467064,
+      "old_cfg5_physical_ratio_at_same_state": 0.06580638885498047
+    },
+    {
+      "sigma": 0.09259258210659027,
+      "physical_delta_over_text_guided_rms": 0.018554406240582466,
+      "actual_scaled_physical_ratio": 0.018554406240582466,
+      "old_cfg5_physical_ratio_at_same_state": 0.09277202934026718
+    }
+  ],
+  "scope": "request only; no image",
+  "seconds": 235.1970240571536
+}

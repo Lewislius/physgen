@@ -1,0 +1,62 @@
+{
+  "updated_utc": "2026-11-26T19:58:43.395400+00:00",
+  "status": "Research candidates only; actual IT9 source/config/checkpoint untouched; IT10 not finalized",
+  "new_evidence": {
+    "matched_native40": {
+      "SA": 3.05,
+      "PC": 3.85,
+      "Joint": 7
+    },
+    "A_fixed40": {
+      "SA": 3.1,
+      "PC": 3.675,
+      "Joint": 9
+    },
+    "B_fixed40": {
+      "SA": 3.1,
+      "PC": 3.75,
+      "Joint": 10
+    },
+    "actual_generation_reviews": 124,
+    "separate_training_clip_reviews": 8
+  },
+  "completed_dialogue_rounds": [
+    56,
+    57
+  ],
+  "candidates": [
+    {
+      "name": "Native caption Q/O adaptation",
+      "mechanism": "Rank32 LoRA in same-layer native caption Q/O, trained jointly from update1 with real joint-null arm; native caption K/V remain its own pretrained values. No R-generated caption bias or second caption value stream.",
+      "scope": "About11.8M parameters over30 layers of width3072; not a low-dimensional physical content representation.",
+      "not_proven": "No matched benefit evidence yet; possible redundancy, color/material changes or overfit. Do not claim it teaches arbitrary unseen actions or guarantees SA."
+    },
+    {
+      "name": "Full reasoning and physical-knowledge carriers retained to actual values",
+      "mechanism": "One physical video reader over full R/law rows. Each row carries the matching source nativeT5/Wan language value and full-Qwen explanatory enhancement; law values need not be squeezed into R native word carriers.",
+      "limits": "Length competition, wrong or off-clip source claims, common corrections and content/visual errors remain possible. Requires complete native language mapping, valid source widths/head interfaces and actual same-checkpoint law/control evidence.",
+      "not_implemented": true
+    }
+  ],
+  "rejected_round56_revision": {
+    "formula": "V(N_R * E(C_R + D_law))",
+    "reasons": [
+      "4096/3072 mismatch without a valid bridge; copied Wan3072 query cannot directly consume Qwen4096.",
+      "Even after a bridge, values still use N_R only, so it does not accomplish the proposed law-native-carrier entry."
+    ],
+    "withdrawn_by_DeepSeek_in_round57": true
+  },
+  "fact_corrections": [
+    "Eight audited examples were R plus actual clips, not eight law annotations. DeepSeek withdrew the unsupported six-law-errors claim and unverified law length numbers.",
+    "Old IT8 captionQ/K architecture/score comparison mentioned in round57 is not independently verified in this result review and is not used as design evidence.",
+    "Current process neighbourhood sizes allow full channel rank; do not mechanically repeat old fixed-small-key rank criticism or restore extra direct MSE."
+  ],
+  "execution_design": "Still requires actual normal/association_off/off and other declared16 results. Not finalized as keeping or deleting FFN/Q association.",
+  "possible_native_language_scope_improvement": {
+    "actual_old_code": "prepare_training2400.prepare_native encodes each R relation separately, native_encoding=complete per-relation.",
+    "hypothesis": "A full-R paragraph native encoding may preserve cross-sentence meaning better; Qwen full-R enhancement already carries global context, so per-relation encoding is not a proven bug.",
+    "status": "Not yet proposed as accepted change or re-encoded; no cache mutation."
+  },
+  "goal_achieved": false,
+  "new_training_or_evaluation_submitted": false
+}

@@ -1,0 +1,174 @@
+{
+  "runtime_configuration": {
+    "version": "R20IT12-scene-grounded-physical-generation-v2",
+    "task": "t2v",
+    "status": "ready_for_training",
+    "submission_hold": false,
+    "paths": {
+      "wan_code": "/home/liuzhirui/model/Wan2.2",
+      "wan_checkpoint": "/home/liuzhirui/model/Wan2.2/Wan2.2-TI2V-5B",
+      "input_cache": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_4/preparation/training2400/input",
+      "words_cache": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_4/preparation/training2400/words",
+      "native_words_cache": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_4/preparation/training2400/native_words",
+      "cache": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_v7/data_revision_qwen38/runs/20261103_dataset/encoded",
+      "inference_evidence": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20f/preparation/full_reasoning_cache/inference",
+      "reviewed_reasoning_cache": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i7/preparation/reviewed_reasoning3",
+      "qwen_checkpoint": "/home/liuzhirui/model/Qwen3-VL/Qwen3-VL-8B-Instruct",
+      "unconditional_text_cache": "/home/liuzhirui/Project/physGen/code/v5.2/inference_outputs/videophy2_lora_run64543_joint400_60_seed42/cases/VP001/conditions.pt",
+      "run_dir": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i12/runs/fresh400_1600_joint_blk96_20261128T083026Z",
+      "experiment_dir": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i12"
+    },
+    "base": {
+      "video_lora_rank": 32,
+      "video_lora_alpha": 32,
+      "native_caption_trainable": false
+    },
+    "input": {
+      "evidence_scope": "request_only"
+    },
+    "use_phys_law": false,
+    "model": {
+      "qwen_width": 4096,
+      "wan_width": 3072,
+      "injection_layers": [
+        0,
+        7,
+        14,
+        21,
+        28
+      ],
+      "qwen_parameter_updates": false,
+      "qwen_lora": false,
+      "source_context": "complete_reasoning_only",
+      "selected_native_sa_ffn_full_training": false,
+      "independent_physical_block_full_training": true
+    },
+    "train": {
+      "seed": 42,
+      "max_updates": 400,
+      "gradient_accumulation": 4,
+      "interface_updates": 0,
+      "sample_sequence": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r19/preparation/sample_sequence_at.json",
+      "sigma_min": 0.001,
+      "sigma_max": 0.999,
+      "minimum_lr_ratio": 0.2,
+      "peak_lrs": {
+        "native_video_lora": 2e-05,
+        "source_enhancement": 2e-05,
+        "physical_execution": 2e-05,
+        "physical_interface": 0.0001
+      },
+      "save_every": 100,
+      "matrix_weight_decay": 0.01,
+      "condition_probabilities": {
+        "joint": 0.95,
+        "joint_null": 0.05
+      },
+      "gradient_checkpointing": true,
+      "unique_samples": 1600,
+      "task_probabilities": {
+        "uniform": 1.0
+      },
+      "phase_boundary": 200,
+      "warmup_updates": 20,
+      "optimizer_gradient_clip": 1.0,
+      "sigma_sampling": "stratified_four_equal_intervals",
+      "native_caption_views": {
+        "variants": {
+          "full": 0.5,
+          "first_sentence": 0.25,
+          "first_two_sentences": 0.25
+        },
+        "plan": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i12/preparation/native_caption_views1600_v1/plan.json"
+      }
+    },
+    "loss": {
+      "generation": {
+        "tail_weight": 0.2,
+        "tail_fraction": 0.25,
+        "fine_tail": true
+      },
+      "process": {
+        "weight": 0.1,
+        "grid": [
+          8,
+          12
+        ],
+        "temperature": 0.2,
+        "gradient_scope": "physical_source_and_execution"
+      }
+    },
+    "inference": {
+      "num_frames": 81,
+      "width": 832,
+      "height": 480,
+      "steps": 50,
+      "sampler": "shifted_euler",
+      "shift": 5.0,
+      "cfg": 5.0,
+      "seed": 42,
+      "best_of_n": 1,
+      "clamp_first": false,
+      "fixed40_60_fps": 24,
+      "all600_fps": 16
+    },
+    "evaluation": {
+      "primary40": true,
+      "complete60": true,
+      "paired16": true,
+      "controls": [
+        "off",
+        "reasoning_swapped",
+        "source_mean_values",
+        "physical_video_context_off",
+        "caption_grounding_off"
+      ],
+      "prompt_variants": [
+        "original"
+      ],
+      "generation_prompts": "original_videophy2_caption",
+      "scoring_prompts": "original_videophy2_caption",
+      "fixed40_targets": {
+        "pc": 3.9,
+        "sa": 3.25,
+        "joint": 11
+      },
+      "automatic600": false,
+      "primary_prompt_variant": "original"
+    },
+    "quality_preview": {
+      "initial_full_size_update": 0,
+      "live_updates": [
+        25,
+        100
+      ],
+      "cases": [
+        "VP004",
+        "VP008"
+      ],
+      "official_scoring": false,
+      "checkpoint_selection": false
+    },
+    "validation": {
+      "required_full_size_report": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i12/reports/full_size_20261128T083026Z.json",
+      "check_weights_reused": false,
+      "actual_full_size_before_formal_training": true,
+      "small_reports": [
+        "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i12/snapshots/fresh400_1600_joint_blk96_20261128T083026Z/experiments/physical_content_r20i12/reports/physical_execution_prototype_check.json",
+        "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i12/snapshots/fresh400_1600_joint_blk96_20261128T083026Z/experiments/physical_content_r20i12/reports/model_prototype_check.json",
+        "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i12/snapshots/fresh400_1600_joint_blk96_20261128T083026Z/experiments/physical_content_r20i12/reports/session_prototype_check.json",
+        "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i12/snapshots/fresh400_1600_joint_blk96_20261128T083026Z/experiments/physical_content_r20i12/reports/pipeline_integration_check.json",
+        "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i12/snapshots/fresh400_1600_joint_blk96_20261128T083026Z/experiments/physical_content_r20i12/reports/preview_state_check.json",
+        "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i12/snapshots/fresh400_1600_joint_blk96_20261128T083026Z/experiments/physical_content_r20i12/reports/native_caption_plan_check.json"
+      ],
+      "initial_RGB_review_release": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i12/submissions/fresh400_1600_joint_blk96_20261128T083026Z/initial_RGB_review_release.json"
+    }
+  },
+  "full_size_report": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i12/reports/full_size_20261128T083026Z.json",
+  "initial_preview_output": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i12/runs/fresh400_1600_joint_blk96_20261128T083026Z/preflight/initial_rgb_72518_35b0576103dd",
+  "actual_initial_RGB_reviewed": true,
+  "allow_fresh_training": true,
+  "review_report": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i12/reports/initial_RGB_72518/review.json",
+  "utc": "2026-11-28T09:11:06.103412+00:00",
+  "scope": "Initialization RGB and full-size production-path checks only; no model-quality gain claim."
+}

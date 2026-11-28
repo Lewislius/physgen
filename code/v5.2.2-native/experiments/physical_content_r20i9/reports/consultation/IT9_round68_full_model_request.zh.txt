@@ -1,0 +1,446 @@
+第68轮，已实际接通新的完整小Wan生成路径，但仍为候选，未发布训练配置。代码见后。请做具体设计/计算逻辑审查，不能由CPU小模型推断评分收益。
+
+实际小官方Wan30层、原Qwen BF16、五层独立模块+真实FM/fine_tail/process反向已通过：初始正常预测与官方native逐元素一致；第一步E更新，第二/三步五处R Q/FFN、物理content/caption_query/V/私有FFN、下一真实block Q及native LoRA均有有限梯度并实际更新；checkpoint开启/关闭的预测及所有梯度完全一致；learned_checkpoint保存恢复预测相同；各个已声明控制均改变预测。不是只测层维度，也不是训练或画质结论。完整模型尚无正式factory/runner/eval配置，执行的association/Law取舍仍待现有IT9控制，不能误称已提交或设计全部达标。
+
+处理第67轮建议：补了实际head_dim的RoPE形状对应；Law K/V每轮重复计算改为先投影一次、保留梯度图给两轮共用，组件和混合精度实际更新检查已重新通过。拒绝新加RoPE只转R的Q而不转Law K：两边没有共同位置基准，而且R状态已含foundation上下文和R self-attn RoPE，Law源状态也含上下文位置；“不额外RoPE就完全没顺序信息”不成立。双向未来可见性已由测试实证：改变后句时冻结prefinal首词完全不变、增强后首词确实变，不再往模型加重复诊断方法。当前本地官方attention没有你猜测的额外causal mask合并，完整零mask实测有效。
+
+新完整模型的两处重要接口：物理增强关闭用原始冻结Qwen最终norm后的完整R词状态，而非直接拿prefinal当最终特征；caption_update直接捕获实际native cross-attn输出，不靠两个残差相减。Law只进入R增强；no-law模型拒绝law字段；有law时evidence/token两边必须一致，不能悄悄漏掉。所有native/private FFN副本在安装native LoRA之前创建。原Qwen和native caption不训练，private副本启用梯度。官方Wan完整视频路径、time/CFG/data预算不改，当前没有预设额外gpu诊断矩阵。
+
+新画面解释边界：刚读VP018实际扩写，一方面说chain attached to large dark object，后面又写unseen weight，机位是close-up front。正常/whole-off未显示独立重载不能独立证明内部没拖重物，存在扩写可见性局限；记作未建立可见牵引证据，不凭这点给模块定罪，也不因看了失败画面就随意改该prompt。
+
+请检查整体数据到source→reader→private FFN→next block association的计算与学习责任，尤其checkpoint/kwargs/模块是否实际参与，是否存在不靠R也能出独立delta的意外旁路。既有共同R统计风险不可能用有梯度就证明解决，现有swap/mean仍待完整数据；不要虚构已解决。若代码或设计有明确问题，请给具体修正；没有则指出还必须由哪些已经在跑的对照决定，不新增随机候选、不谈IT11。
+
+FILE experiments/physical_content_r20i10/physical_content/model.py
+"""Candidate complete-R physical enhancement and native semantic query.
+
+Execution is implemented for checking, not released for formal training.
+The existing IT9 association controls still determine its final use.
+"""
+import copy
+from dataclasses import replace
+
+import torch
+from torch import nn
+from torch.utils.checkpoint import checkpoint
+
+from experiments.physical_content_r20i9.physical_content.model import SourcePhysicalWan
+from experiments.physical_content_r20i9.physical_content.wan_base import install_native_lora
+from experiments.physical_content_r20i9.physical_content.parallel_ffn import (
+    ParallelPhysicalFFN, native_and_physical_ffn)
+from experiments.physical_content_r20i9.physical_content.physical_association import PhysicalAssociationModule
+from experiments.physical_content_r20i9.physical_content.video_time import video_time_encoding
+from .reasoning_source import CompleteSourceInputs, FrozenReasoningExtraction
+from .reasoning_physics import CompleteReasoningEnhancement
+from .semantic_reading import NativeSemanticPhysicalReading
+
+
+class CompleteReasoningPhysicalSite(nn.Module):
+    def __init__(self, native, source_width):
+        super().__init__()
+        self.reader = NativeSemanticPhysicalReading(native, source_width)
+        self.ffn = ParallelPhysicalFFN(native)
+
+    def forward(self, native, state, modulation, lengths, grid, freqs, context,
+                source_addresses, physical_content, native_words, video_times, mode):
+        shift, scale, gate, fs, fc, fg = (native.modulation.unsqueeze(0)
+                                         + modulation.float()).unbind(2)
+        features = native.norm1(state).float() * (1 + scale) + shift
+        state = state.float() + native.self_attn(features, lengths, grid, freqs).float() * gate
+        # Use the actual native attention output, before residual addition;
+        # do not reconstruct a weak update by subtracting rounded states.
+        caption_update = native.cross_attn(native.norm3(state), context, None)
+        semantic = state + caption_update
+        encoding = video_time_encoding(semantic, tuple(map(int, grid[0])), video_times)
+        initial_vo = ((native.cross_attn.v.weight, native.cross_attn.o.weight)
+                      if mode == 'physical_vo_initial' else None)
+        query_context = (torch.zeros_like(caption_update)
+                         if mode == 'semantic_query_off' else caption_update)
+        read = self.reader(semantic, source_addresses, physical_content, native_words,
+            query_context, time_encoding=encoding,
+            mean_values=mode == 'source_mean_values', initial_vo=initial_vo)
+        result, _, _ = native_and_physical_ffn(native, self.ffn, semantic, read, fs, fc, fg)
+        return result, read
+
+
+class CompleteReasoningPhysicalWan(SourcePhysicalWan):
+    schema = 'R20IT10-complete-R-prefinal-native-semantic-private-FFN-v1'
+    modes = ('normal', 'off', 'source_mean_values', 'physical_vo_initial',
+             'physical_association_off', 'physical_enhancement_off',
+             'semantic_query_off', 'phys_law_off')
+
+    def __init__(self, wan, text_model, *, chat_template, rank=32,
+                 sites=(0, 7, 14, 21, 28), checkpointing=True,
+                 physical_iterations=2, physical_knowledge_enabled=False,
+                 physical_association_enabled=True):
+        nn.Module.__init__(self)
+        self.wan = wan.requires_grad_(False)
+        self.sites = tuple(sites)
+        if (not self.sites or len(set(self.sites)) != len(self.sites)
+                or any(depth < 0 or depth >= len(wan.blocks) for depth in self.sites)
+                or wan.patch_size[0] != 1):
+            raise ValueError('Use independent actual Wan depths and its native time patch')
+        self.physical_knowledge_enabled = bool(physical_knowledge_enabled)
+        self.physical_association_enabled = bool(physical_association_enabled)
+        self.extractor = FrozenReasoningExtraction(text_model, chat_template=chat_template)
+        self.enhancements = nn.ModuleList([CompleteReasoningEnhancement(
+            text_model.layers[-1], text_model.norm, iterations=physical_iterations,
+            use_phys_law=self.physical_knowledge_enabled) for _ in self.sites])
+        self.physical_sites = nn.ModuleList([CompleteReasoningPhysicalSite(
+            wan.blocks[depth], self.extractor.width) for depth in self.sites])
+        self.association_sites = (tuple(depth + 1 for depth in self.sites)
+                                  if self.physical_association_enabled else ())
+        if (any(depth >= len(wan.blocks) for depth in self.association_sites)
+                or set(self.sites) & set(self.association_sites)):
+            raise ValueError('Each association conditions the immediately following real Wan block')
+        self.associations = nn.ModuleList([PhysicalAssociationModule(wan.blocks[depth])
+                                          for depth in self.association_sites])
+        self.lora_targets = install_native_lora(wan, rank)
+        self.native_rank, self.checkpointing = int(rank), bool(checkpointing)
+        self.physical_iterations = physical_iterations
+        self.learned_names = tuple(name for name, p in self.named_parameters() if p.requires_grad)
+        if any(name.startswith('extractor.foundation.') for name in self.learned_names):
+            raise ValueError('Original Qwen weights must remain frozen')
+        if any(p.requires_grad for block in wan.blocks for p in block.cross_attn.parameters()):
+            raise ValueError('Physical query context does not unfreeze native caption projections')
+
+    def prepare_content(self, evidence, text, *, video_times, target_request,
+                        source_tokens=None, mode='normal'):
+        if mode not in self.modes:
+            raise ValueError('Unknown complete-R attribution condition')
+        if mode not in ('normal', 'off') and (self.training or torch.is_grad_enabled()):
+            raise ValueError('Attribution conditions are inference-only')
+        if mode == 'phys_law_off' and not self.physical_knowledge_enabled:
+            raise ValueError('A no-law model has no law path to remove')
+        if mode == 'physical_association_off' and not self.physical_association_enabled:
+            raise ValueError('An association-free model has no association path to remove')
+        text = text[0] if text.ndim == 3 and text.shape[0] == 1 else text
+        if text.ndim != 2 or not 0 < len(text) <= self.wan.text_len:
+            raise ValueError('Keep the complete original native caption input')
+        if (video_times.ndim != 2 or video_times.shape[0] != 1 or video_times.shape[1] < 2
+                or not bool(torch.isfinite(video_times).all())
+                or not bool((video_times[:, 1:] > video_times[:, :-1]).all())):
+            raise ValueError('Use actual ordered latent presentation times')
+        if not isinstance(target_request, str):
+            raise TypeError('Native caption retains its explicit actual target request')
+        with torch.no_grad():
+            padded = torch.cat((text, text.new_zeros(self.wan.text_len - len(text), text.shape[1])))
+            caption = self.wan.text_embedding(padded[None])
+        present = any(str(line).strip() for line in evidence['relations']) and mode != 'off'
+        sources, native = None, None
+        if present:
+            if (not isinstance(source_tokens, CompleteSourceInputs)
+                    or source_tokens.reasoning.text != '\n'.join(evidence['relations'])):
+                raise ValueError('The complete R source must match the current evidence')
+            if not self.physical_knowledge_enabled and (
+                    source_tokens.knowledge is not None or 'phys_law' in evidence):
+                raise ValueError('A no-law model must not consume law text')
+            if ('phys_law' in evidence) != (source_tokens.knowledge is not None):
+                raise ValueError('Optional law text must be retained consistently in evidence and source tokens')
+            if source_tokens.knowledge is not None and (
+                    source_tokens.knowledge.text != evidence.get('phys_law')):
+                raise ValueError('The optional complete law changed between input preparation and use')
+            if mode in ('phys_law_off', 'physical_enhancement_off'):
+                source_tokens = replace(source_tokens, knowledge=None)
+            native = evidence['native_condition'].detach().float()
+            if native.ndim == 2:
+                native = native[None]
+            if (native.ndim != 3 or native.shape[0] != 1 or native.shape[1] == 0
+                    or native.shape[-1] != self.wan.dim
+                    or native.shape[1] != source_tokens.reasoning.word_indices.numel()):
+                raise ValueError('Every R word needs the corresponding native language value')
+            physical, knowledge = self.extractor(source_tokens)
+            sources = []
+            for enhancement in self.enhancements:
+                if mode == 'physical_enhancement_off':
+                    words = physical.frozen_word_states
+                else:
+                    args = (physical, knowledge)
+                    words = (checkpoint(enhancement, *args, use_reentrant=False)
+                        if self.checkpointing and torch.is_grad_enabled() else enhancement(*args))
+                if words.shape != (1, native.shape[1], self.extractor.width):
+                    raise ValueError('Keep the complete matching R sequence at every physical depth')
+                sources.append((words, words))
+        return dict(context=caption, source=sources, native_words=native,
+                    video_times=video_times, mode=mode)
+
+    @property
+    def model_recipe(self):
+        return dict(schema=self.schema, sites=list(self.sites), native_rank=self.native_rank,
+            physical_iterations=self.physical_iterations,
+            physical_knowledge_enabled=self.physical_knowledge_enabled,
+            physical_association_enabled=self.physical_association_enabled,
+            association_sites=list(self.association_sites), source_recipe=self.extractor.source_recipe(),
+            enhancement='private complete-R prefinal Qwen block, bidirectional source RoPE, one FFN per iteration',
+            semantic_context='actual native per-video-position caption update conditions physical Q only',
+            source_values='native R carrier multiplied by full-width enhanced R content projection',
+            physical_response='current same-depth private FFN conditional-minus-reference',
+            native_caption_trainable=False, feedback_integrated=False,
+            wan_dim=int(self.wan.dim), wan_layers=len(self.wan.blocks), patch_size=list(self.wan.patch_size),
+            runtime_configuration=copy.deepcopy(getattr(self, 'cfg', None)))
+
+
+FILE experiments/physical_content_r20i10/physical_content/reasoning_source.py
+"""Complete R-only source states at the copied Qwen block's actual input.
+
+The original Qwen stays frozen. Source-word rows are language-value addresses,
+not separate physical causes. No MQ, caption-prefix KV or new cache is used.
+"""
+from dataclasses import dataclass
+import copy
+import re
+
+import torch
+from torch import nn
+
+
+@dataclass(frozen=True)
+class SourceText:
+    input_ids: torch.Tensor
+    text_indices: torch.Tensor
+    word_indices: torch.Tensor
+    text: str
+    role: str
+    chat_template: str
+
+
+@dataclass(frozen=True)
+class CompleteSourceInputs:
+    reasoning: SourceText
+    knowledge: SourceText | None = None
+
+
+@dataclass(frozen=True)
+class FrozenTextSource:
+    states: torch.Tensor
+    position_embeddings: tuple[torch.Tensor, torch.Tensor]
+    source_positions: torch.Tensor
+    word_indices: torch.Tensor
+    frozen_word_states: torch.Tensor
+    text: str
+    role: str
+
+
+class CompleteReasoningTokenizer:
+    def __init__(self, tokenizer, *, device='cuda'):
+        self.tokenizer, self.device = tokenizer, device
+        self.chat_template = tokenizer.chat_template
+        if not isinstance(self.chat_template, str) or not self.chat_template:
+            raise ValueError('Use the existing official Qwen chat template')
+
+    def _encode(self, text, role):
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError('Keep the whole nonempty source explanation')
+        marker = '\x00'
+        if marker in text:
+            raise ValueError('Unexpected boundary marker in source text')
+        formatted = self.tokenizer.apply_chat_template(
+            [dict(role='user', content=text)], tokenize=False, add_generation_prompt=True)
+        probe = self.tokenizer.apply_chat_template(
+            [dict(role='user', content=marker)], tokenize=False, add_generation_prompt=True)
+        before, separator, after = probe.partition(marker)
+        if not separator or marker in after or formatted != before + text + after:
+            raise ValueError('The official template changed the complete source body')
+        encoded = self.tokenizer(formatted, add_special_tokens=False, truncation=False,
+                                 return_offsets_mapping=True, return_tensors='pt')
+        offsets = encoded['offset_mapping'][0]
+        begin, end = len(before), len(before) + len(text)
+        indices = ((offsets[:, 1] > begin) & (offsets[:, 0] < end)).nonzero().flatten()
+        words = []
+        for word in re.finditer(r'\S+', text):
+            overlap = ((offsets[:, 1] > begin + word.start())
+                       & (offsets[:, 0] < begin + word.end())).nonzero().flatten()
+            if overlap.numel() == 0:
+                raise ValueError('An original source word lost its subtoken address')
+            words.append(overlap[-1])
+        if indices.numel() == 0 or not words:
+            raise ValueError('Source tokenization lost the complete explanation')
+        return SourceText(encoded['input_ids'].to(self.device), indices.to(self.device),
+                          torch.stack(words).to(self.device), text, role, self.chat_template)
+
+    def __call__(self, evidence, *, physical_knowledge=None):
+        lines = evidence['relations']
+        if not lines or not all(isinstance(line, str) and line.strip() for line in lines):
+            raise ValueError('The caller skips the physical path for an absent condition')
+        reasoning = '\n'.join(lines)
+        if 'word_strings' in evidence and reasoning.split() != evidence['word_strings']:
+            raise ValueError('Complete R and matching native word identities differ')
+        return CompleteSourceInputs(
+            self._encode(reasoning, 'reasoning_only'),
+            None if physical_knowledge is None else
+            self._encode(physical_knowledge, 'physical_knowledge_only'))
+
+
+class FrozenReasoningExtraction(nn.Module):
+    def __init__(self, text_model, *, chat_template):
+        super().__init__()
+        if not len(text_model.layers) or getattr(text_model.config, 'attention_dropout', 0.) != 0.:
+            raise ValueError('Use the actual deterministic frozen Qwen text stack')
+        self.foundation = text_model.requires_grad_(False).eval()
+        self.chat_template = chat_template
+        self.width = text_model.config.hidden_size
+
+    def train(self, mode=True):
+        super().train(mode)
+        self.foundation.eval()
+        return self
+
+    @torch.no_grad()
+    def _foundation_states(self, tokens):
+        """Full chat is retained here, before selecting the physical body rows."""
+        if (not isinstance(tokens, SourceText) or tokens.chat_template != self.chat_template
+                or tokens.role not in ('reasoning_only', 'physical_knowledge_only')
+                or tokens.input_ids.ndim != 2 or tokens.input_ids.shape[0] != 1
+                or tokens.input_ids.shape[1] == 0):
+            raise ValueError('Use the complete matching R-only or law-only input')
+        ids = tokens.input_ids
+        positions = torch.arange(ids.shape[1], device=ids.device)[None]
+        output = self.foundation(input_ids=ids, position_ids=positions, use_cache=False,
+                                 output_hidden_states=True, return_dict=True)
+        hidden = output.hidden_states
+        if (hidden is None or len(hidden) != len(self.foundation.layers) + 1
+                or hidden[-2].shape != (*ids.shape, self.width)):
+            raise ValueError('The official source did not expose the actual final-block input')
+        prefinal = hidden[-2].detach()
+        # Recompute the official RoPE in FP32 for the FP32 copied block.
+        # Actual absolute chat positions are preserved, not renumbered body rows.
+        rotary = self.foundation.rotary_emb(prefinal.float(), positions)
+        return prefinal, output.last_hidden_state.detach(), positions, rotary
+
+    @torch.no_grad()
+    def _read(self, tokens):
+        prefinal, final, positions, rotary = self._foundation_states(tokens)
+        indices, word_indices = tokens.text_indices, tokens.word_indices
+        if (indices.ndim != 1 or not indices.numel() or indices.dtype != torch.long
+                or word_indices.ndim != 1 or not word_indices.numel()
+                or word_indices.dtype != torch.long
+                or bool((indices < 0).any()) or bool((indices >= prefinal.shape[1]).any())
+                or bool((indices[1:] <= indices[:-1]).any())
+                or bool((word_indices[1:] < word_indices[:-1]).any())):
+            raise ValueError('Use ordered real source positions and every original word')
+        local_words = torch.searchsorted(indices, word_indices)
+        if (bool((local_words >= indices.numel()).any())
+                or not torch.equal(indices[local_words], word_indices)):
+            raise ValueError('An original word is outside the retained complete source body')
+        return FrozenTextSource(prefinal[:, indices].detach().float(),
+            tuple(value[:, indices].detach().float() for value in rotary),
+            positions[:, indices].detach(), local_words.detach(),
+            final[:, word_indices].detach().float(), tokens.text, tokens.role)
+
+    def forward(self, inputs):
+        if not isinstance(inputs, CompleteSourceInputs) or inputs.reasoning.role != 'reasoning_only':
+            raise TypeError('Pass complete reasoning separately from optional knowledge')
+        if inputs.knowledge is not None and inputs.knowledge.role != 'physical_knowledge_only':
+            raise ValueError('Physical knowledge must retain its separate source role')
+        return self._read(inputs.reasoning), (
+            None if inputs.knowledge is None else self._read(inputs.knowledge))
+
+    def source_recipe(self):
+        return dict(source='complete reasoning only; optional separately encoded full phys_law',
+            state='actual input to the final frozen Qwen decoder block',
+            original_Qwen_parameter_updates=False, metaqueries=0,
+            width=self.width, source_layers=len(self.foundation.layers),
+            original_source_positions=True, chat_template=self.chat_template,
+            rope_scaling=copy.deepcopy(self.foundation.config.rope_scaling),
+            enhancement_off='complete original final-normalized Qwen word states')
+
+
+FILE experiments/physical_content_r20i10/physical_content/reasoning_physics.py
+"""Update the complete explanation using a matching pretrained Qwen block.
+
+Each Wan depth owns its own copy. Recurrent iterations reuse that depth's
+copy. All original R positions stay in the state; there is no MQ summary and
+no assignment of individual words to physical causes or video phases.
+"""
+import copy
+
+import torch
+from torch import nn
+from torch.nn import functional as F
+
+from .reasoning_source import FrozenTextSource
+
+
+class ReasoningKnowledgeReading(nn.Module):
+    """R queries full law text. Law is not an independent video value stream."""
+    def __init__(self, source_layer):
+        super().__init__()
+        attention = source_layer.self_attn
+        self.head_dim = attention.head_dim
+        self.heads = attention.q_proj.out_features // self.head_dim
+        self.kv_heads = attention.k_proj.out_features // self.head_dim
+        self.query_norm = copy.deepcopy(source_layer.input_layernorm).float().requires_grad_(True)
+        self.source_norm = copy.deepcopy(source_layer.input_layernorm).float().requires_grad_(True)
+        for name in ('q_proj', 'k_proj', 'v_proj', 'o_proj', 'q_norm', 'k_norm'):
+            setattr(self, name, copy.deepcopy(getattr(attention, name)).float().requires_grad_(True))
+        if self.heads % self.kv_heads:
+            raise ValueError('Preserve the original Qwen grouped-query attention')
+
+    def prepare_source(self, knowledge):
+        source = self.source_norm(knowledge)
+        k = self.k_norm(self.k_proj(source).unflatten(
+            -1, (self.kv_heads, self.head_dim))).transpose(1, 2)
+        v = self.v_proj(source).unflatten(-1, (self.kv_heads, self.head_dim)).transpose(1, 2)
+        return k, v
+
+    def forward(self, state, keys, values):
+        q = self.q_norm(self.q_proj(self.query_norm(state)).unflatten(
+            -1, (self.heads, self.head_dim))).transpose(1, 2)
+        # Cross-source word numbers have no shared coordinate system.
+        selected = F.scaled_dot_product_attention(q, keys, values, dropout_p=0.,
+            is_causal=False, enable_gqa=self.heads != self.kv_heads)
+        return self.o_proj(selected.transpose(1, 2).flatten(2))
+
+
+class CompleteReasoningEnhancement(nn.Module):
+    def __init__(self, source_layer, final_norm, *, iterations=2, use_phys_law=False):
+        super().__init__()
+        if not isinstance(iterations, int) or iterations < 1:
+            raise ValueError('Use a positive recurrent depth over the complete source')
+        self.iterations = iterations
+        self.width = source_layer.self_attn.q_proj.in_features
+        self.head_dim = source_layer.self_attn.head_dim
+        # Frozen-source copies must be explicitly made trainable.
+        self.block = copy.deepcopy(source_layer).float().requires_grad_(True)
+        self.final_norm = copy.deepcopy(final_norm).float().requires_grad_(False)
+        self.knowledge = ReasoningKnowledgeReading(source_layer) if use_phys_law else None
+
+    def forward(self, reasoning, knowledge=None):
+        if (not isinstance(reasoning, FrozenTextSource) or reasoning.role != 'reasoning_only'
+                or reasoning.states.ndim != 3 or reasoning.states.shape[1] == 0
+                or reasoning.states.shape[-1] != self.width):
+            raise ValueError('Update all retained states of one complete reasoning')
+        expected_rotary = (*reasoning.states.shape[:2], self.head_dim)
+        if (reasoning.source_positions.shape != reasoning.states.shape[:2]
+                or any(value.shape != expected_rotary for value in reasoning.position_embeddings)):
+            raise ValueError('Use matching original Qwen source coordinates and actual head-width RoPE')
+        if knowledge is not None and (self.knowledge is None
+                or not isinstance(knowledge, FrozenTextSource)
+                or knowledge.role != 'physical_knowledge_only'
+                or knowledge.states.ndim != 3
+                or knowledge.states.shape[0] != reasoning.states.shape[0]
+                or knowledge.states.shape[-1] != self.width):
+            raise ValueError('Law is optional, separately encoded full-width physical knowledge')
+        with torch.autocast(reasoning.states.device.type, enabled=False):
+            state = reasoning.states.detach().float()
+            length = state.shape[1]
+            # An explicit additive mask prevents the official SDPA dispatch
+            # from silently applying causal attention when no mask is passed.
+            mask = state.new_zeros(1, 1, length, length)
+            rotary = tuple(value.float() for value in reasoning.position_embeddings)
+            # Project immutable law text once. Reusing this graph preserves
+            # the sum of parameter gradients from all recurrent reads.
+            law_values = (None if knowledge is None else
+                          self.knowledge.prepare_source(knowledge.states.detach().float()))
+            for _ in range(self.iterations):
+                attention, _ = self.block.self_attn(
+                    hidden_states=self.block.input_layernorm(state),
+                    position_embeddings=rotary, attention_mask=mask,
+                    position_ids=reasoning.source_positions, past_key_values=None)
+                state = state + attention
+                if law_values is not None:
+                    state = state + self.knowledge(state, *law_values)
+                state = state + self.block.mlp(self.block.post_attention_layernorm(state))
+            states = self.final_norm(state)
+        # All body subtokens participated above. These are only the matching
+        # addresses required by the existing native-language carrier.
+        return states[:, reasoning.word_indices]

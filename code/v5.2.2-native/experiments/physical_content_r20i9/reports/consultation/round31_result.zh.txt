@@ -1,0 +1,49 @@
+先纠正三条。
+
+**1. 我上轮“增量秩≤64”说过头了。** 多头的 word→relation 关联是逐头的：第 \(h\) 头 \(A^h\) 的秩至多 \(\min(L,Q,d_h)\)，拼接后再经 \(W_o\) 混合，全局秩上限是 \(\sum_h\min(L,Q,d_h)\)，不是 \(Q\)。16 关系×32 头在 \(L\approx82\) 时已可能覆盖完整词行秩；64 也不是“全局只有64维”。正确的限制是：每头关系方向数受 \(Q\) 和关系多样性约束，64 只扩大每头候选，不自动增加有效方向。共享64相对旧5×16是总查询80→64，query嵌入参数少约65k；983040是5×64相对5×16的增量，不是共享64的增量。
+
+**2. IT3 的旧归因要改。** \(+0.3125\) 来自整个物理分支，不是直接V写入；value_off 只删 `value += W(read)`，物理副本的V/O矩阵两组都仍可训练。直接V写没有PC净收益且SA更差，但不能据此否决“训练V/O矩阵”。IT6 的 PhysicalReader 复制并训练同层 native text q/k/v/o、norm，物理video V没有直接C加法；40=3.125/3.775、16 normal/off 是整体分支证据，不是V/O独立证据。当前MQ/IT8 的K、Ek已可训练，再加一路MQ→K不自动增加新能力；caption V/O开放也不等于把physics广播进去，因为caption值不是reasoning值。
+
+**3. 当前“跨物体关联完全不存在”也不对。** 原生全视频self-attn本来存在且有视觉LoRA，物理FFN输出也进入后续native attention；问题不是零通路，而是内容是否以正确关系进入、是否被公共统计淹没。
+
+## b) 开放物理reader V/O的判断
+
+GPT的公式
+\[
+V_j=(W_{v0}+\Delta W_v)N_j\odot E_c(H_j),\quad
+r_i=(W_{o0}+\Delta W_o)\sum_j a_{ij}V_j
+\]
+机制上成立：\(E_c=0\) 时任意V/O下read=0；第一步 \(E_c\) 有梯度，\(\Delta W_v,\Delta W_o\) 第二步才开，不是双零。它比“向video self-attn V直接加read”安全边界清楚：它只改物理reader的文本值投影，不直接改视频token的V。
+
+但**单独开放V/O不增加新物理内容，只扩大已有native词值的投影能力**。若上游关系是公共总结，Wv/Wo只会把公共内容放大、旋转；\(\Delta W_v\) 可把不同 \(N_j\) 映到相近方向，\(\Delta W_o\) 可把注意力和变成全局偏移；\(E_c\) 虽逐词，但若 \(H_j\) 共享“must/force”成分，\(E_c\) 可学成公共高范数通道。乘积不保证“压弱具体内容”，但它可以学成公共增益。最强反例：64关系相似，注意权重宽而平均，所有 \(N_j\) 被投到同一方向，\(r_i\) 近似常量；私有FFN把它变成全局“物理质感”，PC升但主体/细节/SA掉，swap R不敏感。故我只接受V/O开放作为**第二变量**：先验证跨词原生值组合，再在同一版本外单测V/O开放；不把两者同时当主改动。
+
+## c) 我的候选：共享64关系库 + 跨词原生值组合
+
+保留共享64只做关系理解，原词残差和全部原词内容保留；五层各自有word→relation读出、V/O和物理FFN。关键不是再加64个摘要，而是**复用现有两阶段增强的注意力权重，把关系选中的其他原词native值组合进当前词的reader V**。
+
+具体：
+- 第一步，共享64关系 \(Z_k\) 从完整R产生；现有 relation→word 注意力权重为 \(\beta_{km}\)（关系k对原词m）。
+- 第二步，原词j对64关系的权重为 \(\alpha_{jk}\)；现有增强词残差仍保留。
+- 对每个头，native V值 \(V_m^{0,h}=W_{v0}^hN_m\)（若开放V/O则用当前 \(W_v^h\)）。
+- 定义
+\[
+V_j^h=\Big[V_j^{0,h}+\sum_k\alpha_{jk}^h\sum_m\beta_{km}^hV_m^{0,h}\Big]\odot E_{c,j}^h,
+\]
+\[
+r_i^h=(W_{o0}^h+\Delta W_o^h)\sum_j a_{ij}^hV_j^h.
+\]
+初始 \(W_v,W_o\) 同层native text V/O，\(\Delta W=0\)，\(E_c=0\)；初始read=0，第一步只有 \(E_c\) 打开，之后 \(\Delta W\) 和跨词组合才有效。
+
+**新增能力**：词j不仅有自己的native锚点，还能通过“它读到的关系k”把关系k选中的原词m的native值拉进来。比如“bend”读到“without breaking”所在关系，就把“without breaking”这个原词的native值组合进自己的reader V，而不是只得到一个抽象relation摘要。它仍是reader V，不是video V；所有值来自完整R原词锚点，凸组合有界，不新建对象槽，不是NativeContentInteraction。
+
+**上限**：\(V_j\) 仍在native词值的凸包/张成内，不能造出R里没有的socket、unicycle；64只决定“选哪些词值”，不创造新值。若 \(\alpha,\beta\) 宽而平均，组合退化成全R均值，和旧公共更新同类。16 vs64是否真有用，不能靠关系余弦/有效秩或随机小模块差异判定；必须看clean词级干预：删“without breaking”是否只改相关弯曲/断裂词，而不是所有词整体偏移；只改全局外观就是汇总，改具体条件响应才是容量。
+
+## d) 三种V/O的区别
+
+- **reader V/O（本候选）**：文本侧，值来自同词/关系选中的native R词锚点，只形成物理read，经私有FFN进入生成；不直接写video token V，也不改caption值。
+- **caption V/O**：作用于target caption的值，会影响“unicycle/socket”等目标语义，但不等于物理reasoning；开放它可能替换caption语义，且没有同协议SA正证据。本候选不动。
+- **video self-attn V注入**：把read直接加到视频token V，所有位置/帧可被广播，最接近旧local_execution/IT3直接V写。IT3只证明直接V写无PC净收益且SA更差，不证明训练reader V/O有害；但也不支持恢复video V写入。
+
+最强反例：64关系塌成公共总结，\(\alpha,\beta\) 宽平均，\(V_j\) 近似全R均值；\(E_c\) 学成公共高范数，\(\Delta W_v,\Delta W_o\) 把其投成全局偏移；normal与swap近似，PC靠“物理质感”升高，VP002仍多第二木片、VP004仍无清楚弯曲、VP017仍自行车、主体/细节掉。此时拒绝，不加更多token、不靠门控/限幅/更强CFG。
+
+以上均为IT8结果后的候选，未证明能达PC3.9/SA3.25/J13；共享64是否必要、跨词组合是否真带来词级收益、V/O开放是否净正，都仍未被实际40/16证明。

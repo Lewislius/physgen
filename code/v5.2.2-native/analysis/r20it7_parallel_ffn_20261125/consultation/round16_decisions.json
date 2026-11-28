@@ -1,0 +1,24 @@
+{
+  "round": 16,
+  "deepseek_result": "round16_result.zh.txt",
+  "historical_evidence": "historical_caption_adaptation.json",
+  "agreed_candidate": "If semantic adaptation is included in the next formal model, prefer native caption Q/K-only LoRA rank16 on30 layers, with V/O left in the official text-value basis used by the physical word anchors. This is a candidate and not an established SA gain.",
+  "why_not_a_claim_of_safety": "Q/K changes can still harm grounding and suppress source use. Frozen V/O does not guarantee quality. Historical Q/K/V/O adaptation had mixed SA/PC results and used I2V, so it neither proves nor falsifies the proposed T2V Q/K-only version.",
+  "not_adopted": [
+    "DeepSeek again proposes a training-only process-pair decoder despite its earlier rejection. It remains rejected: source readouts depend on video-conditioned queries, so a decoder can recover visual state without specific reasoning content. No new decoder/loss is implemented.",
+    "Do not automatically delete semantic adaptation solely because swapped scores coincide; this does not identify the responsible component.",
+    "Do not choose a native-shared FFN merely because the illustrative formula in the reply uses C. DeepSeek explicitly leaves A/C unresolved; actual controls are still pending.",
+    "No sample-dependent request fallback, wrong-source training, or deliberate corruption of donor reasoning."
+  ],
+  "implementation_precision_clarification": "Current source keys are norm_k(W_k(N+E_key(H))), not a silently substituted W_k(N)+E_key(H). Current values are bias-free native_V(N) multiplied by E_content(H). Normalization, head split and native output projection remain explicit. Any future algebraic reparameterization must be specified and tested rather than copied from informal notation.",
+  "source_effect_interpretation": "Whole-donor request context and physically overlapping donor principles complicate current swap interpretation. Normal/off/mean visible-process benefit is needed; low wrong-condition scores are not a training target or success by themselves.",
+  "formal_architecture_finalized": false,
+  "current_MQ_unchanged": 72115,
+  "no_new_formal_training_submitted": true,
+  "goal_achieved": false,
+  "advisory_case_mapping_correction": {
+    "authoritative_pairs": "paired_donor_context.json",
+    "correction": "The drill/saw pairing example in round16 was an incorrect informal case reference. Actual VP024 is a car collision and its donorVP025 is an orange egg on a slide. Current code/protocol were correct and unchanged.",
+    "interpretation": "Some donor principles can overlap, but most actual target/donor contents differ substantially. Do not explain all equal-score outcomes as physical equivalence."
+  }
+}

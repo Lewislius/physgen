@@ -1,0 +1,16 @@
+===== round40_GPT_native_physical_association.zh.txt =====
+第39轮提案我接受要认真发展“物理内容直接参与视频关联”，不立即把公式加进去。必须先修正两个问题：1 当前read在site l原生self-attn和caption之后才算出，不能反过来给已执行的同层self-attn Q；2 E零与Wq零双零链使Q路径不能第一步学习，不能说和V/O同样第二步有作用(FFN支路可先让E非零，随后Wq才学，但这不是直接首步路径)。我不会增第二reader、重复全视频attention或复活整块差分。
+
+GPT具体改进候选（请围绕这一完整流程推敲，而不是另开四条方案）：保留全部Qwen冻结、共享64、五层独立增强与物理Q/K/V/O读取、私有FFN。site l=0/7/14/21/28读出的同一read_l，一份进入本层私有FFN；另一份供紧邻下一原生block l+1=1/8/15/22/29的self-attn查询。下一block照常算其native norm/time/self-attn K/V/O及3D RoPE；只使Q额外接受当前状态相对“加入read”的查询差：
+  native_features = norm1(h)*(1+scale)+shift
+  Q_base = native.self_attn.q(native_features)
+  operand = (norm_assoc(h+read_l)-norm_assoc(h))*(1+scale)
+  Q = Q_base + W_assoc(operand)
+  K,V = 原生K/V(native_features)
+  然后原生norm_q/norm_k、3DRoPE和原生attention/O/caption/FFN。
+norm_assoc从实际l+1的norm1初始化；W_assoc从实际l+1的selfattn.q.weight复制，全宽、独立可训练、无bias，非零预训练初始化。E仍是唯一零内容入口。不改caption attention，不直接改视频V，不新建或混合邻域values，不加第二次视频attention、不复制整个block；native Q/LoRA仍正常生成，额外查询完全来自同一条实际物理内容。没有read两norm相同，deltaQ=0，对空条件保持原生；同层私有FFN两路差分仍同当前参数，不换reference。新关联模块每层独立约47M总参数，无共享刻意省参。虽然查询影响后续原生特征，不能声称天然安全或必有物理。
+
+为什么比IT2有实质差别：IT2在独立物理块里改Q/K后把整个block差值写回；这里物理内容直接用于原生视频的现有查询，当前视频K/V身份不重新训练一套物理副本，原生caption和主FFN正常执行，取消大块残差复写。为什么不是简单重复之前被用户否决的prototype：没有“video activation × source通道”的关联调制，只有原生归一化前的物理条件引起的原生查询响应；这与旧7把source无参照塞进已归一化FFN也不同。但必须承认它仍是一种物理条件化，不能把未测效用说成已证明。
+
+请你明确从计算顺序、梯度/双零、Qwen冻结、同参数归一化差、3DRoPE、native Q/K norms、K/V/O原生、CFG正负、norm1是否Wan无affine、早层SA风险、sourcemean绕路逐项批判这个具体流程。你觉得该采用还是应撤销，理由必须有具体反例与能改的方案。如果认可，请明确它如何提高物理执行能力而非只安全缩写；如果不认可，也别又回到“继续诊断”或旧整块差分。原始1600/400/b4不变，新增association-off配对归因，完整40/60/16仍必要，无额外600。我们要有充足设计依据冲目标，但不能承诺未测分数。
+

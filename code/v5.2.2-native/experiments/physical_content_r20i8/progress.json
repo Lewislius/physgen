@@ -1,0 +1,221 @@
+{
+  "status": "all_requested_scores_complete_normal60_visual_review_complete_controls_visual_pending",
+  "prospective_version": "R20IT8",
+  "formal_architecture_finalized": true,
+  "formal_training_submitted": true,
+  "current_MQ_preserved": 72115,
+  "source_module": "physical_content/source_encoder.py",
+  "learned_Qwen_tail_parameters_full_configuration": 76021760,
+  "base": {
+    "model": "existing official Qwen3-VL-8B language foundation",
+    "frozen_prefix_layers": 28,
+    "private_tail_layers": 8,
+    "private_depths": [
+      0,
+      7,
+      14,
+      21,
+      28
+    ],
+    "shared_trainable_parameters": false,
+    "immutable_base_storage_shared": true
+  },
+  "source": {
+    "text": "complete unchanged reasoning plus a fixed physical reading task; no request input",
+    "native_values": "existing per-relation T5/Wan complete word cache",
+    "alignment": "last-subtoken prefix state initializes one full-context query per original word",
+    "cached_request_feature_normalization_reused": false,
+    "new_cache_preparation": false,
+    "schema": "R20-full-context-source-word-queries-chat-v2",
+    "reading_instruction": "Read this proposed physical explanation as context. Relate its stated conditions and interactions to observable changes; distinguish a demonstrated dependency from an incidental scene attribute or an unsupported claim of necessity. Preserve each claim's negation and conditions, whether an outcome is asserted, prevented, or only possible, and any stated reversible or irreversible change; do not add unstated outcomes.",
+    "query_position": "after complete rendered template",
+    "query_reads": "all reasoning body tokens; no instruction, role, assistant-prefix or query direct values",
+    "instruction_context_is_not_semantically_isolated": true,
+    "whole_source_feature_caches_prepared": false,
+    "input_format": "existing official Qwen system/user chat template plus assistant readout prefix",
+    "instruction_off": "same role wrapper, empty system body",
+    "exact_template_available_in_source_recipe": true,
+    "private_adapter_checkpoint_saves_exact_recipe": true,
+    "polarity_scope": "Preserve stated negation, conditions and reversible/irreversible outcomes; fixed reading task, not a new label/head or correctness guarantee."
+  },
+  "numerics": {
+    "base_matrix_storage": "BF16",
+    "adapter_storage": "FP32",
+    "adapter_product_and_residual": "FP32",
+    "tail_QKV_and_SDPA": "FP32",
+    "frozen_SwiGLU_gate_retained": true
+  },
+  "checks": {
+    "source_only": "source_encoder_checks.json",
+    "existing_text_alignment": "source_alignment_checks.json",
+    "source_checkpoint": "Actual BytesIO torch.save/weights_only load and bitwise output replay on small actual Qwen implementation; mismatched recipe/missing bank/invalid tensor rejected before parameter mutation.",
+    "small_actual_Wan_Qwen": "model_checks.json",
+    "runtime_interfaces": "Passed actual small-model checks and complete official8B/5B GPU integration; report in checks.actual_full_size_GPU. This is execution evidence, not quality improvement evidence.",
+    "factory": "Passed actual small-model checks and complete official8B/5B GPU integration; report in checks.actual_full_size_GPU. This is execution evidence, not quality improvement evidence.",
+    "checkpoint_configuration": "Full runtime configuration included in learned recipe; a mismatched foundation path is rejected before any learned parameter mutation.",
+    "all_existing_source_correspondence": "existing_source_alignment_checks.json: source-only model boundary rechecked on all original1600 positives/80scheduled jointnull/60eval positives+nulls; all3 repairs retained, no cache/model inference.",
+    "actual_cached_evaluation_boundary": "evaluation_input_checks.json: actualVP002/VP004 donor text/native words and donor identity match; original target native text/noise/time exact, null donor rejected, originalCFG5/official protocol unchanged",
+    "declared_training_objective": "runtime_checks.json: runtime rejects a declared tail weight it would not execute, mismatched model training recipe, and a silently zero-rate learned role",
+    "runtime_source_boundary": "Actual training/resume and real2step small-model sampling still pass with the source whitelist in both train and sample; unsupported declared loss/learning recipe rejected.",
+    "actual_full_size_GPU": {
+      "experiment": 72163,
+      "trial": 74040,
+      "state": "STATE_COMPLETED",
+      "initial_native_max_error": 0.0,
+      "discarded_updates": 3,
+      "peak_gib": 46.622862339,
+      "report": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i8/reports/full_size_72163.json",
+      "check_weights_reused": false
+    }
+  },
+  "remaining": [
+    "当前IT8结果分析完成；当前IT9两版本正式训练评测继续，不能将IT8声明达标。"
+  ],
+  "updated_utc": "2026-11-26T12:04:51.910546+00:00",
+  "previous_unsubmitted_prototype": "source_queries_v1/",
+  "integration": {
+    "module": "model.py",
+    "scope": "Released selected v4 source/private-FFN/caption-QK configuration; immutable formal snapshot is running.",
+    "learned_recipe_saved": true,
+    "no_live_run_changes": true
+  },
+  "runtime_interfaces": {
+    "training": "session.py",
+    "conditions": "conditions.py",
+    "sampling": "sampling.py",
+    "checks": "runtime_checks.json",
+    "formal_entry_or_config_created": true,
+    "foundation_factory": "factory.py: selected v4 source/private-FFN/caption-QK recipe, strict parameter ownership and actual stored configuration.",
+    "evaluation_inputs": "evaluation_inputs.py: unchanged native text/noise/time and evaluator, explicit R-only online input and accurate donor/source-mode provenance",
+    "physical_input_boundary": "conditions.source_condition is used by training, sampling and cached evaluation loading; retains complete R/native anchors and strips unused Qwen/request feature fields",
+    "unreleased_entry_created": true,
+    "formal_configuration_created": true
+  },
+  "prototype_factory": "physical_content/factory.py",
+  "model_schema": "R20IT8-pretrained-source-private-FFN-caption-QK-v4",
+  "fusion_decision": "Round29 final: pretrained complete-word source + current private FFN A + native caption Q/K-only rank16 LoRA. No B/C or new video mixing.",
+  "current_off16_evidence": "../r20it7_parallel_ffn_20261125/paired_off_analysis.json",
+  "prepared_full_size_entry": "check_full_model.py",
+  "full_size_entry_import_cli_passed": true,
+  "actual_full_size_GPU_check_executed": true,
+  "prepared_training_entry": "train.py",
+  "prepared_inference_entry": "infer.py",
+  "prepared_entry_checks": "reports/runtime_checks.json",
+  "entries_released_for_formal_training": true,
+  "prepared_sequence_entry": "run_candidate.py",
+  "prepared_evaluation_pipeline": "evaluate_run.py",
+  "prepared_GPU_configuration": "submissions/prepared_check.json",
+  "prepared_configuration_is_held": false,
+  "obsolete_MQ_optimizer_and_normalization_settings_removed": true,
+  "entry_descriptions_passed": true,
+  "native_anchor_context_review": {
+    "checked_utc": "2026-11-26T00:27:29.440958+00:00",
+    "original1600_constructor": "experiments/physics_content_v10_impl/prepare_native_t2v.py:73",
+    "repaired_and_added_constructor": "experiments/physical_content_r20i6_4/prepare_training2400.py:231",
+    "evaluation_repair_constructor": "experiments/physical_content_r20f/encode_full_reasoning_repairs.py:163",
+    "encoder_input": "Each complete reasoning relation alone; no request/caption prefix passed to native T5",
+    "original_symlink_examples": [
+      "source0002263",
+      "source0000035",
+      "source0001714"
+    ],
+    "new_features_computed": false,
+    "caches_modified": false,
+    "scope": "Constructor/provenance review plus the existing all1600+60 row/text alignment; not independent numerical reencoding of all native features"
+  },
+  "final_architecture_selected": true,
+  "full_size_GPU_passed": true,
+  "completed_MQ_experiment": 72115,
+  "completed_MQ_goal_achieved": false,
+  "final_design_dialogue": "analysis/r20it7_parallel_ffn_20261125/consultation/round29_decisions.json",
+  "caption_adaptation": {
+    "layers": 30,
+    "targets": [
+      "q",
+      "k"
+    ],
+    "rank": 16,
+    "alpha": 16,
+    "value_output_frozen": true,
+    "trained_from_first_update": true,
+    "controls": "caption_adapters_off disables only its own B values on both CFG arms, without persistent state mutation"
+  },
+  "prepared_full_size_check": "submissions/prepared_check.json",
+  "hardware_policy_approval_pending": false,
+  "normal_cases": 60,
+  "control_cases": 64,
+  "controls": [
+    "off",
+    "reasoning_swapped",
+    "source_mean_values",
+    "caption_adapters_off"
+  ],
+  "next_action": "等待IT9 A/B实际训练评测，按同协议40/60/16检查真实过程与画面；不启动IT8的600。",
+  "hardware_blocked_audit": {
+    "checked_utc": "2026-11-26T01:11:02.754514+00:00",
+    "same_condition_in_consecutive_goal_turns": 3,
+    "condition": "Wrong single-slot H100 allocation, no supported per-job slot selector found, and explicit Goal forbids unapproved cluster slot changes; temporary idle-H100 exclusion approval still pending.",
+    "old_checks_authoritatively_terminal": [
+      72149,
+      72150
+    ],
+    "current_live_training_or_check_process": false,
+    "final_v4_check_not_submitted": true,
+    "formal_training_not_submitted": true,
+    "CPU_and_interface_work_completed": true,
+    "source_and_all_MQ_artifacts_preserved": true,
+    "full_objective_achieved": false,
+    "unblock_actions": [
+      "Explicit approval for the pending temporary idle-H100 exclusion, with immediate restoration after Blackwell allocation.",
+      "A supported task-level Blackwell binding method or a natural allocation change allowing safe unchanged-policy assignment."
+    ]
+  },
+  "full_size_check_experiment": 72163,
+  "actual_gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+  "user_proceed_authorization": "Explicit 2026-11-26 submit and continue IT8/IT9/IT10; no repeated approval for already authorized iteration.",
+  "last_failure": "72160: disposable NAS mmap cleanup after3 updates; fixed CPU state ownership and probe loading.",
+  "formal_experiment": 72165,
+  "formal_trial": 74042,
+  "formal_run_dir": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i8/runs/fresh400_source_caption_1600_blk96_20261126T034631Z",
+  "last_verified_training_update": 400,
+  "goal_achieved": false,
+  "next_routine_check_utc": "2026-11-26T07:25:33.275573+00:00",
+  "canonical_experiment_root": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i8",
+  "layout_migration_report": "reports/layout_migration.json",
+  "last_layout_checks": "reports/layout_migration.json",
+  "old_analysis_path_is_compatibility_symlink": true,
+  "checkpoint_saved_under_canonical_runs": true,
+  "quality_results_available": true,
+  "phase": "videophy60_generation",
+  "phase200_checkpoint_saved": true,
+  "training_completed": true,
+  "normal40_completed_at_local_check": 34,
+  "normal_video_reviewed": 43,
+  "hardware_blocked_currently": false,
+  "fixed40_scores": {
+    "count": 40,
+    "sa_mean": 3.025,
+    "pc_mean": 3.6,
+    "sa_pass_rate": 0.275,
+    "pc_pass_rate": 0.525,
+    "joint_pass_rate": 0.225,
+    "scope": "request-only T2V with persisted prompt and noise using IT6 two-pass CFG",
+    "training_verifier_is_independent": true,
+    "joint_count": 9
+  },
+  "fixed40_metric_gate_passed": false,
+  "fixed40_visual_gate_passed": false,
+  "current_pipeline_stage": "videophy60_generation",
+  "normal60_visual_review": {
+    "reviewed_cases": 60,
+    "complete": true,
+    "report": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i8/reports/visual_review/review.json"
+  },
+  "normal60_visual_gate_passed": false,
+  "control_visual_review": {
+    "reviewed_paired_cases": 16,
+    "reviewed_control_videos": 64,
+    "scope": "six frames each, sampled not full-frame certification",
+    "report": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i8/reports/visual_review/control_review.json"
+  }
+}

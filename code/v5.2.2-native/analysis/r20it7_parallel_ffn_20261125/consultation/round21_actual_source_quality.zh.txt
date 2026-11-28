@@ -1,0 +1,18 @@
+继续合作，先不定稿、不提交IT8，当前MQ的四组固定16还没开始，必须等真实结果。
+
+新完成的实际工作：准备的R-only逐词提取已接入官方Wan/Qwen加载入口；每个原R词以28层prefix最后subtoken状态初始化独立读出query，随后五个站点各用原Qwen最后8层的私有LoRA(r32)，读完整R正文，输出每个原词4096维。不是随机learnable slots，不压缩。原生caption仅经视频h/query参与，不再成为物理K/V独立执行值。现prototype依然A私有FFN，C/完整块/QK支路都未实施。所有新增参数FP32，冻结基础BF16，源tailQKV/SDPA FP32，SwiGLU原样。运行配置已进入检查点recipe，误换foundation配置恢复会在改权重前拒绝。小实际30层Wan/4层Qwen的FM更新、optimizer恢复、采样检查通过；这些绝不是质量收益证明。1600原样训练正说明/80实际joint-null/60评测正空条件已实际用原tokenizer逐一核对全文和native词行，全部相符，3条修订保留，无新特征缓存、无API、无视频/latent读取；max152渲染tokens、82原词。
+
+目前正常60已经实际查看56个，固定40官方仍SA3.15/PC3.60/J11。额外案例不混入40数值。共同缺口是外观更清楚，但作用→结果并未可靠执行。例如VP051台球保持清楚却几乎不滚/不碰；VP055手指接触泡泡后仍完整，VP054持工具挥动而没有清楚释放/飞行。当前部分物理过程也优于native，如VP038油漆可见留在栏杆，不能一概说所有路径无效。还不能把normal-only现象归于A特定因果。实际私有FFN变化仅1.5%-2%，不再说大幅基底漂移。
+
+我又读了现有实际源文本：
+VP051: “Ball’s momentum transfers via elastic collision to second ball upon surface contact.”；“Felt friction slows first ball’s motion after impact, preserving angular momentum.”；另两句说碰撞角/质量影响方向和摩擦改变运动。第一句合理，第二句无条件说摩擦保持角动量有问题。即使第一句明确，当前仍无碰撞，不能全怪源错误。
+VP055原caption是bubble GUM bubble blown then punctured by finger，R却写“Finger’s firm contact ruptures bubble’s thin latex layer, causing rapid air release and collapse.”以及“Gum’s viscoelasticity allows stretch but not recovery after rupture, ensuring bubble vanishes instantly.” 乳胶与口香糖材料混淆，破裂并不等于口香糖物质瞬间消失。这个评测R并非完全正确，不能当物理真值；但它不属于固定40，不能借此解释/掩盖40失败。没有授权改这些缓存，我未改。
+VP056 moving-target arrows R说“Target must move predictably during interval to allow arrow impact or miss observation.”；“Arrow contact with target causes visible deformation or displacement, confirming hit.” 二者作为必要性都不普遍。当前图像有箭/场景但没有清楚命中/脱靶关系。
+
+GPT的具体判断/提议：主线仍值得使用预训练Qwen逐词、完整上下文的可训练物理提取，替代当前随机MQ+从头增强器。它把预训练语义能力接到生成梯度，减少在1600/400里从头猜物理含义的负担，也拆掉request值旁路。现有固定reading task把R称为proposed explanation，并要求区分物理依赖、偶然场景、错误必要性，是有意义的通用语境，但我不会把一段instruction当作已能纠正错误物理或防公共统计的模块。完整R和每个词的来源仍保留，模型不应盲目照字面执行latex/瞬间消失之类错误。基础caption和完整真实视频FM/tail/process是正确生成的监督；不存在合法的空间物理标签（当前1600：794只有unlabeled、806缺失，对象/交互标签0）。复制ProPhy专家而去掉其标签/VLM对齐，不能继承原论文的物理增益结论。
+
+请你批判并提出具体设计判断：
+1. 这个全R预训练逐词物理提取，比当前16随机MQ+419M新增强器有何有效的学习内容与容量依据，又最容易在哪里仍退化为公共R？不要拿fullword/gradient本身当收益。
+2. 不改已有R、不新增生成/缓存、不用教师/蒸馏/外部物理标签的条件下，架构能怎样利用预训练物理知识而不盲从错误R？若只是instruction/更多attention层，没有足够依据就明确不要堆。提出一个可实现的物理模块改进，必须说明输入、输出、初始化、生成位置、唯一实际监督；或说明现有新source足够作为受控改动，先等16，不为创新乱加。
+3. PC40还差12总分/SA差4，不能只选更易归因的C就宣称更高上限。A/C/其他最终都要由当前16+真实画面判断。不得恢复旧local_execution/free visual/caption bias/detail/sigma/全视频混融，不重新包装旧DT QK调制(40约3.025/3.55)或withdrawn NativeContentInteraction，不搞wordindex时间表/额外高斯时间偏置、slot/状态预测/分段未来任务、wrong-margin、平均/正交硬约束、缩小/关闭物理当成功。
+仍是同一正常checkpoint40 PC>=3.9 SA>=3.25 J>=13+真实画面，再全量超过ProPhy；没过不跑600。请给实质建议，不作无实验依据的数值保证。

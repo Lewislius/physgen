@@ -1,0 +1,50 @@
+先接受纠正：IT9没有c_i模块，那是已撤回IT10的；enhancement_off/semantic_query_off也是撤回IT10的控制；IT9现有六控制是off/swap/mean/V-O初值/iterations_off/association_off；小方差不能推成物理无效定理。输入接口已修正，物理MQ/完整R/融合地址用真实最后decoder输入，语义MQ仍用final-normalized，这是前提，不是收益。
+
+## 对提案1的判断：有价值，但接口必须明确
+
+视频状态反馈重读完整R，方向是对的：旧IT9的C在`prepare_content`一次形成，所有帧共用同一批R词内容；视频reader的q虽随帧变，但读到的R词内容不变。让当前帧影响“读哪些R条件”，是实质变化，不是重复reader。
+
+但必须写清接口，否则会退化成重复reader或成本失控：
+
+每个site、每个latent时刻t、每个物理条件m：
+\[
+e_{t,m}=\mathrm{Attn}\big(Q_R(C_m),K_v(h_t),V_v(h_t)\big),
+\]
+\[
+q_R(t,m)=q_R(m)+W_f e_{t,m},\quad W_f=0,
+\]
+\[
+C_R(t,m)=\mathrm{Attn}\big(q_R(t,m),K_R,V_R\big).
+\]
+视频值只进 \(e_{t,m}\)，不进执行V；执行值仍来自R。
+
+关键在下一步：不能直接用 \(C_R(t,m)\) 当执行内容，否则就丢掉了“R词地址+同词native值”结构。必须用原R词地址融合：
+\[
+\alpha_j(t,m)=\mathrm{softmax}_m\big(A_j\cdot C_R(t,m)\big),\quad
+C_{R,j}(t)=\sum_m\alpha_j(t,m)C_R(t,m),
+\]
+\[
+V_j(t)=V_l\big(N_{R,j}\odot E_l(C_{R,j}(t))\big).
+\]
+这样每个t的每个R词内容不同，但同词 \(N_{R,j}\) 锚点仍在。成本：R的K/V预计算一次，每个t只算 \(T\cdot64\cdot L\)，约21×64×58≈78k对/层，五层很小；视频侧 \(T\cdot64\cdot390\) 约524k/层，可接受。W_f零初始化，第一步 \(e\) 不进入q，第二步才学；\(e\) 的K/V投影第一步无梯度，如实写两步启动。
+
+反对的地方：如果只用 \(C_R(t,m)\) 改64条件、再融合回帧无关的R词地址，那t的影响被平均掉，收益有限；必须让融合权重也随t变，即 \(C_{R,j}(t)\)。这不是IT10的完整R直接增强，因为它保留64条件、R词地址、同词native值和私有FFN/Q增量，只是把“何时读”从prepare阶段移到生成前向。
+
+## 对提案2的判断：V增量最有价值，首版不要Q/K/V全开
+
+V增量 \(dv=V_{\rm private}d\)，\(d=\mathrm{LN}(h_{\rm next}+read)-\mathrm{LN}(h_{\rm next})\)，直接改变被取回的内容，最可能改善“画裂纹纹理但不弯”这类失败：不只是让某些位置互相看，而是让取回的值本身带物理状态。Q已有，但PC净0，说明只改路由不够；K改变匹配地址，影响所有查询，风险最大，IT2 PWCA的Q/K改动效果弱且CI跨0，首版不加。
+
+结构上降低IT3风险的方式：V_private从当前Wan V初始化，bias-free；d用同一私有LN的差分，read=0时严格0；\(V=V_{\rm native}(h)+dv\)，不是全局槽直接造值。但必须承认：read公共时，d仍随h变化，dv仍是h的函数，这是“公共read经h产生通用修正”的旁路，结构无法完全阻断；IT3的教训是这种路径可能伤SA/颜色，只能靠normal/off/swap和V增量关闭对照实测。如果V增量PC有收益但SA崩，单变量改K或回退Q-only，不在首版堆Q/K/V。
+
+## 我的整合主线
+
+保留：双64MQ、完整R memory、五层预训练增强、私有物理FFN、下一层Q增量、V/O可训练、E零入口。新增两件事：
+
+1. **视频状态反馈重读R**，按上面公式，每个t得到 \(C_{R,j}(t)\)，再走现有V_j融合。这解决“所有帧读到同一批R词内容”的问题，不改执行值来源。
+2. **下一层native self-attn加V增量**：\(dv=V_{\rm private}d\)，\(d=\mathrm{LN}_\phi(h_{\rm next}+read)-\mathrm{LN}_\phi(h_{\rm next})\)，V_private从当前Wan V初始化，无bias；K/Q不改，保留现有Q增量和私有FFN。这给跨位置/跨时间的状态更新一条直接值路径，与私有FFN的逐位置局部响应分工。
+
+初始化与训练：W_f零初始化，第一步视频反馈不进入q，第二步才学；V_private非零初始化，但read=0时dv=0，第二步read非零后dv打开；完整R增强、物理FFN、Q增量、V增量共用同一read，梯度都从FM/tail/process回传。成本：W_f五层约63M，V_private五层约47M，共约110M；视频反馈注意力约524k对/层，R重读约78k/层，1600/batch4/400可承受，需实际GPU测。
+
+不加Expert：WISA 17类是视频级弱标签，不是片段级物理真值，进入执行容易变成公共先验；现有私有FFN和V增量已是执行容量，不加分类头。
+
+失败方式：W_f学成公共视频摘要，所有t的R词内容仍趋同；V增量公共化，dv变成通用视觉修正，SA/颜色掉；私有FFN、Q增量、V增量三条路径互相干扰，PC升但主体坏；swap仍无差异，说明内容依赖弱。这些只能由IT9.2自己的normal/off/swap、V增量关闭、视频反馈关闭和画面检验，不能由CPU梯度或A/B差异推断。不承诺PC3.9/SA3.25；不恢复IT10架构、不加门控/clamp/margin/教师/槽/轨迹/帧差。

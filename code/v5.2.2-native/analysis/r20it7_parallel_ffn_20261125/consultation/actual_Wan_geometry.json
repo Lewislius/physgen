@@ -1,0 +1,49 @@
+{
+  "updated_utc": "2026-11-25T20:15:10.642912+00:00",
+  "status": "corrected_advisory_estimate_not_runtime_shape",
+  "fixed40_60": {
+    "raw_video": [
+      81,
+      480,
+      832
+    ],
+    "latent": [
+      1,
+      48,
+      21,
+      30,
+      52
+    ],
+    "VAE_stride": [
+      4,
+      16,
+      16
+    ],
+    "patch_size": [
+      1,
+      2,
+      2
+    ],
+    "patch_grid": [
+      21,
+      15,
+      26
+    ],
+    "video_tokens": 8190,
+    "heads": 24,
+    "dense_FP32_attention_matrix_GiB": 5.997070670127869
+  },
+  "incorrect_prior": {
+    "video_tokens": 32760,
+    "one_matrix_GiB_about": 96,
+    "reason": "Assumed spatialVAE stride8 instead of actual Wan2.2 TI2V5B stride16."
+  },
+  "source_evidence": [
+    "experiments/physical_content_r20i7/evaluation_inputs.py load_case actual noise guard passed by every generated case",
+    "/home/liuzhirui/model/Wan2.2/wan/configs/wan_ti2v_5B.py vae_stride=(4,16,16)",
+    "/home/liuzhirui/model/Wan2.2/wan/modules/model.py WanModel patch_size default=(1,2,2)"
+  ],
+  "runtime_model_train_sampler_changed": false,
+  "attention_memory_fit_proven": false,
+  "interpretation": "One FP32 attention matrix is not total forward/backward memory. Correcting the estimate removes the wrong96GiB argument; it does not establish full-block efficacy/safety or actual GPU feasibility."
+}

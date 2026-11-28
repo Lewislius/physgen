@@ -1,0 +1,45 @@
+{
+  "utc": "2026-11-28T06:56:11.488507+00:00",
+  "observed_failure_report": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i11/reports/step0100_visual_review.json",
+  "status": "verified_code_differences_pending_actual_execution_probes",
+  "facts": {
+    "frozen_source_matches_six_current_core_files": true,
+    "IT11_physical_return": "read + down(activation_change) * ff_gate; entire change is added before the corresponding native self-attention",
+    "IT11_raw_read_is_written_to_hidden": true,
+    "IT9_2_physical_return": "Private physical FFN change is added before native self-attention; no separate raw read addition to H",
+    "GT_physical_return": "Conditioned complete physical-block output minus its same-parameter reference; written beside corresponding native-block output",
+    "IT10_redesigned": "Physical conditioning occurs inside native attention and native FFN; completed videos are recognizable but overall PC falls on60",
+    "IT11_private_ffn_base_includes_native_caption_attention": false,
+    "GT_private_ffn_base_includes_native_caption_attention": true
+  },
+  "source_files": {
+    "IT11": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i11/physical_content/physical_block.py",
+    "IT9_2": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i9_2/physical_content/state_model.py",
+    "GT": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20g/physical_content/grounded_physics.py",
+    "IT10": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i10/reports/step0400_visual_review.json"
+  },
+  "hypotheses_not_conclusions": [
+    "A learned text read can create a common direct hidden-state change, independently of the state-dependent FFN difference.",
+    "Moving a physical-block response before its original native block can change the effective magnitude and how it is processed.",
+    "Native LoRA co-adaptation, CFG amplification, restoration, or hardware-dependent inference may also contribute; inspect same-checkpoint off/native probes before attributing the failure."
+  ],
+  "pending_experiment": 72477,
+  "expected_evidence": {
+    "saved_native_lora_off": "Whether the existing saved native path alone remains visually recognizable.",
+    "official_native_probe": "First-noise prediction with native LoRA B temporarily zero, then every weight restored.",
+    "normal_vs_physical_ffn_off": "Distinguish complete physical update from raw-read-only update at the same first denoising state.",
+    "source_mean_values": "Quantify sensitivity to the retained per-reasoning mean; equal prediction does not alone certify a physics mechanism.",
+    "per_site": "Actual hidden/update RMS and common-content energy fraction, not just parameter or gradient norm."
+  },
+  "caption_distribution": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i11/reports/native_caption_distribution.json",
+  "architecture_change_finalized": false,
+  "training_or_sampler_modified": false,
+  "gain_proven": false,
+  "unselected_execution_prototype": {
+    "root": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i12",
+    "description": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i12/PROTOTYPE.zh.txt",
+    "check": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i12/reports/physical_execution_prototype_check.json",
+    "status": "component_checked_not_selected_not_integrated_not_submitted",
+    "runtime_diagnostic_pending": 72477
+  }
+}

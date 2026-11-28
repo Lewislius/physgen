@@ -27,10 +27,18 @@ class TrainingData:
         if self.fixed_sequence:
             specification = json.loads(Path(cfg['train']['sample_sequence']).read_text())
             sequence, selected_drops = specification['ids'], specification['drop']
+            if len(sequence) != len(selected_drops):
+                raise ValueError('Fixed sample IDs and dropout arms must have equal lengths')
+            limit = cfg['train'].get('sample_sequence_prefix')
+            if limit is not None:
+                sequence, selected_drops = sequence[:limit], selected_drops[:limit]
             by_id = {row['id']: row for row in rows}
             if len(sequence) != cfg['train']['max_updates'] * cfg['train']['gradient_accumulation']:
-                raise ValueError('The fixed400 sequence must contain1600 training samples')
+                raise ValueError('The sequence must cover every optimizer update and microbatch')
+            if len(set(sequence)) != len(sequence):
+                raise ValueError('Duplicate sample in fixed training sequence')
             rows = [by_id[sample] for sample in sequence]
+        self.selected_drops = selected_drops
         words = Path(cfg['paths']['words_cache'])
         native = Path(cfg['paths']['native_words_cache'])
         kept = []

@@ -1,0 +1,1075 @@
+URL: https://arxiv.org/html/2610.30717
+PhyEvolve: Multi-Agent State-Evolution Planning for Physics-Aware Video Generation
+Skip to main content
+Report GitHub Issue
+×
+Title:
+Content selection saved. Describe the issue below:
+Description:
+Submit without GitHub
+Submit in GitHub
+Why HTML?
+Report Issue
+Back to Abstract
+Download PDF
+Contents
+Reading mode
+Colour theme
+Abstract
+1 Introduction
+2 Related Work
+2.1 Physics-Aware Video Generation
+2.2 Agentic Video Generation
+3 Method
+3.1 Overview
+3.2 Director Agent
+Text–visual scene grounding.
+Action–observation disentanglement.
+3.3 Physical Evolver Agent
+Physical mechanisms analysis.
+Causal state rollout.
+3.4 Composer Agent
+Replacement prompt composition.
+Recursive physical-fidelity refinement.
+4 Experiments
+4.1 Benchmark Datasets
+4.2 Implementation Details
+4.3 Main Results
+Performance on Out-of-Sight Evolution.
+Performance on In-Sight Evolution.
+4.4 Ablation Study
+Component ablations.
+Agent backbones.
+User Study.
+Efficiency.
+4.5 Qualitative results.
+5 Conclusion
+References
+A Appendix
+A.1 Agent Prompt
+Director.
+Physical Evolver.
+Composer.
+A.2 Additional qualitative results
+License: arXiv.org perpetual non-exclusive license
+arXiv:2610.30717v1 [cs.CV] 22 Oct 2026
+PhyEvolve: Multi-Agent State-Evolution Planning for Physics-Aware Video Generation
+Yang-Hao Zhou†Lixing Tan†Zhiqi LiGuang Yang
+Xiao YangCanva Research†Equal contribution*Corresponding author‡Project leader
+Abstract
+Recent advances in text-to-video generation have substantially improved visual fidelity, yet existing models still struggle to understand the physical evolution implicit in user prompts, making it difficult to generate videos with continuous physical state evolution. Here, we propose PhyEvolve, a multi-agent framework that enhances natural-language prompts through structured state-evolution planning. PhyEvolve consists of three agents: a Director, a Physical Evolver, and a Composer. Given a user prompt and an optional first frame, the Director grounds the scene and disentangles physical events from observation changes. The Physical Evolver uses scene evidence to identify physical mechanisms then constructs causally linked state transitions that unfold throughout the video, whether visible or not. The Composer utilizes these transitions to enhance the original prompts. Without retraining or model modification, PhyEvolve works directly with existing generators through prompt replacement. Extensive experiments on four major benchmarks show that PhyEvolve achieves state-of-the-art performance, outperforming the cutting-edge prior agentic baseline by 7.9 percentage points on average. These results demonstrate that explicit causal state-evolution planning improves physical consistency and state continuity in generated videos through natural-language prompt enhancement.
+1 Introduction
+Figure 1: PhyEvolve plans physical state evolution before video generation.
+Compared with single-pass Minimax-H3, PhyEvolve produces physically consistent videos,
+including when processes continue out of sight.
+Physics-aware video generation requires scenes to evolve consistently with the conditions and interactions described by users. Existing models remain unreliable in this respect (Meng et al., 2024; Bansal et al., 2026). Figure 1 illustrates failures to freeze water, reproduce material reactions, stop spraying after valve closure, or depict the skier towed by a boat. Brief prompts often state the scene and actions while leaving the mechanisms, activation conditions, and resulting state changes implicit. These failures motivate prompt enhancement that makes physical consequences explicit while preserving the requested objects, actions, and interactions.
+Observation changes make this task particularly challenging (Ma et al., 2026). In the sprinkler example, camera movement changes visibility, whereas closing the valve changes the conditions governing water flow. The sprinkler’s state must reflect this intervention even while it is out of view. Enhancement must therefore distinguish an event’s physical effects from its effects on visibility and propagate states under conditions that remain active or are altered by events. The inferred outcome must also reach the final prompt: merely describing the camera’s return leaves the sprinkler’s expected state unstated.
+Prior work enriches generation conditions through physical reasoning, tool orchestration, and causal event planning (Xue et al., 2025; Feng et al., 2026; Wang et al., 2026b). We focus on preserving event effects and state dependencies throughout interpretation, planning, and prompt composition. We formulate this task as semantic completion through structured state-evolution planning. Explicit records connect scene evidence, mechanism activation conditions, and dependent state transitions, linking the original instruction to the final prompt. The same records serve two purposes: they support reasoning about how the scene evolves and provide a basis for checking whether the final text preserves the planned physical changes.
+We introduce PhyEvolve, a multi-agent framework that implements this formulation. Given a user instruction and an optional initial frame, the Director identifies scene entities and their initial states from textual and visual evidence. It extracts events and specifies which physical conditions, object states, or aspects of visibility each event is permitted to affect. The Physical Evolver then organizes local physical records around evidence, conditions, mechanisms, and responses, and uses them to infer dependent state transitions. Each inferred state becomes the starting point for subsequent reasoning, so evolution across observed and unobserved intervals builds on preceding physical effects. The resulting evolution records specify the object states expected in subsequent events while retaining uncertainty where the input does not determine a change.
+The Composer carries these planned changes into the text submitted to the generator. It integrates the original requirements, the Director’s plan and constraints, and the Physical Evolver’s records into a complete replacement prompt. It checks the draft against these records for omissions and conflicts, incorporates physical conditions and state changes that have not been expressed, and revises only the affected sentences before checking them again. This process allows the physical reasoning to be retained in the text submitted to the generator while constraining revisions to mechanisms supported by the upstream records. Each agent’s output is reviewed and local revision before final generation. The enhanced prompt then replaces the original prompt and is passed to the video generator together with the optional initial frame, without retraining or modifying the generator.
+We evaluate the downstream benefits of enhanced prompts on StEvo-Bench (Ma et al., 2026), PhyGenBench (Meng et al., 2024), PhyWorldBench (Gu et al., 2026), and VideoPhy-2 (Bansal et al., 2026), covering state evolution under interrupted observation and physical commonsense across diverse physical laws, object interactions, and complex actions. With Minimax-H3 MiniMax (2026) retained as the generation backend, PhyEvolve outperforms direct generation and the H3-based versions of NEWTON (Feng et al., 2026) and Co-Director (Song et al., 2026) on the primary metric of each benchmark. Averaged across the four primary benchmark metrics, PhyEvolve gains 14.9 percentage points over direct generation and 7.9 points over NEWTON, the prior agentic baseline with the highest mean score. On StEvo-Bench, Evolution Success increases from 17.7% under direct generation to 45.7% with PhyEvolve. These results support explicit state planning and faithful prompt composition as a means of improving physical consistency and state continuity in existing video generators.
+Our main contributions are as follows:
+•
+We formulate prompt enhancement for physics-aware video generation as semantic completion through structured state-evolution planning, distinguishing the physical effects of events from their effects on observation and accounting for state progression during unobserved intervals.
+Figure 2: Overview of PhyEvolve. The Director separates actions from observations, the Physical Evolver models causal state evolution under occlusion, and the Composer refines prompts for physically consistent video generation.
+•
+We propose PhyEvolve, in which a Director, a Physical Evolver, and a Composer connect event interpretation, physical mechanisms analysis, causal state rollout, and prompt composition. Grounded intermediate records, review, and local revision at each stage preserve the original intent and inferred evolution.
+•
+We evaluate enhanced prompts on four physical video benchmarks using a frozen H3 backend, demonstrating improvements in physical consistency without retraining or modifying the video generator.
+2 Related Work
+2.1 Physics-Aware Video Generation
+Research on physical scene dynamics ranges from object-centric intuitive physics (Piloto et al., 2022) to latent dynamics for prediction and planning (Hafner et al., 2019). Video world models address prediction and long-horizon generation (Agarwal et al., 2025; Yuan et al., 2026; Huang et al., 2026), with memory and geometric consistency supporting longer rollouts (Wu et al., 2026; Sun et al., 2025b). Memory-based methods retain spatiotemporal context (Stapf et al., 2026), track hidden dynamic subjects (Chen et al., 2026a), and learn state evolution across observation interruptions (Xu et al., 2026). Evaluation spans general video quality (Huang et al., 2024b) and compositionality (Sun et al., 2025a), physical commonsense (Meng et al., 2024; Gu et al., 2026; Bansal et al., 2025; Bansal et al., 2026), agreement with observed or controlled dynamics (Motamed et al., 2026; Tragoudaras et al., 2025; Li et al., 2026), and out-of-sight state evolution (Ma et al., 2026). PhyEvolve focuses on explicitly planning how physical states change across visible and unobserved intervals.
+2.2 Agentic Video Generation
+Agentic video generation combines language-model planning, tool coordination, and refinement. VideoDirectorGPT organizes scenes and entity layouts (Lin et al., 2023), while multi-agent systems coordinate generative tools (Yuan et al., 2024), storytelling stages (Hu et al., 2024; Wang et al., 2026a), and compositional or narrative refinement (Huang et al., 2024a; Song et al., 2026). Executable event graphs (Cudlenco et al., 2026) and Code World Model (Chen et al., 2026b) further connect plans to executable representations. Physics-oriented frameworks offer closer comparisons: NEWTON trains a planner to coordinate physics-aware tools and iterative verification around an unchanged video generator (Feng et al., 2026); MoReGen combines multi-agent reasoning with executable physics simulation and rendering (Bai et al., 2026). PhyEvolve centers collaboration on a causal state-evolution plan. Its agents distinguish physical actions from observation changes, infer local mechanisms and dependent state transitions, and express their consequences in a complete natural-language prompt. Stage-wise review and local repair occur before generation, supporting physical evolution through unobserved intervals without retraining or modifying the generator.
+3 Method
+3.1 Overview
+Given a user prompt PP and an optional initial frame I0I_{0}, PhyEvolve constructs an enhanced replacement prompt through three cooperating agents. As shown in Figure 2, the Director grounds the scene and assigns causal roles to input events; the Physical Evolver identifies applicable mechanisms and rolls them forward into a state trajectory; and the Composer expresses the reviewed records as a complete video-generation prompt. The workflow is summarized as
+𝒟\displaystyle\mathcal{D}
+=Director⁡(P,I0),\displaystyle=\operatorname{Director}(P,I_{0}),
+(1)
+(ℳ,𝒯)\displaystyle(\mathcal{M},\mathcal{T})
+=Evolver⁡(P,𝒟),\displaystyle=\operatorname{Evolver}(P,\mathcal{D}),
+P⋆\displaystyle P^{\star}
+=Composer⁡(P,𝒟,ℳ,𝒯),\displaystyle=\operatorname{Composer}(P,\mathcal{D},\mathcal{M},\mathcal{T}),
+V\displaystyle V
+=G⁡(P⋆,I0),\displaystyle=G(P^{\star},I_{0}),
+where 𝒟\mathcal{D} is the Director plan, ℳ\mathcal{M} contains local mechanism records, 𝒯\mathcal{T} is the state-evolution trajectory, and GG is the unchanged video generator. Each agent reviews its own structured output and locally revises failed entries. All review and repair occur before GG is invoked; the generated video is not fed back into the agent loop.
+3.2 Director Agent
+Text–visual scene grounding.
+The Director first extracts entities, initial states, spatial relations, and their textual or visual evidence from PP and I0I_{0}. This grounded scene establishes the starting conditions without reconstructing their prior history or predicting later physical outcomes.
+Action–observation disentanglement.
+It then locates the source clauses describing relevant events and classifies them as physical actions, environmental changes, observation changes, or scene constraints. For each event, the Director records whether it may alter physical conditions, object state, visibility, or a combination of them. An observation-only event, such as a non-contact curtain used solely to hide an object, changes visibility but does not itself initiate, interrupt, or reset physical evolution. If the input explicitly assigns a physical effect to an event, that effect is retained. A local review checks grounding fidelity, event types, and causal roles before passing the resulting scene plan and constraints 𝒟\mathcal{D} to the Physical Evolver.
+3.3 Physical Evolver Agent
+The Physical Evolver receives PP and the reviewed Director output. It performs physical mechanisms analysis followed by causal state rollout. A separate call jointly reviews these records.
+Physical mechanisms analysis.
+The Evolver represents each supported mechanism as
+ℳ={mi}i=1N,mi=(ei,ci,ϕi,ri),\mathcal{M}=\{m_{i}\}_{i=1}^{N},\qquad m_{i}=(e_{i},c_{i},\phi_{i},r_{i}),
+(2)
+where eie_{i}, cic_{i}, ϕi\phi_{i}, and rir_{i} denote the supporting evidence, activation condition, physical mechanism, and expected response. These mechanism records provide the basis reasoning for subsequent causal state rollout within the same generation call.
+Causal state rollout.
+The identified mechanisms are organized into dependent transitions. Each transition records the before-state, active conditions, change process, after-state, supporting mechanism IDs, and dependencies on earlier transitions. Physical state and visibility are represented separately:
+sk→ckℳksk+1,ok=𝒪⁡(sk,vk),s_{k}\xrightarrow[c_{k}]{\mathcal{M}_{k}}s_{k+1},\qquad o_{k}=\mathcal{O}(s_{k},v_{k}),
+(3)
+where sks_{k} is the physical state, ckc_{k} contains the active conditions, ℳk⊆ℳ\mathcal{M}_{k}\subseteq\mathcal{M} contains the applicable mechanisms, and oko_{k} is what can be observed under visibility condition vkv_{k}. The index kk denotes causal order rather than a calibrated timestamp. Each after-state is carried into subsequent transitions. Therefore, when an event changes only vkv_{k}, mechanisms whose conditions remain active continue during occlusion, and reappearance is described from the evolved state.
+A single separate review then jointly checks mechanism grounding, conditions and responses, state continuity, transition dependencies, and consistency with the Director constraints.
+Table 1: Unified evaluation of video generators and
+agentic frameworks across physical-video benchmarks.
+All scores are reported as percentages; higher is better.
+Average denotes the unweighted arithmetic mean across the four benchmarks.
+Method
+Type
+StEvo-Bench
+Evo. Success ↑\uparrow
+PhyGenBench
+Average ↑\uparrow
+PhyWorldBench
+Overall Both ↑\uparrow
+VideoPhy-2
+All Joint ↑\uparrow
+Average ↑\uparrow
+Open-source video generators
+Wan2.2-TI2V-5B
+Video Generator
+0.9
+66.7
+15.0
+24.9
+26.9
+LTX-Video-2.5
+Video Generator
+0.9
+64.6
+16.5
+22.2
+26.1
+Minimax-H3
+Video Generator
+17.7
+63.5
+66.6
+23.9
+42.9
+H3-based systems
+NEWTON
+Agentic Framework
+29.0
+77.5
+69.9
+23.2
+49.9
+Co-Director
+Agentic Framework
+20.0
+75.4
+65.8
+24.9
+46.5
+PhyEvolve
+Agentic Framework
+45.7
+79.6
+75.8
+30.1
+57.8
+Table 2: StEvo-Bench: state evolution and control metrics.
+Model
+Evo.
+Success ↑\uparrow
+Prog. ↑\uparrow
+Phys. ↑\uparrow
+Coh. ↑\uparrow
+Obs.
+Ctrl. ↑\uparrow
+Act.
+Ctrl. ↑\uparrow
+Open-source video generators
+Wan2.2-TI2V-5B
+0.9
+10.9
+51.6
+62.4
+45.7
+54.3
+LTX-Video-2.5
+0.9
+14.0
+66.5
+95.0
+55.9
+56.8
+Minimax-H3
+17.7
+25.3
+70.6
+88.2
+87.6
+81.5
+H3-based agentic frameworks
+NEWTON
+29.0
+36.8
+93.4
+93.2
+89.3
+80.7
+Co-Director
+20.0
+42.0
+72.0
+94.0
+83.7
+83.3
+PhyEvolve
+45.7
+51.2
+96.8
+94.6
+89.5
+85.2
+Table 3: PhyGenBench: physical commonsense accuracy.
+Model
+Mechanics ↑\uparrow
+Optics ↑\uparrow
+Thermal ↑\uparrow
+Material ↑\uparrow
+Average ↑\uparrow
+Open-source video generators
+CogVideoX-2B
+38.0
+43.0
+34.0
+39.0
+39.0
+CogVideoX-5B
+39.0
+55.0
+40.0
+42.0
+45.0
+Open-Sora V1.2
+43.0
+50.0
+44.0
+37.0
+44.0
+Lavie
+30.0
+44.0
+38.0
+32.0
+36.0
+Vchitect 2.0
+41.0
+56.0
+44.0
+37.0
+45.0
+Wan2.2-TI2V-5B
+66.7
+82
+57.8
+54.2
+66.7
+LTX-Video-2.5
+64.2
+70.7
+58.9
+61.7
+64.6
+Minimax-H3
+59.2
+78.0
+57.8
+54.2
+63.5
+Closed-source video generators
+Pika
+35.0
+56.0
+43.0
+39.0
+44.0
+Gen-3
+45.0
+57.0
+49.0
+51.0
+51.0
+Kling
+45.0
+58.0
+50.0
+40.0
+49.0
+H3-based Agentic frameworks
+NEWTON
+70.0
+89.3
+76.7
+70.8
+77.5
+Co-Director
+69.2
+80.7
+76.7
+74.2
+75.4
+PhyEvolve
+73.3
+84.7
+82.2
+77.5
+79.6
+3.4 Composer Agent
+Replacement prompt composition.
+The Composer combines PP, 𝒟\mathcal{D}, ℳ\mathcal{M} and 𝒯\mathcal{T} into a self-contained replacement prompt. The draft preserves the requested entities, actions, event order, scene constraints, and pacing while expressing the physical conditions and state changes needed to connect successive events.
+Recursive physical-fidelity refinement.
+Physical-fidelity refinement aligns the draft with the upstream records and flags sentences that omit a required state, contradict a causal constraint, or alter the original request. The Composer revises only the flagged sentences and keeps accepted sentences fixed. It may verbalize mechanisms already present in 𝒯\mathcal{T} but cannot introduce new physical mechanisms. Refinement stops when the prompt passes review or reaches the retry budget; if final validation still fails, the system falls back to the last enhanced prompt. The selected prompt P⋆P^{\star}, together with the same initial frame when the task is image-conditioned, is then supplied to GG. For text-only tasks, the agents plan using textual evidence alone and supply the enhanced prompt to the video generator.
+4 Experiments
+4.1 Benchmark Datasets
+We assess state evolution under interrupted observation and broader physical correctness using four benchmarks. PhyGenBench (Meng et al., 2024) contains 160 prompts covering 27 physical laws in mechanics, optics, thermal phenomena, and material properties; we report its benchmark score (Average). PhyWorldBench (Gu et al., 2026) contains 1,050 prompts across 10 categories and 50 subcategories, with scenarios covering fundamental, composite, and deliberately unphysical phenomena. We report Overall Both, which requires semantic adherence and satisfaction of the scenario-specific physical evaluation criteria. VideoPhy-2 (Bansal et al., 2026) contains 3,940 prompts derived from 197 real-world actions, including 590 prompts in its original test split. We report automatic All Joint and Hard Joint scores under the NEWTON reporting protocol; Joint requires both semantic adherence and physical commonsense scores to reach at least 4 on five-point scales. StEvo-Bench (Ma et al., 2026) contains 225 tasks across six categories, pairing initial images with action prompts and observation interruptions through occlusion, illumination changes, or camera movement. Its Evolution Success metric requires state progress, physical plausibility, and temporal coherence on videos that pass both action and observation control.
+Table 4: PhyWorldBench: physics-category results.
+All scores are reported for the Both metric.
+Model
+Fundamental
+Physics
+Composite
+Physics
+Anti-Physics
+Overall
+Performance
+Closed-source video generators
+Sora-Turbo
+24.6
+18.8
+3.9
+20.8
+Gen-3
+16.1
+10.3
+2.0
+13.0
+Kling-1.6
+23.5
+13.9
+4.2
+18.8
+Pika 2.0
+31.2
+23.9
+1.1
+26.2
+Luma
+22.0
+16.0
+0.0
+18.4
+Open-source video generators
+Hunyuan 720p
+20.5
+19.9
+1.0
+18.5
+Open-Sora 2.0
+20.5
+15.4
+1.0
+17.0
+Open-Sora-Plan 1.3
+9.6
+4.4
+3.9
+7.5
+CogVideoX-1.5
+19.2
+15.4
+0.0
+16.3
+Step-video-T2V
+18.9
+19.1
+2.0
+17.3
+Wanx-2.1
+22.0
+18.7
+1.1
+18.9
+LTX-Video
+8.0
+4.2
+0.0
+6.2
+Wan2.2-TI2V-5B
+17.9
+14.0
+1.0
+15.0
+LTX-Video-2.5
+19.4
+15.9
+1.0
+16.5
+Minimax-H3
+70.2
+65.9
+47.6
+66.6
+H3-based Agentic frameworks
+NEWTON
+73.5
+70.1
+47.6
+69.9
+Co-Director
+69.4
+69.8
+33.7
+65.8
+PhyEvolve
+79.2
+76.1
+54.3
+75.8
+Table 5: VideoPhy-2: automatic evaluation under the NEWTON reporting protocol.
+Method
+All
+Hard
+PC ↑\uparrow
+SA ↑\uparrow
+Joint ↑\uparrow
+PC ↑\uparrow
+SA ↑\uparrow
+Joint ↑\uparrow
+Open-source video generators
+Cosmos-Predict2.5
+58.6
+28.3
+22.7
+46.1
+12.2
+7.8
+HunyuanVideo
+73.6
+25.3
+22.5
+63.3
+8.9
+6.7
+CogVideoX-5B
+69.2
+30.2
+25.9
+54.4
+9.4
+5.0
+LTX-Video-2.5
+54.7
+28.8
+22.2
+40.7
+8.9
+3.9
+LTX-Video-2B
+74.3
+22.9
+21.4
+63.3
+6.7
+4.4
+Wan2.2-TI2V-5B
+56.7
+29.6
+24.9
+37.8
+10.6
+7.2
+Minimax-H3
+69.5
+29.8
+23.9
+62.2
+7.2
+4.4
+H3-based Agentic frameworks
+NEWTON
+72.5
+29.0
+23.2
+71.5
+7.8
+6.7
+Co-Director
+55.8
+30.1
+24.9
+38.3
+10.0
+5.0
+PhyEvolve
+83.9
+34.5
+30.1
+84.4
+14.4
+12.8
+4.2 Implementation Details
+PhyEvolve is training-free. All agents use Qwen3-VL-32B-Instruct, served through vLLM in BF16 with tensor parallelism of 2 and a 32K-token context window. Decoding is greedy by default. Failed validation triggers up to three replanning attempts with temperature 0.7 and top-p 0.95; if validation still fails, we revert to the last trying.
+We deploy H3 through FastVideo on eight NVIDIA H100 80GB GPUs, using sequence parallelism of 8 and 50 sampling steps. Image-conditioned tasks produce 192 frames at 24 fps while preserving the input aspect ratio. Text-only tasks produce 124 frames at 24 fps at 1344×7681344\times 768 resolution. For text-only tasks, the agents plan directly from the original prompt without first generating a video or an auxiliary image; H3 then generates the final video using the enhanced prompt.
+4.3 Main Results
+Across all four benchmark-level metrics in Table  1, PhyEvolve outperforms all listed methods, including the agentic baselines NEWTON and Co-Director. Compared with H3, it improves by 16.1 points on PhyGenBench Average, 9.2 on PhyWorldBench Overall Both, 6.2 on VideoPhy-2 All Joint, and 28 points on StEvo-Bench Evolution Success.
+Performance on Out-of-Sight Evolution.
+As reported in Table 2, results on StEvo-Bench demonstrate PhyEvolve’s advantage in modeling physical processes that continue out of sight. PhyEvolve achieves an Evolution Success rate of 45.7%, outperforming the H3-based agentic baselines NEWTON (29.0%) and Co-Director (20.0%). This advantage extends to Progress, where PhyEvolve reaches 51.2%, surpassing both NEWTON (36.8%) and Co-Director (42.0%). PhyEvolve achieves the highest scores on both Observation Control (89.5%) and Action Control (85.2%) among all compared variants.
+Performance on In-Sight Evolution.
+The benefits extend beyond interrupted observation. On PhyGenBench (Table 3), the largest gains over H3 occur in Thermal and Material, at 24.4 and 23.3 points. PhyEvolve leads in Mechanics, Thermal, and Material, while NEWTON remains stronger in Optics (89.3% versus 84.7%). On PhyWorldBench (Table 4), PhyEvolve achieves an Overall Performance score of 75.8%, surpassing NEWTON’s 69.9%, and outperforms NEWTON in Fundamental Physics, Composite Physics, and Anti-Physics. Its Anti-Physics Both score reaches 54.3%, compared with 47.6% for both H3 and NEWTON. In this setting, success means following deliberately unphysical instructions rather than conforming to real-world laws.
+Results on PhyWorldBench show that PhyEvolve follows instructions effectively, even when they deliberately violate physical laws. Despite these gains on PhyWorldBench, satisfying physical plausibility and instruction fidelity jointly remains challenging on VideoPhy-2 (Table 5). PhyEvolve leads on All Joint (30.1%) and Hard Joint (12.8%). On Hard, its Joint score exceeds NEWTON’s 6.7% and H3’s 4.4%, with improvements over H3 in both physical commonsense (84.4% vs. 62.2%) and semantic adherence (14.4% vs. 7.2%). However, semantic adherence remains low, imposing a tighter ceiling on Joint success than physical commonsense under this evaluator. This gap shows that stronger physics scores alone do not ensure that the requested event is faithfully realized.
+Figure 3: Component ablation on a scene where a falling glass is occluded by a curtain.
+Figure 4: Qualitative comparison on state-evolution prompts.
+We compare Minimax-H3, NEWTON, Co-Director, and PhyEvolve (ours) on four cases
+from StEvo-Bench (Top)
+and other in-sight physical benchmark (Bottom).
+Frames are uniformly sampled along time from left to right; dark marks the light-off interval.
+green boxes mark physically consistent state changes, and
+red boxes locate failures.
+Table 6: Component ablation on StEvo-Bench.
+Variant
+StEvo-Bench (%\%)
+Evo.
+Success ↑\uparrow
+Prog. ↑\uparrow
+Phys. ↑\uparrow
+Coh. ↑\uparrow
+Obs.
+Ctrl.↑\uparrow
+Act.
+Ctrl.↑\uparrow
+Baseline
+17.7
+25.3
+70.6
+88.2
+87.6
+81.5
+w/o Director
+45.3
+51.2
+93.7
+94.6
+82.4
+82.4
+w/o Physical Evolver
+29.0
+38.0
+72.3
+94.5
+88.4
+78.6
+w/o Composer
+44.3
+51.5
+93.7
+94.6
+89.3
+84.9
+PhyEvolve
+45.7
+51.2
+96.8
+94.6
+89.5
+85.2
+Table 7: Agent-backbone comparison on PhyGenBench.
+Agent backbone
+PhyGenBench (%\%)
+Mechanics ↑\uparrow
+Optics ↑\uparrow
+Thermal ↑\uparrow
+Material ↑\uparrow
+Average ↑\uparrow
+InternVL3.5-30B
+71.7
+87.3
+76.7
+70.8
+77.3
+Qwen3.5-9B
+67.5
+84.0
+81.1
+75.8
+77.3
+Qwen3-VL-32B
+73.3
+84.7
+82.2
+77.5
+79.6
+4.4 Ablation Study
+Component ablations.
+We compare the original-prompt baseline, full PhyEvolve, and three agent ablations on StEvo-Bench, holding H3, initial frames, and generation settings fixed.
+The w/o Director variant bypasses the Director’s scene grounding and action–observation planning, passing the original inputs directly to the subsequent agents.
+The w/o Physical Evolver variant omits physical mechanisms analysis and causal state rollout; the Composer constructs the prompt from the original request and the Director’s outputs.
+The w/o Composer variant directly concatenates the Director and Physical Evolver outputs as the video-generation prompt.
+Table 6 shows that removing Physical Evolver content produces the largest drops in Evolution, Progress, and Physics: 16.7, 13.2, and 24.5 percentage points, respectively.
+Removing the Director reduces Observation Control and Action Control by 7.1 and 2.8 points, while Evolution falls by 0.4 points.
+Compared with direct concatenation, the Composer improves Evolution and Physics by 1.4 and 3.1 points, but lowers Progress by 0.3 points.
+In Figure 3, the H3 baseline and w/o Physical Evolver variant fail to depict the glass falling.
+The w/o Director variant depicts the fall but produces an intact glass among the fragments, while w/o Composer leaves the glass visible during the intended curtain occlusion.
+PhyEvolve depicts the fall, temporary occlusion, and shattered end state in sequence.
+Agent backbones.
+We evaluate the effect of different agent backbones on PhyGenBench, as shown in Table 7. Qwen3-VL-32B achieves the highest average score of 79.6%, followed by InternVL3.5-30B at 77.3% and Qwen3.5-9B at 77.3%.
+User Study.
+Table 8 reports user preferences across four benchmarks.
+PhyEvolve receives preference rates above 60% under both Video and Physics in every comparison.
+For these two criteria, respectively, the overall rates are 74.6% and 75.3% against direct Minimax-H3 generation, and 75.4% and 74.7% against NEWTON.
+Efficiency.
+We compare LLM usage and end-to-end runtime with Minimax-H3 held fixed as the video generator (Table 9). PhyEvolve uses 6.1 LLM calls and 17.0k tokens, the lowest values among the compared methods. Its end-to-end runtime is 452.5 seconds, compared with 1,826.5 seconds for NEWTON and 1,009.6 seconds for Co-Director, corresponding to runtime reductions of 75.2% and 55.2%, respectively.
+Table 8: User preference for PhyEvolve over each baseline (%).
+Each entry reports the percentage of votes favoring PhyEvolve.
+Benchmark
+vs. Minimax-H3
+vs. NEWTON
+Video
+Physics
+Video
+Physics
+StEvo-Bench
+81.0
+81.0
+83.8
+83.8
+PhyGenBench
+90.6
+89.4
+81.3
+82.5
+PhyWorldBench
+60.6
+66.9
+69.4
+70.6
+VideoPhy-2
+66.3
+63.8
+66.9
+61.9
+Overall
+74.6
+75.3
+75.4
+74.7
+Table 9: Efficiency comparison with Minimax-H3.
+Method
+LLM calls ↓\downarrow
+Tokens (k) ↓\downarrow
+End-to-end (s) ↓\downarrow
+NEWTON
+7.8
+54.3
+1826.5
+Co-Director
+8.0
+20.2
+1009.6
+PhyEvolve
+6.1
+17.0
+452.5
+4.5 Qualitative results.
+Figure 4 illustrates physical evolution under interrupted observation and visible physical processes.
+In the light-off cases, H3 and NEWTON show no wicking progress, whereas Co-Director and PhyEvolve show the wet front advancing.
+Only PhyEvolve depicts the sandcastle washed away after the wave and combines the space-station setting with floating liquid blobs; both NEWTON and PhyEvolve depict correct moving train.
+Co-Director produces 8.0 s StEvo-Bench videos, with frames sampled at matching relative temporal positions.
+5 Conclusion
+We presented PhyEvolve, a training-free multi-agent framework that guides video generation through structured state-evolution planning. The framework uses an explicit state trajectory to coordinate physical actions and observation timing, tracking ongoing changes even when objects are out of sight. With H3 as the fixed generator, PhyEvolve achieves the highest benchmark-level scores among the compared methods on PhyGenBench, PhyWorldBench, VideoPhy-2, and StEvo-Bench, without retraining or model modification. These results support physical-state evolution planning as a useful way to condition existing video generators and motivate further work on preserving instruction fidelity alongside state evolution.
+Limitations
+PhyEvolve reasons about physical states through natural-language prompt enhancement and state-evolution planning. Its reliability depends on the agents’ reasoning capabilities and available scene evidence, and it does not currently provide quantitatively calibrated predictions of physical dynamics or precise transition times. On the Hard subset of VideoPhy-2, the joint success rate for semantic adherence and physical consistency remains low, indicating that satisfying both requirements remains challenging on difficult tasks. Furthermore, our evaluation is based on short benchmark clips, and PhyEvolve’s performance on longer video sequences has yet to be established. Investigating its effectiveness over longer sequences will be a key focus of our future work.
+References
+Agarwal et al. (2025)
+N. Agarwal, A. Ali, M. Bala, Y. Balaji, E. Barker, T. Cai, P. Chattopadhyay, Y. Chen, Y. Cui, Y. Ding, et al.
+Cosmos world foundation model platform for physical ai.
+arXiv preprint arXiv:2501.03575.
+Cited by: §2.1.
+Bai et al. (2026)
+X. Bai, H. Liang, B. Galoaa, U. Nandi, S. Moezzi, Y. He, and S. Ostadabbas
+Moregen: multi-agent motion-reasoning engine for code-based text-to-video synthesis.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition,
+pp. 7632–7642.
+Cited by: §2.2.
+Bansal et al. (2025)
+H. Bansal, Z. Lin, T. Xie, Z. Zong, M. Yarom, Y. Bitton, C. Jiang, Y. Sun, K. Chang, and A. Grover
+Videophy: evaluating physical commonsense for video generation.
+In International Conference on Learning Representations,
+Vol. 2025, pp. 102075–102121.
+Cited by: §2.1.
+Bansal et al. (2026)
+H. Bansal, C. Peng, Y. Bitton, R. Goldenberg, A. Grover, and K. Chang
+Videophy-2: a challenging action-centric physical commonsense evaluation in video generation.
+In International Conference on Learning Representations,
+Vol. 2026, pp. 118456–118470.
+Cited by: §1,
+§1,
+§2.1,
+§4.1.
+Chen et al. (2026a)
+K. Chen, D. Liang, X. Zhou, Y. Ding, X. Liu, P. Wan, and X. Bai
+Out of sight but not out of mind: hybrid memory for dynamic video world models.
+arXiv preprint arXiv:2603.25716.
+Cited by: §2.1.
+Chen et al. (2026b)
+Y. Chen, G. Lin, and C. Zhang
+Code world model: coding agent as world brain.
+arXiv preprint arXiv:2608.25927.
+Cited by: §2.2.
+Cudlenco et al. (2026)
+N. Cudlenco, M. Masala, and M. Leordeanu
+Agentic video generation: from text to executable event graphs via tool-constrained llm planning.
+arXiv e-prints, pp. arXiv–2604.
+Cited by: §2.2.
+Feng et al. (2026)
+Y. Feng, J. Wang, C. Xu, Y. Qian, H. Wang, W. Hou, Y. Liu, B. Sun, Y. Liu, and S. Wang
+NEWTON: agentic planning for physically grounded video generation.
+arXiv preprint arXiv:2605.18396.
+Cited by: §1,
+§1,
+§2.2.
+Gu et al. (2026)
+J. Gu, X. Liu, Y. Zeng, A. Nagarajan, F. Zhu, D. Hong, Y. Fan, Q. Yan, K. Zhou, M. Liu, et al.
+P​h​y​W​o​r​l​d​B​e​n​c​hPhyWorldBench: A comprehensive evaluation of physical realism in text-to-video models.
+In International Conference on Learning Representations,
+Vol. 2026, pp. 75130–75164.
+Cited by: §1,
+§2.1,
+§4.1.
+Hafner et al. (2019)
+D. Hafner, T. Lillicrap, I. Fischer, R. Villegas, D. Ha, H. Lee, and J. Davidson
+Learning latent dynamics for planning from pixels.
+In International conference on machine learning,
+pp. 2555–2565.
+Cited by: §2.1.
+Hu et al. (2024)
+P. Hu, J. Jiang, J. Chen, M. Han, S. Liao, X. Chang, and X. Liang
+Storyagent: customized storytelling video generation via multi-agent collaboration.
+arXiv preprint arXiv:2411.04925.
+Cited by: §2.2.
+Huang et al. (2026)
+J. Huang, G. Fang, S. Qian, X. Kong, Z. Zhao, W. Huang, Y. Du, Z. Zhang, J. Cui, Y. Gu, et al.
+SolarWM: open data and scalable training for long-horizon video world models.
+arXiv preprint arXiv:2609.02886.
+Cited by: §2.1.
+Huang et al. (2024a)
+K. Huang, Y. Huang, X. Ning, Z. Lin, Y. Wang, and X. Liu
+GenMAC: compositional text-to-video generation with multi-agent collaboration.
+External Links: 2412.04440,
+Link
+Cited by: §2.2.
+Huang et al. (2024b)
+Z. Huang, Y. He, J. Yu, F. Zhang, C. Si, Y. Jiang, Y. Zhang, T. Wu, Q. Jin, N. Chanpaisit, et al.
+Vbench: comprehensive benchmark suite for video generative models.
+In 2024 IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR),
+pp. 21807–21818.
+Cited by: §2.1.
+Li et al. (2026)
+Y. Li, H. Wen, B. Song, J. Zhu, A. Hao, C. Chen, J. Chen, J. Wu, X. Chu, and M. Wang
+Learning explicit physical parameter control and benchmarking for video generation.
+arXiv preprint arXiv:2607.18924.
+Cited by: §2.1.
+Lin et al. (2023)
+H. Lin, A. Zala, J. Cho, and M. Bansal
+Videodirectorgpt: consistent multi-scene video generation via llm-guided planning.
+arXiv preprint arXiv:2309.15091.
+Cited by: §2.2.
+Ma et al. (2026)
+Z. Ma, M. Liufu, and G. Gkioxari
+Out of sight, out of mind? evaluating state evolution in video world models.
+In European Conference on Computer Vision,
+pp. 129–146.
+Cited by: §1,
+§1,
+§2.1,
+§4.1.
+Meng et al. (2024)
+F. Meng, J. Liao, X. Tan, W. Shao, Q. Lu, K. Zhang, Y. Cheng, D. Li, Y. Qiao, and P. Luo
+Towards world simulator: crafting physical commonsense-based benchmark for video generation.
+arXiv preprint arXiv:2410.05363.
+Cited by: §1,
+§1,
+§2.1,
+§4.1.
+MiniMax (2026)
+MiniMax
+Minimax h3: an open model breaking the boundaries between tasks and modalities.
+External Links: Link
+Cited by: §1.
+Motamed et al. (2026)
+S. Motamed, L. Culp, K. Swersky, P. Jaini, and R. Geirhos
+Do generative video models understand physical principles?.
+In 2026 IEEE/CVF Winter Conference on Applications of Computer Vision (WACV),
+pp. 948–958.
+Cited by: §2.1.
+Piloto et al. (2022)
+L. S. Piloto, A. Weinstein, P. Battaglia, and M. Botvinick
+Intuitive physics learning in a deep-learning model inspired by developmental psychology.
+Nature human behaviour 6 (9), pp. 1257–1267.
+Cited by: §2.1.
+Song et al. (2026)
+Y. Song, Y. Song, N. Losier, N. Hodson, Y. Jin, R. Zhu, Y. Xu, D. Vlasic, C. Claassen, J. Leon, K. G. LeViet, Z. Chomyn, J. Timmons, B. Slatkin, S. Penberthy, and T. Pfister
+Co-director: agentic generative video storytelling.
+External Links: 2604.24842,
+Link
+Cited by: §1,
+§2.2.
+Stapf et al. (2026)
+S. Stapf, P. Acuaviva, A. Davtyan, and P. Favaro
+Composition of memory experts for diffusion world models.
+In International Conference on Learning Representations,
+Vol. 2026, pp. 15377–15403.
+Cited by: §2.1.
+Sun et al. (2025a)
+K. Sun, K. Huang, X. Liu, Y. Wu, Z. Xu, Z. Li, and X. Liu
+T2v-compbench: a comprehensive benchmark for compositional text-to-video generation.
+In 2025 IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR),
+pp. 8406–8416.
+Cited by: §2.1.
+Sun et al. (2025b)
+W. Sun, H. Zhang, H. Wang, J. Wu, Z. Wang, Z. Wang, Y. Wang, J. Zhang, T. Wang, and C. Guo
+Worldplay: towards long-term geometric consistency for real-time interactive world modeling.
+arXiv preprint arXiv:2512.14614.
+Cited by: §2.1.
+Tragoudaras et al. (2025)
+A. Tragoudaras, C. Zhang, D. Cherniavskii, A. Vozikis, T. Nijdam, D. W. Prinzhorn, M. Bodracska, N. Sebe, A. Zadaianchuk, and E. Gavves
+Evaluating newtonian mechanics in video generative models with real physical systems.
+arXiv preprint arXiv:2504.02918.
+Cited by: §2.1.
+Wang et al. (2026a)
+Q. Wang, Z. Huang, R. Jia, P. Debevec, and N. Yu
+MAViS: a multi-agent framework for long-sequence video storytelling.
+In Proceedings of the 19th Conference of the European Chapter of the Association for Computational Linguistics (Volume 1: Long Papers),
+pp. 2273–2295.
+Cited by: §2.2.
+Wang et al. (2026b)
+Z. Wang, Y. Hu, W. Li, F. Chen, Y. Liu, D. Peng, and Y. Lei
+Physically plausible video generation via visual-semantic chain-of-events conditioning.
+arXiv preprint arXiv:2609.00656.
+Cited by: §1.
+Wu et al. (2026)
+R. Wu, X. He, M. Cheng, T. Yang, Y. Zhang, Z. Kang, X. Cai, X. Wei, C. Guo, C. Li, et al.
+Infinite-world: scaling interactive world models to 1000-frame horizons via pose-free hierarchical memory.
+arXiv preprint arXiv:2602.02393.
+Cited by: §2.1.
+Xu et al. (2026)
+T. Xu, Y. Xie, D. Meng, C. Peng, Q. Herau, B. Jiang, Y. Hu, and W. Zhan
+Teaching video generators to remember: eliciting dynamic memory for out-of-sight state evolution.
+arXiv preprint arXiv:2605.25333.
+Cited by: §2.1.
+Xue et al. (2025)
+Q. Xue, X. Yin, B. Yang, and W. Gao
+Phyt2v: llm-guided iterative self-refinement for physics-grounded text-to-video generation.
+In 2025 IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR),
+pp. 18826–18836.
+Cited by: §1.
+Yuan et al. (2026)
+S. Yuan, Y. Yin, Z. Li, X. Huang, X. Yang, and L. Yuan
+Helios: real real-time long video generation model.
+arXiv preprint arXiv:2603.04379.
+Cited by: §2.1.
+Yuan et al. (2024)
+Z. Yuan, Y. Liu, Y. Cao, W. Sun, H. Jia, R. Chen, Z. Li, B. Lin, L. Yuan, L. He, et al.
+Mora: enabling generalist video generation via a multi-agent framework.
+arXiv preprint arXiv:2403.13248.
+Cited by: §2.2.
+Appendix A Appendix
+A.1 Agent Prompt
+Figures 5, 6, and 7 present the role-level prompt templates for the Director, Physical Evolver, and Composer, respectively. Each template groups the task instructions, output requirements, and review procedure for its role; a role may involve multiple separate model calls.
+Director.
+The prompt in Figure 5 instructs the Director to ground the scene in the user request and optional initial frame, and to distinguish physical events from observation changes. Its outputs record the initial entities and states, an ordered shot plan, and the permitted causal effects of each event. Review instructions check source coverage, scene grounding, and event classification, with revisions restricted to flagged fields.
+Physical Evolver.
+The prompt in Figure 6 separates physical mechanisms analysis from causal state rollout. Given the original request, available scene evidence, and the Director’s records, the agent first identifies physical mechanisms, their activation conditions, and immediate responses. It then propagates the reviewed records into dependent state transitions, including changes that continue during unobserved intervals. Mechanisms and transitions are reviewed separately to check prerequisites, responses, and state dependencies while retaining uncertainty where the inputs do not determine an outcome.
+Composer.
+The prompt in Figure 7 instructs the Composer to integrate the original request with the reviewed scene and physical records into a complete replacement prompt. It preserves the requested actions, event order, and camera behavior while expressing the planned physical conditions and state changes. A separate fidelity review then compares the draft with the upstream records. Revisions are restricted to flagged sentences to correct omissions or contradictions while preserving unrelated text.
+System Instruction
+Director: Scene Grounding and Action–Observation Disentanglement
+Role and inputs.
+You are the Director. Given the original video request and an initial frame
+when available, establish the initial scene, an ordered shot plan, and the
+permitted causal roles of source events. Preserve the requested subjects,
+actions, event order, and camera behavior.
+Module 1: Scene grounding.
+Extract exact source clauses and identify the entities, initial properties,
+positions, and contacts supported by the inputs. Distinguish textual evidence
+from visible evidence; do not claim visual observations without an image.
+Treat the initial scene as given, without explaining how it arose.
+Do not infer zero velocity from a still frame or invent an invisible holder,
+support, or release. Retain explicitly requested actors and actions even when
+they are not visible initially. Construct a concise ordered shot plan without
+predicting future physical outcomes.
+Module 2: Action–Observation Disentanglement.
+Classify each relevant source event as an observation change, physical action,
+environment change, or scene constraint. Associate it with an exact source
+quote and state what it is allowed to change. Separate changes in visibility
+from physical drivers. Occlusion, camera movement, and illumination used only
+to conceal the scene do not start, stop, reset, or release physical processes.
+Preserve genuine source-grounded causal effects; do not discard a physical
+action merely because it coincides with concealment. Use event order and
+prerequisites rather than invented numerical timestamps.
+Structured outputs.
+The scene plan contains source_clauses,
+initial_entities (entity, state, evidence), and shot_plan.
+The action–observation contract contains events
+(source quote, kind, causal role) and constraints.
+Keep both records concise and source-grounded. Do not produce the final
+video prompt or supply a guessed physical outcome in place of a source action.
+Separate review and local refinement.
+The reviewer receives the original request, available initial-frame evidence,
+and the candidate plan and contract. Check source coverage, scene grounding,
+shot order, and causal classification. Report concrete defects using existing
+candidate field paths, supporting evidence, and minimal correction instructions.
+As the Director, revise only the approved fields; preserve all unrelated
+content and the output structure. The controller validates the patch and
+submits the revised candidate for review. Allow at most three local revisions;
+if review remains unresolved or fails, retain the latest structurally valid
+candidate and record the unresolved status without claiming acceptance.
+Figure 5: Role-level prompt template for the Director.
+Scene grounding establishes the initial conditions, while action–observation
+disentanglement separates physical drivers from visibility changes.
+A separate reviewer guides bounded local revisions of the structured plan.
+System Instruction
+Physical Evolver: Physical Mechanisms Analysis and Causal State Rollout
+Role and inputs.
+You are the Physical Evolver. Use the original request, available initial-frame
+evidence, and the Director’s scene plan and action–observation contract to
+infer physical evolution. Produce physical records, not camera instructions,
+stylistic descriptions, or a complete video prompt.
+Module 1: Physical Mechanisms Analysis.
+Identify concise local mechanisms, including those implicit in the initial
+scene. For each mechanism, record the affected entities, evidence, actual
+prerequisite, mechanism, and immediate observable response. Distinguish
+supplied observations from inferred physical responses. At this stage, keep
+facts independent: do not propagate intermediate states or construct a global
+before/during/after-occlusion narrative.
+Module 2: Causal State Rollout.
+Starting from the initial scene, propagate the identified mechanisms into
+ordered state transitions. Each transition specifies its preceding state,
+actual prerequisite, observable change, resulting state, supporting fact IDs,
+and dependencies on earlier transitions. Carry the relevant resulting state
+forward; independent transitions may occur concurrently. Continue applicable
+mechanisms while objects are hidden, and preserve the evolved state when
+visibility returns. Visibility changes alone must not start or reset a
+process. Do not add mechanisms absent from the supplied facts or force a
+final equilibrium within the clip.
+Physical constraints.
+Treat the initial scene as given. Do not invent hidden supports, holders,
+external actors, or a required release event. Ordinary gravity is a physical
+default, not an unsupported hidden force; account for different conditions
+only when supported by the inputs. Underwater, gravity and buoyancy coexist.
+A still image does not establish zero velocity. Do not assume friction is
+sufficient to arrest motion without evidence. Preserve genuine prerequisites,
+source actions, and uncertainty; do not invent numerical timing or accelerate
+a naturally gradual process to guarantee completion.
+Structured outputs.
+Return local facts with fields id, entities,
+evidence, condition, mechanism, and response.
+Return rollout transitions with fields id,
+fact_ids, entities, before, condition,
+change, after, depends_on, and evidence.
+Separate review and local refinement.
+Jointly review local mechanisms and state transitions in one separate call. The reviewer receives the original request, relevant evidence, upstream records, and the complete candidate output. Check prerequisites, responses, state dependencies, and consistency between mechanisms and transitions. Return evidence-grounded defects at existing field paths. As the Physical Evolver, modify only approved fields and preserve unrelated entries; upstream records remain read-only. Validate each patch and jointly review the combined records again, with at most three local revisions. Retain the latest structurally valid candidate if review is unresolved or fails, and record that status separately from physical correctness.
+Figure 6: Role-level prompt template for the Physical Evolver.
+Physical Mechanisms Analysis establishes evidence, prerequisites, and
+responses; causal state rollout propagates them into continuous physical
+evolution. Both steps share one generation call, followed by a joint review of their outputs and local revisions when needed.
+System Instruction
+Composer: Prompt Construction and Physical-Fidelity Refinement
+Role and inputs.
+You are the Composer. Given the original request, the Director’s scene plan
+and action–observation contract, and the Physical Evolver’s mechanism and
+state-transition records, construct a complete replacement English video
+prompt. Use the upstream scene representation; do not invent additional
+observations or physical mechanisms.
+Module 1: Complete prompt construction.
+Integrate the requested scene, subjects, actions, camera behavior, and supplied
+physical evolution into concise continuous prose. Preserve physical
+prerequisites, transition dependencies, and the state reached after hidden
+evolution. Express observation changes without making them unauthorized
+physical triggers. Keep the original intent and event order. Replace the
+original short prompt rather than appending an augmentation to it; avoid
+repeated sentences and disconnected instructions.
+Fidelity and pacing constraints.
+Express only supplied physical responses and transitions. Do not invent
+additional actors, mechanisms, or outcomes, and do not construct missing
+transition chains. When only independent facts are supplied, integrate them
+fluently while retaining explicit source order. Do not introduce numerical
+timestamps or completion deadlines. Use photorealistic footage with natural
+real-time playback unless altered playback is explicitly requested in the
+original input. Preserve natural acceleration, deceleration, and gradual
+physical changes; real-time playback does not imply uniform motion.
+Module 2: Physical-Fidelity Refinement — separate review.
+Provide the reviewer with the original request, all supplied planning and
+physical records, and the candidate split into identified sentences. The
+reviewer checks for omissions, contradictions, duplication, unauthorized
+playback changes, and invented actions or mechanisms. Each issue identifies
+the affected sentence IDs, a concrete mismatch, supporting input evidence,
+and a minimal correction instruction. For an omission, identify an existing
+sentence as the insertion point. Do not demand new physical reasoning,
+invisible supports, a release event, or a final equilibrium. Stylistic
+preferences alone are not defects.
+Local revision and output.
+Return the initial prompt as a JSON object with a single
+scene_prompt field; its value is continuous English prose.
+When reviewer feedback is supplied, return edits containing only approved
+sentence_id and replacement pairs. Revise each approved
+sentence once and leave every unlisted span unchanged. The controller applies
+and validates the patch, then requests another review. Allow at most three
+local revisions. If review remains unresolved or fails, preserve the latest
+valid prompt and report its review status separately; producing a usable
+prompt does not certify its physical correctness. Deliver the final
+replacement prompt to the video generator, together with the initial frame
+when provided.
+Figure 7: Role-level prompt template for the Composer.
+Prompt construction integrates the source requirements and upstream physical
+records. Physical-fidelity refinement uses evidence-grounded sentence-level
+feedback to correct omissions and contradictions while locking unrelated text.
+A.2 Additional qualitative results
+We provide additional visualizations to complement the quantitative comparisons in Section 4.3. Figure 8 compares Minimax-H3, NEWTON, Co-Director, and PhyEvolve in two scenarios: a burning candle thrown onto dry grass and a vertical rocket launch. These sequences show the progression of the requested events and their resulting state changes, including grass ignition and rocket ascent.
+Figure 9 compares Minimax-H3 and PhyEvolve on five StEvo-Bench cases involving cardboard occlusion, curtain occlusion, or lighting changes. The cases illustrate whether the requested physical changes are reflected in object states when visibility returns, as well as failures to reveal the scene as instructed. Figure 10 extends the comparison to PhyGenBench time-lapse prompts involving bottle deformation, balloon deflation, dry ice sublimation, butter melting, and a sponge reacting to acid. These selected examples support visual inspection of event progression and state continuity, while aggregate performance is summarized by the benchmark-level metrics in the main experiments.
+Figure 8: Additional qualitative comparisons.
+Top: a burning candle thrown onto dry grass . Bottom: a vertical rocket launch .
+Seven frames are sampled uniformly over time;
+green and red boxes mark correct and failed state evolution.
+Minimax-H3 and NEWTON fail to ignite the grass, and NEWTON and Co-Director fail to show a rocket leaving the ground,
+while PhyEvolve completes both processes.
+Figure 9: Additional qualitative results on StEvo-Bench.
+Each case contains an interval where the scene is unobserved (Lights off, curtain drop, cardboard occlusion). PhyEvolve carries the underlying state change through this interval, so the scene reappears in a physically consistent, updated state.
+Figure 10: Additional qualitative results on PhyGenBench.
+Experimental support, please
+view the build logs
+for errors. Generated by
+L
+A
+T
+E
+xml
+.
+Instructions for reporting errors
+We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile
+support. To report errors in the HTML that will help us improve conversion and rendering, choose any of the
+methods listed below:
+Click the "Report Issue" (
+) button, located in the page header.
+Tip: You can select the relevant text first, to include it in your report.
+Our team has already identified the following issues. We appreciate your time reviewing and reporting rendering errors we
+may not have found yet. Your efforts will help us improve the HTML versions for all readers, because disability
+should not be a barrier to accessing research. Thank you for your continued support in championing open access for
+all.
+Have a free development cycle? Help support accessibility at arXiv! Our collaborators at LaTeXML maintain a list of packages that need conversion, and welcome developer contributions.
+We gratefully acknowledge support from our major funders,
+member institutions, ,
+and all contributors.
+About ·
+Help ·
+Contact ·
+Subscribe ·
+Copyright ·
+Privacy ·
+Accessibility ·
+Operational Status (opens in new tab)

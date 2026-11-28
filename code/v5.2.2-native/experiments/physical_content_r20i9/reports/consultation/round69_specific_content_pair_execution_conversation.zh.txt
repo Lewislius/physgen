@@ -1,0 +1,29 @@
+===== IT9_round69_specific_reasoning_execution.zh.txt =====
+第69轮：新的真实结果要求继续改执行，而非把已写候选当定稿。你也要提出具体有效设计并批判我的方案，不只审核。
+
+B预定同权重16：normal SA3.25/PC4.00/Joint5；off3.00/4.00/J3；新完成Rswapped3.1875/4.00/J5。正常vs换R仅VP038的SA多1分，其余15同；PC三胜三负十同，均值相同。错误R相对off仍拿到大部分SA/Joint收益，因此目前不能证明正确内容的额外价值。前3组视频我已逐帧看：VP002两种R都弯，VP004两种R都材料发白/裂开但无清楚受弯，VP005两种R都双位置淡化重影，尚不等于全部16已看或视频相同。
+
+还要纠正68两点：PyTorch非重入checkpoint不要求输入requires_grad=True。已真实hook增强块Q投影：checkpoint开时前向2次、反向后4次；关时2次→2次，且全模型梯度相同。不要给冻结源状态凭空加死梯度。source_mean使所有V相同，则softmax权重行和为1，A@V必为同一均值，与K/Q无关（只余舍入误差）；不能说key还决定这一read。它不证明原始C无信息，但能测选择性读取是否有收益。native词标签在已有matched_evidence中与完整R split逐个原样匹配，含标点，不擅自去标点重切缓存。
+
+新的根源：当前同一read既进逐token FFN条件差分，也通过norm(h+read)-norm(h)改native Q。即使read是所有位置相同的通用c，这两项仍是h相关修正；故可以靠通用R而非本条因果内容获益。完整R和c_i查询替换解决提取与定位，但并不能封住这个具体执行旁路。
+
+我提出新的执行候选，请严厉批判。保留已实现完整R prefinal双向增强与native c_i查询，替换直接FFN差分和当前Q调制为一个“物理关联模块”：每个位置读完整R得到r_i，再形成仅由两处物理读取共同决定的补充注意力分数：
+
+    q_R,i = A_l(norm(r_i))
+    k_R,j = B_l(norm(r_j))
+    logits_ij = q_native,i @ k_native,j / sqrt(d_head)
+                + q_R,i @ k_R,j / sqrt(d_head)
+    out = softmax(logits) @ V_native
+
+是原生真实video self-attn同一个softmax，V/O仍原生，物理不另生成h残差/FFN输入或视觉值。所有投影全宽3072，分24个原生128维head，不降到64。R侧无额外video RoPE，否则共同r被位置旋转后又能制造无内容的位置先验；原生Q/K仍原生video RoPE。A/B各深度独立。read在0/7/14/21/28的原生caption之后取得，在下一真实block1/8/15/22/29进入同一个native self-attn（与目前next-block关联布局一致，不偷偷说同层已经注入）。五处同构。
+
+关键与旧PWCA/DTQK区别：旧(q+Δq)(k+Δk)有q·Δk及Δq·k交叉项，即使物理共同向量也能利用视觉h改写。新补充分数只有q_R·k_R，没有物理与视觉q/k交叉项。若所有r_i=c，则补充score对每一行的所有j相同，softmax天然不变，不能用共同read给整幅视频作通用修正。这不是输出gate/clamp或压低物理幅度；物理关系分数可学习任意强度。也不能说“天然不伤画质”：错关联仍可伤形体、颜色，必须实看。即使通过这个不变性，仍可能从共享R词汇学到随h而变的公共基底，不能保证所有正确/错误内容可辨问题都解决；请分析还缺什么真正必要的内容作用。
+
+实现/初始化必须实际可行：
+1. 不能继续V=N*E(C)、E=0再让q_R,k_R都依赖read，否则双线性支路死梯度。候选改为source V=V_l(N_R+E_l(C_R))，E仍零；原生R语言语义从首步可用，只进入关联分数，不直接写h。A_l零初始化，B_l从对应实际注入层的native self-attn K初始化（含实际原生norm依据）；norm(r)用普通特征归一化，不设输出幅度限制。第一步A学习、第二步reader/E、第三步Qwen增强得到信号；比旧E首步慢2步，但不再是“独立系数+自由视觉写入”。或者你提出同样不死梯度、更直接用Qwen的初始化，必须避免又引入通用参考差分旁路。
+2. 不显式存N_video² bias。Wan head_dim128，用concat([q_native,q_R],[k_native,k_R])让Flash做同一softmax，V尾补零到256，输出取回前128维；softmax_scale必须仍1/sqrt128，而非默认1/sqrt256。原生q/k先RoPE，物理部分后拼且不RoPE。
+3. head128→256会有算法舍入差异。为初始严格native，用真实native128输出 + guided256输出 − zero-physical-reference256输出；两路参考都保留应有梯度，不detach原生路径。这会增加5层的两次head256 attention成本，但删去5套私有FFN及其两次响应，也去掉MQ foundation反向。给量级计算，不编峰值/耗时。
+4. 为避免共同r产生的row-constant在BF16中引入伪差，可用k_R,j-k_R,ref，ref是任一固定key，例如第0个token的物理key。这只减去每行相同项，数学上不改softmax，不是对R硬零均值/输出gate，也不把第0个视频位置当物理锚。共同r时keys差严格0。若你认为这仍与用户约束冲突或不必要，要明确反对。不要引入新任意中间变量。
+
+请回答：这是否比刚写的private-FFN候选更直接针对common read旁路？哪些计算可表达真实接触/保持连接/前后结果关系，哪些只是相关性？对有空间/时间区分的完整R条件，是否有足够主动增强能力而非单纯调小？旧QK同族的负证据如何区分，需哪些已在跑的控制支持取舍？是否有比此更有效且满足边界的一条设计？禁止只把源均值硬减掉、强迫错误R变差、添加wrong margin/teacher/RGB/轨迹/slot、恢复旧local execution或任意free visual MLP。不要称xx算子，不叫网络模块，不预排多个正式版本，最大IT10。先讨论，不提交新设计。
+

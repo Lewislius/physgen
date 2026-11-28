@@ -1,0 +1,11 @@
+先修正：C失败可以是接口、LoRA耦合、时序绑定/泛化不足，不是只剩source公共统计；共享基底不是执行安全。request-only且R空就是off，不重复生成；swap同分也不能单独删R，先看真实视频和条件改变。
+
+**时间系数候选：拒绝作为下一版主模块。** 现有time_query已把时间进度与LN(h)相乘，q能表达内容×时间；新增\(B_{ij}\)只由\(H_j\)和progress决定，是外生先验，主要学“条件早、结果晚”的平均节奏。R常是必要性/机制描述，不是视频时间脚本；无相位标签，1600/400下mu/kappa容易公共化。kappa无clamp可让后段突然切词，造成跳变/新物体冒出；V趋同时B几乎无效，未触及根因。B首步无梯度，你说得对。它可作已有注意力权重的诊断记录，不新增模块、不正式加入。
+
+我仍选“新预训练逐词提取+C”作首个受控候选，但不是最终。A当前PC3.60低于native3.625，私有FFN未证明PC收益；但五层矩阵变化1.5%–1.9%、cosine≈0.9998，不能把A失败归因大幅视觉基底漂移。C的优势是可归因，不是安全；C失败也可能是接口/LoRA耦合/时序泛化，不能只归公共R。A/C仍等16。
+
+若16显示源被用但过程仍静态，我唯一愿加的是**Q/K-only交互残差**，不加私有FFN：五站独立，每站取原block输入\(h_0\)，\(r\)来自完整R逐词读出；\(a_0=\mathrm{LN}_\phi(h_0)(1+scale)+shift\)，\(a_r=\mathrm{LN}_\phi(h_0+r)(1+scale)+shift\)；\(Q_0,K_0=a_0W_Q/W_K\)，\(Q_r,K_r=a_rW_Q/W_K\)；V/O用同一当前native投影，V两路相同；\(\Delta=[\mathrm{Attn}(Q_r,K_r,V)-\mathrm{Attn}(Q_0,K_0,V)]W_O\)，加到原生self-attn输出后、caption前。\(W_Q/W_K\)从同层原生初始化，r=0时Δ=0；只学Q/K残差或LoRA，V/O/FFN原生。它让R改变视频token间读谁，可能帮助对象数量/接触传播，不是第二视觉基底、不是未来S。成本约每站Q/K 18.9M全参或LoRA更小，8190 tokens需FP32 Q/K实测。最强反例：Δ学成全局attention平移/鬼影，复制/混合相邻token，PC升但主体/边缘坏；或只强化已有物体。若16未显示源被用，不加；加了无normal优于off/mean，删。
+
+**R-only/target+R：主recipe改为R-only执行值。** VP046的socket在caption，native caption→h→q仍可提供定位；target+R会把request藏进每个R词，正是公共捷径。target request只经caption/native h进入，不进K/V/query值。swap固定target caption/time/noise，只换完整R及对应native词锚点。若出现明确指代错误，只跑一个固定request+R对照recipe，不按样本fallback；输出仍只取R词行、K/V只R词，不声称隔离。caption Q/K-only r16仍只作可关闭可选，必须有caption-off。
+
+**最强反例**：R-only逐词query塌成公共总结，C把原生FFN推成全局偏移；caption Q/K压倒R；Q/K残差产生鬼影；normal仍不优于off/mean，VP003仍手撑倒立、VP019不落地、VP045无绕绳升帆、VP046仍无套筒。此时拒绝，不靠门控/限幅/更强CFG。等16；未过完整40 PC≥3.9、SA≥3.25、Joint≥13及画面/过程，不跑600/HARD180。

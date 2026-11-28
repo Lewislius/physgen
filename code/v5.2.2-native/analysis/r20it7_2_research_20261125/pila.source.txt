@@ -1,0 +1,1543 @@
+URL: https://arxiv.org/html/2606.04737
+Physics-Informed Video Generation via Mixture-of-Experts Latent Alignment
+Report GitHub Issue
+×
+Title:
+Content selection saved. Describe the issue below:
+Description:
+Submit without GitHub
+Submit in GitHub
+arXiv is now an independent nonprofit!
+Learn more
+×
+Back to arXiv
+Why HTML?
+Report Issue
+Back to Abstract
+Download PDF
+Abstract
+1 Introduction
+2 Related Works
+2.1 Data-driven general purpose video generation
+2.2 Explicit physics constrained video generation
+2.3 Physics-informed video generation with implicit constraints
+3 Methodology
+Overview.
+3.1 Physical Interface Encoding and Expert Routing
+3.2 Physics-Structured Residual Modeling
+3.3 Physics-to-Latent Flow Alignment
+Attribute-to-flow correction.
+Training objective.
+4 Experiments
+4.1 Experimental Setup
+4.2 Implementation Details
+4.3 Comparison with State-of-the-Art
+4.4 Ablation Studies
+Main component ablations.
+Quality-Efficiency Trade-off Study.
+4.5 Analysis of Learned Components
+5 Conclusion
+References
+A Additional Method Details
+A.1 AFE Field Construction
+A.2 LPMER Routing Details
+A.3 Interpretation of Category-Specific Residual Constraints
+1. Rigid Body.
+2. Elastic.
+3. Fluid.
+4. Compressible Flow.
+5. Phase Change.
+6. Collision.
+7. Thermal.
+8. Optical.
+Unified interpretation.
+B Training Details
+B.1 Training Dataset and Physical-Category Relabeling
+B.2 Implementation Details
+B.3 Training Procedure
+C Additional Experiment Details and Analysis
+C.1 Supplementary Ablation Analysis
+C.2 Qualitative evidence.
+C.3 Baseline Details
+D Limitations and Discussions
+License: CC BY 4.0
+arXiv:2606.04737v1 [cs.CV] 03 Jun 2026
+Physics-Informed Video Generation via Mixture-of-Experts Latent Alignment
+Cong Wang
+Affiliation: UCAS
+Hanxin Zhu
+Jiayi Luo
+Affiliation: ZGCA
+Affiliation: BUAA
+Yonglin Tian
+Xiaoqian Cheng,  Peiyan Tu,  Xin Jin,  Long Chen,  Zhibo Chen
+Affiliation: ZGCA
+Affiliation: USTC
+Affiliation: ZJU
+Affiliation: EIT
+[0.6em]
+CASIA
+*Equal contribution
+Corresponding author
+Abstract
+Large-scale video generation models have made remarkable progress in semantic consistency and visual quality, producing videos that are increasingly coherent and visually convincing. Nevertheless, the dynamics induced by pixel-level fitting do not naturally accommodate the regularities that govern real-world motion and interaction, resulting in persistent shortcomings in physical plausibility. To address this limitation, we propose PILA (Physics-Informed Latent Alignment), a framework that injects physics-structured latent guidance into the frozen flow-matching dynamics of pretrained video models. Specifically, PILA first employs anchored field estimation to map frozen-generator latents into an operational physical attribute bank organized by field-proxy slots, using observable motion as a kinematic anchor for constructing less directly observed proxies. To handle the heterogeneity of real-world dynamics, PILA adopts a mixture-of-experts design over physical categories. Label-prior masked expert routing selects category-specific operator experts, whose refinements are regularized by operational residuals abstracted from physical relations. Finally, the refined proxies are fused into the physical attribute bank and decoded into a correction to the flow-matching vector field, injecting physics-aware guidance while preserving the visual prior of the pretrained backbone. With staged adapter training on Wan 2.1-1.3B and direct transfer of the learned adapter to Wan 2.2-14B, PILA achieves state-of-the-art results on VBench-2.0, VideoPhy-2, and PhyGenBench in both visual quality and benchmark-measured physical plausibility.
+1 Introduction
+Recent large-scale video generation models have made impressive progress in visual fidelity, enabling the generation of high-quality videos from text prompts [1, 2, 3, 4]. Nevertheless, these models still lack reliable mechanisms for representing physical regularities, often yielding collisions with implausible momentum transfer, gravity-inconsistent trajectories, temporally inconsistent material deformations, and non-causal environmental interactions. Such physical implausibility limits the utility of video generation models in applications that require faithful dynamics, such as embodied-agent training and physical process visualization.
+Explicitly integrating physics simulators into generation pipelines [5, 6, 7] offers a natural remedy, but also introduces important limitations. These approaches typically require accurate object level 3D geometry [8] and carefully specified physical states, which are costly to obtain and fragile in unconstrained real world settings. Moreover, coupling simulators with high capacity generators adds substantial engineering complexity and remains challenging for realistic foreground and background interactions. This motivates learning physics aware representations directly from video data without explicit simulation.
+Beyond simulator-based approaches, a growing body of work seeks to improve physical realism through implicit inductive biases in data-driven video generation. Existing methods have explored external physical reasoning and planning to guide synthesis toward more plausible dynamics [9, 10, 11], representation-level or inference-time alignment to encourage physical consistency [12, 13], and mixture-of-experts designs to inject structured physical priors into the generation process [14, 15]. Despite their differences, these approaches still introduce physics mainly through prompts, rewards, alignment signals, or coarse expert priors. The unresolved problem is not merely how to add physical supervision, but how to create an operational physical interface, where field-like latent proxies can be constructed, regularized, and propagated back to the latent vector field.
+Figure 1: Standard video generation vs. PILA. Standard generators may produce physically implausible dynamics. PILA introduces a physics-structured latent adapter with routed experts and flow correction to improve physical plausibility.
+Motivated by this gap, we treat physics-aware generation as proxy-based latent alignment through an operational physical interface inside frozen flow-matching dynamics. Such an interface must construct field-like proxies from generator latents, refine them with category-specific residual structure, and translate the refined physical attribute bank back into the generator’s vector field. The objective is not to reconstruct exact simulator states or calibrated physical measurements, but to expose a structured intermediate space where physics-derived constraints can shape a lightweight correction to the pretrained generator.
+Physics-Informed Latent Alignment (PILA) instantiates this shared physical interface with an operational physical attribute bank. At each denoising step, a frozen-backbone latent estimate is encoded into fixed field-proxy slots for motion, pressure/density, thermal and phase support, strain/stress, impulse, and wave-like activity. An anchored field estimation (AFE) strategy uses observable motion as a kinematic anchor for completing less directly observed proxies. Label-prior masked expert routing (LPMER) then uses an LLM-assisted label parser to infer prompt-derived physical-category labels and select the corresponding operator experts. Each selected operator applies a recipe-masked residual update to the shared bank, and category-specific residual constraints (CSRC) regularize the corresponding field-proxy representations with operational residuals abstracted from physical relations. These residuals include PDE-style anchors, kinematic consistency terms, latent closure proxies, and stabilizing priors; they are not claimed to be complete governing equations on calibrated physical states. Finally, the refined physical attribute bank is decoded together with the frozen flow-matching prediction into a correction to the flow-matching vector field, injecting physics-aware guidance without replacing the pretrained visual backbone.
+Our main contributions can be summarized as:
+•
+We propose a multi-expert physical latent-space constraint alignment framework for video generation that can be directly integrated into existing flow-matching generators, injecting physics-aware guidance through a lightweight latent correction.
+•
+We introduce anchored field estimation to construct an operational physical attribute bank from generator latents, and design label-prior masked expert routing to activate the physical-category experts indicated by prompt-derived label priors.
+•
+We propose field-proxy constraint alignment, where each routed expert reads the corresponding field-proxy representation from the attribute bank and is regularized by category-specific operational residuals.
+•
+We demonstrate that the refined physical attribute bank provides an effective physics-aware correction signal for flow matching, yielding state-of-the-art motion continuity and benchmark-measured physical plausibility.
+2 Related Works
+2.1 Data-driven general purpose video generation
+Data-driven general-purpose video generation learns open-domain video synthesis from large-scale video-text and image-video data, and has achieved substantial progress in visual fidelity, semantic alignment, and temporal coherence [1, 2, 3, 4, 16]. Modern approaches are typically formulated within latent diffusion [2, 17] or flow-matching [18] frameworks, which support scalable optimization and high-resolution video synthesis, and have increasingly emerged as the backbone of downstream adaptation [19, 20, 21] and controllable generation [22, 23, 24]. Their strong performance is supported by large and diverse training data [25, 26, 27, 28], which expose the models to broad scene distributions, motion patterns, and semantic concepts in real-world videos. However, these models are primarily optimized for appearance quality and semantic consistency, with physical regularities learned only implicitly from data. As a result, they often produce visually convincing videos that still exhibit implausible motion, object interactions, and material dynamics.
+2.2 Explicit physics constrained video generation
+Explicit physics simulation methods reconstruct 3D scene representations and simulate dynamics using Material Point Methods or Position-Based Dynamics [5, 6, 29, 30, 31]. Recent extensions have broadened this paradigm along several directions. WonderPlay [8] and RealWonder [32] combine traditional physics solvers with coarse video generation followed by appearance refinement, aiming to balance physical controllability with visual realism. NeuMA [33] and NewtonGen [34] instead explore neural physics simulation, replacing hand-crafted solvers with learned dynamics models that can be more naturally integrated into generative pipelines. Phys4DGen [35], PSIVG [36], and other methods [37, 38] further extend explicit physical modeling toward 4D simulation and visualization, enriching the representation of dynamic scenes beyond static geometry. Despite these advances, existing explicit simulation based approaches still depend on scene reconstruction, simulator coupling, or specialized physical states, which limits their scalability in open-domain video generation.
+2.3 Physics-informed video generation with implicit constraints
+Physics-informed video generation can also be pursued without explicit simulation by introducing implicit physical constraints into the generation process. Physical reasoning has been incorporated through chain-of-thought decomposition, reasoning-guided prompt refinement, and staged motion planning to steer synthesis toward physically plausible outcomes [9, 10, 39]. Physical supervision has also been imposed through representation alignment, preference optimization, reward-guided sampling, and world-model-based objectives to encourage physically consistent dynamics during training or inference [12, 13, 40, 41]. Structured physical priors have further been introduced through mixture-of-experts architectures, which specialize different components for distinct physical principles or phenomena [14, 15].
+However, these methods still impose physics indirectly through prompts, auxiliary objectives, or coarse expert priors, leaving limited control over how physical constraints are represented and propagated inside the generator. In contrast, our method constructs a shared operational physical interface together with category-specific operators, enabling structured constraint alignment directly in latent dynamics.
+3 Methodology
+Overview.
+PILA follows a three-stage information flow. First, a shared physical encoder maps the latent state of a frozen flow-matching generator into a physical feature, which AFE converts into an operational physical attribute bank organized by fixed field-proxy slots, while an LLM-assisted router selects the relevant physical-category experts (Sec. 3.1). Second, the selected operator experts refine this bank through recipe-masked residual updates and category-specific operational residuals (Sec. 3.2). Third, the refined physical attribute bank is decoded into a lightweight latent vector-field correction that aligns the pretrained latent vector field with the routed physical interface (Sec. 3.3).
+Figure 2: Pipeline of PILA. The method proceeds through three stages: (1) operational physical interface encoding and label-prior expert routing (Sec. 3.1); (2) physics-structured operator refinement of category-specific field-proxy representations (Sec. 3.2); and (3) physics-to-latent flow alignment through a lightweight correction to the frozen flow-matching vector field (Sec. 3.3).
+3.1 Physical Interface Encoding and Expert Routing
+Under the flow-matching formulation of the frozen video generator, vθ0​(zt,t)v_{\theta_{0}}(z_{t},t) denotes the predicted latent velocity for the noisy latent ztz_{t} at noise level σ\sigma.
+We then derive a latent-space estimate 𝐱^0\hat{\mathbf{x}}_{0} as the input to the physical encoder:
+𝐱^0=zt−σ​vθ0​(zt,t).\hat{\mathbf{x}}_{0}=z_{t}-\sigma v_{\theta_{0}}(z_{t},t).
+(1)
+The fixed generation condition of the frozen backbone is omitted from vθ0v_{\theta_{0}} for notational clarity.
+This estimate is first encoded into a physical feature:
+𝐟phys=Ephys​(𝐱^0,σ).\mathbf{f}_{\mathrm{phys}}=E_{\mathrm{phys}}(\hat{\mathbf{x}}_{0},\sigma).
+(2)
+The anchored field estimation (AFE) module then constructs the operational physical attribute bank.
+Let 𝒬\mathcal{Q} denote the set of field-proxy quantities represented by the bank, we obtain the operational physical attribute bank 𝐚\mathbf{a} by:
+𝐚=AFE⁡(𝐟phys)=[𝐚(q)]q∈𝒬∈ℝ32×T×H×W,\mathbf{a}=\mathrm{AFE}(\mathbf{f}_{\mathrm{phys}})=[\mathbf{a}^{(q)}]_{q\in\mathcal{Q}}\in\mathbb{R}^{32\times T\times H\times W},
+(3)
+where 𝐚(q)\mathbf{a}^{(q)} denotes the slot of 𝐚\mathbf{a} associated with quantity qq.
+The channels of 𝐚\mathbf{a} are organized into fixed field-proxy slots for displacement, velocity, pressure, density, temperature, phase/support, strain, stress, impulse, and wave-like activity.
+Since these cues vary in their observability from video, AFE follows an observable-first construction: a motion-derived velocity proxy u^\hat{u} serves as a kinematic anchor where applicable, while weakly observed variables are introduced progressively through quantity-specific heads.
+We use “kinematic anchor” for this AFE-internal proxy to distinguish it from the flow-matching latent velocity vθ0v_{\theta_{0}}.
+The resulting slots are operational field proxies used by routed constraints, not exact physical-state estimates.
+Appendix Sec. A.1 details the field construction used by AFE.
+We further introduce a label-prior masked expert routing (LPMER) strategy to select category-specific physics operators for the current sample.
+An LLM-assisted prompt parser first normalizes the input prompt into a concise physics-oriented description and extracts a compact set of relevant physical-category labels.
+The refined prompt description is encoded into a condition vector 𝐜\mathbf{c}, while the extracted category labels are converted into label-prior logits 𝐛label\mathbf{b}_{\mathrm{label}}.
+The router combines learned condition-dependent logits with these label priors to obtain expert routing scores.
+To balance generation quality and computational efficiency, the model ranks experts by their routing scores and activates a predefined top-kk subset:
+ℓ=Rψ​(𝐜)+𝐛label,𝒦=TopK⁡(ℓ),wk=softmax​(ℓ𝒦/τ)k.\boldsymbol{\ell}=R_{\psi}(\mathbf{c})+\mathbf{b}_{\mathrm{label}},\qquad\mathcal{K}=\mathrm{TopK}(\boldsymbol{\ell}),\qquad w_{k}=\mathrm{softmax}(\boldsymbol{\ell}_{\mathcal{K}}/\tau)_{k}.
+(4)
+The selected set 𝒦\mathcal{K} determines which operator experts may refine the shared physical interface, while the routing weights {wk}\{w_{k}\} determine how their updates are combined downstream.
+Appendix Sec. A.2 provides additional details on the LPMER routing construction.
+Figure 3: Training data distribution across physical categories. We relabel WISA-80K into eight physical categories, grouped into four material categories and four phenomenon categories.
+Table 1: Category-specific operational residual constraints. For each expert, we list the field proxies and representative residual terms 𝒞k,i\mathcal{C}_{k,i} used during training.
+Physical Category
+Proxy Fields
+Representative Operational Residuals  𝒞k,i\mathcal{C}_{k,i}
+1. Rigid Body
+d,u,ε,σd,u,\varepsilon,\sigma
+∂tdk−uk,εk,σk−γσεk,sym∇uk\partial_{t}d_{k}-u_{k},\;\varepsilon_{k},\;\sigma_{k}-\gamma_{\sigma}\varepsilon_{k},\;\mathrm{sym}\nabla u_{k}
+2. Elastic
+d,u,ε,σd,u,\varepsilon,\sigma
+∂t2dk−cd2Δdk,∂t2uk−cu2Δuk,εk−sym∇dk,σk−γσεk\partial_{t}^{2}d_{k}-c_{d}^{2}\Delta d_{k},\;\partial_{t}^{2}u_{k}-c_{u}^{2}\Delta u_{k},\;\varepsilon_{k}-\mathrm{sym}\nabla d_{k},\;\sigma_{k}-\gamma_{\sigma}\varepsilon_{k}
+3. Fluid
+u,p,ρu,p,\rho
+∂tρk+∇⋅(ρkuk),∂tuk+(uk⋅∇)uk+∇pk/ρk−νΔuk,∇pk,∇ρk+ReLU(ρ0−ρk)\partial_{t}\rho_{k}+\nabla\!\cdot(\rho_{k}u_{k}),\;\partial_{t}u_{k}+(u_{k}\!\cdot\!\nabla)u_{k}+\nabla p_{k}/\rho_{k}-\nu\Delta u_{k},\;\nabla p_{k},\;\nabla\rho_{k}+\mathrm{ReLU}(\rho_{0}-\rho_{k})
+4. Compress.
+u,p,ρu,p,\rho
+∂tρk+∇⋅(ρk​uk),∂t(∇⋅uk)−cp​Δ​pk,pk−γp​ρk,∇uk\partial_{t}\rho_{k}+\nabla\!\cdot(\rho_{k}u_{k}),\;\partial_{t}(\nabla\!\cdot u_{k})-c_{p}\Delta p_{k},\;p_{k}-\gamma_{p}\rho_{k},\;\nabla u_{k}
+5. Phase Change
+u,ρ,T,αu,\rho,T,\alpha
+∂tαk+∇⋅(αk​uk),∂tTk+uk⋅∇Tk−κ​Δ​Tk−β​∂tαk,ρk−γρ​α​αk,∇αk\partial_{t}\alpha_{k}+\nabla\!\cdot(\alpha_{k}u_{k}),\;\partial_{t}T_{k}+u_{k}\!\cdot\nabla T_{k}-\kappa\Delta T_{k}-\beta\partial_{t}\alpha_{k},\;\rho_{k}-\gamma_{\rho\alpha}\alpha_{k},\;\nabla\alpha_{k}
+6. Collision
+d,u,jd,u,j
+∂tdk−uk,∂tuk−γj​jk,∇⋅dk+j¯k,Δ​jk\partial_{t}d_{k}-u_{k},\;\partial_{t}u_{k}-\gamma_{j}j_{k},\;\nabla\!\cdot d_{k}+\bar{j}_{k},\;\Delta j_{k}
+7. Thermal
+u,Tu,T
+∂tTk+∇⋅(uk​T¯k)−κ​Δ​Tk,∇Tk\partial_{t}T_{k}+\nabla\!\cdot(u_{k}\,\bar{T}_{k})-\kappa\Delta T_{k},\;\nabla T_{k}
+8. Optical
+ψ,α\psi,\alpha
+∂t2ψk−cψ2​Δ​ψk,(1−αk)​ψk,Δ​αk\partial_{t}^{2}\psi_{k}-c_{\psi}^{2}\Delta\psi_{k},\;(1-\alpha_{k})\psi_{k},\;\Delta\alpha_{k}
+Table 2: Quantitative comparison on VideoPhy [42] dataset. Joint and Rule are evaluated using VideoPhy-2 [43]. Dynamic, Mechanics, Material, Motion are evaluated using VBench-2.0 [44]. Imaging Quality (Imaging) is evaluated using VBench [45]. The † row transfers the Wan 2.1-trained adapter to Wan 2.2-14B without 14B-specific training. Bold: Best. Underline: Second Best.
+Method
+Joint↑
+Rule↑
+Dynamic↑
+Mechanics↑
+Material↑
+Motion↑
+Imaging↑
+Wan 2.1-1.3B [16]
+0.643
+0.852
+0.729
+0.518
+0.755
+0.436
+0.589
+CogVideoX-5B [4]
+0.716
+0.902
+0.776
+0.520
+0.887
+0.459
+0.554
+VideoREPA-2B [40]
+0.684
+0.882
+0.773
+0.521
+0.790
+0.474
+0.519
+Ours-1.3B
+0.740
+0.965
+0.933
+0.542
+0.873
+0.576
+0.600
+Hunyuan-80G [3]
+0.546
+0.829
+0.616
+0.551
+0.793
+0.337
+0.637
+Wan 2.2-14B [16]
+0.690
+0.926
+0.823
+0.563
+0.842
+0.552
+0.653
+WISA-14B [14]
+0.681
+0.897
+0.794
+0.519
+0.820
+0.517
+0.626
+Ours-14B†
+0.743
+0.953
+0.953
+0.608
+0.907
+0.651
+0.658
+3.2 Physics-Structured Residual Modeling
+Different physical categories in our taxonomy are associated with different forms of residual structure, such as PDE-style anchors, kinematic consistency terms, latent closure proxies, and stabilizing priors.
+We therefore introduce category-specific residual constraints (CSRC), which regularize the operational physical attribute bank through residual families associated with the routed categories.
+Scale factors such as cdc_{d}, cψc_{\psi}, and γσ\gamma_{\sigma} are latent-space normalizers, not measured material parameters.
+Each selected expert is implemented as an operator over the shared physical interface: it receives the condition vector 𝐜\mathbf{c} and the current bank 𝐚\mathbf{a}, then predicts a residual refinement in the same attribute space.
+A recipe mask 𝐌k\mathbf{M}_{k} restricts the refinement to the field slots associated with category kk:
+Δ​𝐚k=𝐌k⊙Ok​([𝐜,𝐚]),ϕk=Pk​(𝐚+Δ​𝐚k).\Delta\mathbf{a}_{k}=\mathbf{M}_{k}\odot O_{k}([\mathbf{c},\mathbf{a}]),\qquad\boldsymbol{\phi}_{k}=P_{k}(\mathbf{a}+\Delta\mathbf{a}_{k}).
+(5)
+Here, OkO_{k} is the learnable operator expert for category kk, and PkP_{k} is a category-specific field readout that extracts the proxy variables required by the corresponding residual constraints. The resulting ϕk\boldsymbol{\phi}_{k} denotes a category-specific field-proxy representation, obtained by reading out the category-relevant slots from the expert-refined physical attribute bank.
+The residual objective for expert kk is then formulated as:
+ℛk​(ϕk)=∑isk,i​‖𝒞k,i​(ϕk)‖2,\mathcal{R}_{k}(\boldsymbol{\phi}_{k})=\sum_{i}s_{k,i}\,\big\|\mathcal{C}_{k,i}(\boldsymbol{\phi}_{k})\big\|^{2},
+(6)
+where 𝒞k,i\mathcal{C}_{k,i} denotes the ii-th differentiable residual term for category kk, and sk,is_{k,i} is its adaptive weight.
+Table 1 summarizes the field proxies and representative residual families associated with each operator expert.
+Appendix Sec. A.3 further categorizes these terms as PDE-style anchors, kinematic consistency terms, latent closure proxies, or stabilizing priors, and states the reference relation or prior behind each residual family.
+For a sample bb, let 𝒦b\mathcal{K}_{b} be the top-kk expert set selected by the router, 𝒴b\mathcal{Y}_{b} be the set of active physical-category labels predicted from the input prompt, and ϕb,k\boldsymbol{\phi}_{b,k} be the corresponding category-specific field-proxy representation.
+The routed residual objective is computed only over experts that are both selected and label-consistent:
+ℒphys=𝔼b​[1Zb​∑k∈𝒦b∩𝒴bwb,k​ℛk​(ϕb,k)],\mathcal{L}_{\mathrm{phys}}=\mathbb{E}_{b}\Bigg[\frac{1}{Z_{b}}\sum_{k\in\mathcal{K}_{b}\cap\mathcal{Y}_{b}}w_{b,k}\,\mathcal{R}_{k}(\boldsymbol{\phi}_{b,k})\Bigg],
+(7)
+where
+Zb=∑k∈𝒦b∩𝒴bwb,kZ_{b}=\sum_{k\in\mathcal{K}_{b}\cap\mathcal{Y}_{b}}w_{b,k}
+normalizes the active routing weights.
+After applying operational residual constraints to the category-specific field-proxy representations, their residual refinements are aggregated into a refined physical attribute bank:
+𝐚~b=𝐚b+∑k∈𝒦bwb,k​Δ​𝐚b,k.\tilde{\mathbf{a}}_{b}=\mathbf{a}_{b}+\sum_{k\in\mathcal{K}_{b}}w_{b,k}\,\Delta\mathbf{a}_{b,k}.
+(8)
+This refined physical attribute bank preserves the shared physical interface while incorporating the category-specific corrections selected by LPMER.
+Appendix Sec. A.3 provides a term-level interpretation of the residual constraints.
+3.3 Physics-to-Latent Flow Alignment
+Let vθ0​(zt,t)v_{\theta_{0}}(z_{t},t) denote a pretrained flow-matching video generator, parameterized as a latent-space vector field.
+Our goal is to align the frozen generative dynamics with the routed physical interface while preserving the visual prior of the pretrained backbone.
+Attribute-to-flow correction.
+At each denoising step, the frozen backbone first predicts a base vector field vθ0​(zt,t)v_{\theta_{0}}(z_{t},t).
+The physics pathway constructs the latent estimate 𝐱^0\hat{\mathbf{x}}_{0}, encodes it into the physical feature 𝐟phys\mathbf{f}_{\mathrm{phys}}, converts the feature into the operational physical attribute bank 𝐚\mathbf{a} through AFE, and applies routed operator refinements to obtain the refined physical attribute bank 𝐚~\tilde{\mathbf{a}}.
+To transfer this physics-aware representation back to the generative dynamics, we introduce a lightweight attribute-to-flow decoder DψD_{\psi}.
+The decoder takes the refined physical attribute bank 𝐚~\tilde{\mathbf{a}} as the primary physical input, the task condition vector 𝐜\mathbf{c} as semantic guidance, and the frozen backbone prediction vθ0​(zt,t)v_{\theta_{0}}(z_{t},t) as the reference flow direction.
+The condition vector is broadcast to the spatiotemporal latent resolution and concatenated with the refined physical attribute bank and the base vector field.
+A small spatiotemporal projection network then maps this refined physical attribute bank to a residual vector field with the same shape as the backbone prediction:
+Δ​vψ=Dψ​([𝐜,𝐚~,vθ0​(zt,t)]).\Delta v_{\psi}=D_{\psi}\!\left([\mathbf{c},\tilde{\mathbf{a}},v_{\theta_{0}}(z_{t},t)]\right).
+(9)
+Here, DψD_{\psi} does not decode physical attributes into pixels or explicit physical fields; instead, it converts the refined attribute representation into a latent-space correction that is compatible with the flow-matching vector field.
+The physics-aligned vector field is then defined by residual composition:
+vθ0,ψ​(zt,t)=vθ0​(zt,t)+Δ​vψ.v_{\theta_{0},\psi}(z_{t},t)=v_{\theta_{0}}(z_{t},t)+\Delta v_{\psi}.
+(10)
+The pretrained parameters θ0\theta_{0} are kept frozen, and only the physics adapter parameters ψ\psi are optimized.
+Thus, physics-structured residual constraints affect generation through an additive latent correction, rather than by modifying the pretrained appearance model itself.
+Training objective.
+The full training objective combines flow-matching supervision and routed operational residual constraints:
+ℒtotal=ℒFM+λphys​ℒphys,\mathcal{L}_{\mathrm{total}}=\mathcal{L}_{\mathrm{FM}}+\lambda_{\mathrm{phys}}\mathcal{L}_{\mathrm{phys}},
+(11)
+where ℒphys\mathcal{L}_{\mathrm{phys}} is the routed operational residual loss defined in Sec. 3.2.
+4 Experiments
+4.1 Experimental Setup
+Figure 4: Qualitative comparison with baselines. PILA better captures physically grounded interactions and state changes across diverse phenomena.
+Table 3: Quantitative comparison with baselines evaluated on PhyGenBench [46] dataset. Mechanics, Optics, Thermal, Material and Average are evaluated using PhyGenBench [46]. Motion is evaluated using VBench-2.0 [44]. Imaging Quality (Imaging) is evaluated using VBench [45].
+Method
+Mechanics↑
+Optics↑
+Thermal↑
+Material↑
+Average↑
+Motion↑
+Imaging↑
+Wan 2.1-1.3B [16]
+0.483
+0.640
+0.322
+0.342
+0.467
+0.250
+0.538
+CogVideoX-5B [4]
+0.483
+0.673
+0.433
+0.425
+0.519
+0.263
+0.508
+VideoREPA-2B [40]
+0.433
+0.627
+0.433
+0.417
+0.490
+0.269
+0.447
+Ours-1.3B
+0.575
+0.713
+0.578
+0.558
+0.615
+0.356
+0.543
+Hunyuan-80G [3]
+0.375
+0.420
+0.211
+0.325
+0.346
+0.150
+0.574
+Wan 2.2-14B [16]
+0.458
+0.753
+0.444
+0.417
+0.538
+0.288
+0.559
+WISA-14B [14]
+0.458
+0.700
+0.356
+0.375
+0.494
+0.306
+0.535
+Ours-14B†
+0.625
+0.840
+0.589
+0.617
+0.683
+0.381
+0.568
+Evaluation Dataset.
+We evaluate on two physics-focused benchmarks, VideoPhy [42] and PhyGenBench [46]. We sample 344 prompts from VideoPhy [42], covering solid-solid, solid-fluid, and fluid-fluid interactions, to evaluate whether generated videos remain physically plausible. PhyGenBench complements this setting with 160 prompts covering 27 physical laws across mechanics, optics, thermal, and material domains, together with domain-wise physics evaluation.
+Metrics.
+To evaluate physical plausibility, we adopt metrics from VideoPhy-2 [43], VBench-2.0 [44], and PhyGenBench [46].
+VideoPhy-2 [43] reports a Joint Score (Joint), defined as the proportion of samples whose Semantic Adherence and Physical Commonsense are both greater than or equal to 4. It also evaluates Physical Rules (Rule) by determining whether a video violates predefined physical constraints.
+For VBench-2.0 [44], we adopt Dynamic Spatial Relationship (Dynamic) to assess entity controllability, Mechanics and Material to measure physical plausibility, and Motion Rationality (Motion) to evaluate commonsense reasoning.
+For PhyGenBench [46], we utilize all available metrics, including Mechanics, Optics, Thermal, and Material.
+In addition to physics evaluation, we include the Imaging Quality (Imaging) metric from VBench [45] to assess visual quality.
+4.2 Implementation Details
+We train PILA on top of Wan 2.1-T2V-1.3B [16]. The pretrained video generator is frozen, and only the PILA adapter is optimized on WISA-80K [14] videos with standardized physical-category labels aligned to our four material and four phenomenon categories. Unless otherwise specified, training uses 81-frame videos at 480×832480\times 832 resolution, a 32-channel operational physical attribute bank, top-44 routed category experts, finite-difference latent residuals, and bf16 multi-GPU optimization. For Wan 2.2-T2V-A14B evaluation, we do not train a separate adapter; instead, we load the Wan 2.1-trained PILA adapter and apply it as a frozen correction module to the frozen Wan 2.2 backbone. Full training and transfer details are provided in Appendix Sec. B.2.
+4.3 Comparison with State-of-the-Art
+Table 4: Ablation study on Wan 2.1-1.3B. All variants use the same backbone and training budget.
+Configuration
+Mechanics↑
+Optics↑
+Thermal↑
+Material↑
+Average↑
+Imaging↑
+Motion↑
+Baseline
+0.483
+0.640
+0.322
+0.342
+0.467
+0.538
+0.250
++ Plain Adapter
+0.471
+0.653
+0.502
+0.521
+0.546
+0.534
+0.315
+w/o Flow correction
+0.455
+0.563
+0.541
+0.463
+0.507
+0.539
+0.300
+w/o AFE
+0.536
+0.693
+0.486
+0.395
+0.540
+0.537
+0.325
+w/o MoE operator
+0.550
+0.637
+0.572
+0.536
+0.578
+0.538
+0.334
+w/o Residual Constraints
+0.548
+0.685
+0.531
+0.523
+0.582
+0.542
+0.344
+w/o Prompt Refine
+0.562
+0.668
+0.555
+0.549
+0.591
+0.540
+0.352
+w/o Expert Routing
+0.570
+0.681
+0.571
+0.538
+0.597
+0.541
+0.347
+Ours-1.3B (Full)
+0.575
+0.713
+0.578
+0.558
+0.615
+0.543
+0.356
+Figure 5: Quality-efficiency trade-off with different numbers of routed experts. Orange markers denote the default k=4k=4 setting.
+We compare PILA with recent strong video-generation baselines, including Hunyuan Video [3], CogVideoX [4], Wan [16], VideoREPA [40], and WISA [14]. We report 1.3B–5B and 14B-scale results separately, with Ours-14B† denoting direct transfer of the Wan 2.1-trained adapter to Wan 2.2-14B without additional adapter optimization.
+Tables 2 and 3 show consistent gains in physical plausibility. On VideoPhy-2, Ours-1.3B improves Joint and Rule by 15.1%15.1\% and 13.3%13.3\% over its Wan backbone, respectively. Under the 14B transfer setting, PILA improves all physics-oriented VideoPhy-2 [43] and VBench-2.0 [44] metrics over Wan 2.2-14B, with the largest gains on Motion and Dynamic. On PhyGenBench [46], PILA improves the average score by 18.5%18.5\% over the strongest 1.3B–5B baseline and by 27.0%27.0\% over the strongest 14B baseline. Qualitative comparisons in Figure 4 further show better object–tool interaction, acid–base color transition, cutting-induced shape change, and boiling dynamics than baselines.
+4.4 Ablation Studies
+Main component ablations.
+Table 4 shows that PILA is not merely a capacity effect, as the full model improves the average physics score by 12.6%12.6\% over the capacity-matched plain adapter. The largest degradation comes from removing the physics-to-flow correction, indicating that the physical bank is most effective when it directly modulates the FM vector field. The drop caused by removing the AFE module further shows that stable physical modeling requires a dedicated latent-to-physics feature interface.
+More detailed explanation and additional ablations are listed in Appendix Sec. C.1.
+Quality-Efficiency Trade-off Study.
+Figure 5 shows that activating more experts improves the average physics-oriented score, but the gain becomes small after the default setting. Moving from k=4k=4 to k=8k=8 adds only 0.008 score while increasing latency by 2.81s, so we use k=4k=4 as a balanced configuration in all main experiments.
+Figure 6: Analysis of the expert router. rr represents the Pearson correlation coefficient calculated between different distributions.
+Figure 7: Visualization of routed expert activations. Expert maps show that PILA applies category-specific updates to physically active regions.
+4.5 Analysis of Learned Components
+To better understand how PILA internally organizes physical information, we analyze the behavior of its routed experts. Figure 7 visualizes the spatial activation of different experts, showing that the routed branch concentrates corrections on physically active regions rather than applying a uniform global modification. Figure 6 further summarizes the router statistics, where different experts exhibit category-specific activation patterns, and physically related categories, such as Thermal and Phase Change, show stronger correlations, consistent with their natural coupling in real-world dynamics.
+5 Conclusion
+In this work, we presented PILA, a multi-expert physical latent-space constraint alignment framework for integrating physics-aware guidance into pretrained flow-matching video generators. PILA constructs an operational physical attribute bank from generator latents through anchored field estimation, and uses label-prior masked expert routing to activate category-relevant physical experts with prompt-derived priors while retaining adaptive routing. Each routed expert reads the corresponding field-proxy representation from the attribute bank and applies category-specific operational residual constraints, after which the refined bank provides a lightweight correction signal for the flow-matching vector field. Trained on Wan 2.1-1.3B and directly transferred to Wan 2.2-14B, PILA improves motion continuity and benchmark-measured physical plausibility while preserving visual quality. Experiments on VBench-2.0, VideoPhy-2, and PhyGenBench demonstrate state-of-the-art performance, suggesting that operational physical attribute modeling and routed physics-structured alignment provide an effective path toward more physically plausible video generation without requiring calibrated simulator states.
+References
+[1]
+J. Ho, T. Salimans, A. Gritsenko, W. Chan, M. Norouzi, and D. J. Fleet (2022)
+Video diffusion models.
+Advances in neural information processing systems 35, pp. 8633–8646.
+Cited by: §1,
+§2.1.
+[2]
+A. Blattmann, T. Dockhorn, S. Kulal, D. Mendelevitch, M. Kilian, D. Lorenz, Y. Levi, Z. English, V. Voleti, A. Letts, et al. (2023)
+Stable video diffusion: scaling latent video diffusion models to large datasets.
+arXiv preprint arXiv:2311.15127.
+Cited by: §1,
+§2.1.
+[3]
+W. Kong, Q. Tian, Z. Zhang, R. Min, Z. Dai, J. Zhou, J. Xiong, X. Li, B. Wu, J. Zhang, et al. (2024)
+Hunyuanvideo: a systematic framework for large video generative models.
+arXiv preprint arXiv:2412.03603.
+Cited by: 2nd item,
+§1,
+§2.1,
+Table 2,
+§4.3,
+Table 3.
+[4]
+Z. Yang, J. Teng, W. Zheng, M. Ding, S. Huang, J. Xu, Y. Yang, W. Hong, X. Zhang, G. Feng, et al. (2025)
+CogVideoX: text-to-video diffusion models with an expert transformer.
+In The Thirteenth International Conference on Learning Representations,
+Cited by: 1st item,
+§1,
+§2.1,
+Table 2,
+§4.3,
+Table 3.
+[5]
+T. Xie, Z. Zong, Y. Qiu, X. Li, Y. Feng, Y. Yang, and C. Jiang (2024)
+Physgaussian: physics-integrated 3d gaussians for generative dynamics.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition,
+pp. 4389–4398.
+Cited by: §1,
+§2.2.
+[6]
+B. Chen, H. Jiang, S. Liu, S. Gupta, Y. Li, H. Zhao, and S. Wang (2025)
+Physgen3d: crafting a miniature interactive world from a single image.
+In Proceedings of the Computer Vision and Pattern Recognition Conference,
+pp. 6178–6189.
+Cited by: §1,
+§2.2.
+[7]
+T. Zhang, H. Yu, R. Wu, B. Y. Feng, C. Zheng, N. Snavely, J. Wu, and W. T. Freeman (2024)
+Physdreamer: physics-based interaction with 3d objects via video generation.
+In European Conference on Computer Vision,
+pp. 388–406.
+Cited by: §1.
+[8]
+Z. Li, H. Yu, W. Liu, Y. Yang, C. Herrmann, G. Wetzstein, and J. Wu (2025)
+WonderPlay: dynamic 3d scene generation from a single image and actions.
+arXiv preprint arXiv:2505.18151.
+Cited by: §1,
+§2.2.
+[9]
+Q. Xue, X. Yin, B. Yang, and W. Gao (2025)
+Phyt2v: llm-guided iterative self-refinement for physics-grounded text-to-video generation.
+In Proceedings of the Computer Vision and Pattern Recognition Conference,
+pp. 18826–18836.
+Cited by: §1,
+§2.3.
+[10]
+Y. Zhao, H. Li, X. He, and B. Wu (2026)
+PhyRPR: training-free physics-constrained video generation.
+arXiv preprint arXiv:2601.09255.
+Cited by: §1,
+§2.3.
+[11]
+X. Yang, B. Li, Y. Zhang, Z. Yin, L. Bai, L. Ma, Z. Wang, J. Cai, T. Wong, H. Lu, et al. (2025)
+Vlipp: towards physically plausible video generation with vision and language informed physical prior.
+In Proceedings of the IEEE/CVF International Conference on Computer Vision,
+pp. 12360–12370.
+Cited by: §1.
+[12]
+J. Yuan, X. Zhang, F. Friedrich, N. Beltran-Velez, M. Hall, R. Askari-Hemmat, X. Han, N. Ballas, M. Drozdzal, and A. Romero-Soriano (2026)
+Inference-time physics alignment of video generative models with latent world models.
+arXiv preprint arXiv:2601.10553.
+Cited by: §1,
+§2.3.
+[13]
+Y. Shen, J. Xiong, T. Yu, and I. Lourentzou (2026)
+Phantom: physics-infused video generation via joint modeling of visual and latent physical dynamics.
+arXiv preprint arXiv:2604.08503.
+Cited by: §1,
+§2.3.
+[14]
+J. Wang, A. Ma, K. Cao, J. Zheng, Z. Zhang, J. Feng, S. Liu, Y. Ma, B. Cheng, D. Leng, et al. (2025)
+Wisa: world simulator assistant for physics-aware text-to-video generation.
+arXiv preprint arXiv:2503.08153.
+Cited by: §B.1,
+§B.2,
+2nd item,
+§1,
+§2.3,
+Table 2,
+§4.2,
+§4.3,
+Table 3.
+[15]
+Z. Wang, P. Hu, J. Wang, T. J. Zhang, Y. Cheng, L. Chen, Y. Yan, Z. Jiang, H. Li, and X. Liang (2025)
+ProPhy: progressive physical alignment for dynamic world simulation.
+arXiv preprint arXiv:2512.05564.
+Cited by: §1,
+§2.3.
+[16]
+T. Wan, A. Wang, B. Ai, B. Wen, C. Mao, C. Xie, D. Chen, F. Yu, H. Zhao, J. Yang, et al. (2025)
+Wan: open and advanced large-scale video generative models.
+arXiv preprint arXiv:2503.20314.
+Cited by: §B.2,
+1st item,
+2nd item,
+§2.1,
+Table 2,
+Table 2,
+§4.2,
+§4.3,
+Table 3,
+Table 3.
+[17]
+D. Podell, Z. English, K. Lacey, A. Blattmann, T. Dockhorn, J. Müller, J. Penna, and R. Rombach (2023)
+Sdxl: improving latent diffusion models for high-resolution image synthesis.
+arXiv preprint arXiv:2307.01952.
+Cited by: §2.1.
+[18]
+Y. Jin, Z. Sun, N. Li, K. Xu, H. Jiang, N. Zhuang, Q. Huang, Y. Song, Y. Mu, and Z. Lin (2024)
+Pyramidal flow matching for efficient video generative modeling.
+arXiv preprint arXiv:2410.05954.
+Cited by: §2.1.
+[19]
+F. Liang, B. Wu, J. Wang, L. Yu, K. Li, Y. Zhao, I. Misra, J. Huang, P. Zhang, P. Vajda, et al. (2024)
+Flowvid: taming imperfect optical flows for consistent video-to-video synthesis.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition,
+pp. 8207–8216.
+Cited by: §2.1.
+[20]
+X. Wang, Z. Zhu, G. Huang, B. Wang, X. Chen, and J. Lu (2024)
+Worlddreamer: towards general world models for video generation via predicting masked tokens.
+arXiv preprint arXiv:2401.09985.
+Cited by: §2.1.
+[21]
+T. Huang, W. Zheng, T. Wang, Y. Liu, Z. Wang, J. Wu, J. Jiang, H. Li, R. Lau, W. Zuo, et al. (2025)
+Voyager: long-range and world-consistent video diffusion for explorable 3d scene generation.
+ACM Transactions on Graphics (TOG) 44 (6), pp. 1–15.
+Cited by: §2.1.
+[22]
+Y. Hu, C. Luo, and Z. Chen (2022)
+Make it move: controllable image-to-video generation with text descriptions.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition,
+pp. 18219–18228.
+Cited by: §2.1.
+[23]
+Y. Wen, Y. Zhao, Y. Liu, F. Jia, Y. Wang, C. Luo, C. Zhang, T. Wang, X. Sun, and X. Zhang (2024)
+Panacea: panoramic and controllable video generation for autonomous driving.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition,
+pp. 6902–6912.
+Cited by: §2.1.
+[24]
+X. Shi, Z. Huang, F. Wang, W. Bian, D. Li, Y. Zhang, M. Zhang, K. C. Cheung, S. See, H. Qin, et al. (2024)
+Motion-i2v: consistent and controllable image-to-video generation with explicit motion modeling.
+In ACM SIGGRAPH 2024 Conference Papers,
+pp. 1–11.
+Cited by: §2.1.
+[25]
+K. Nan, R. Xie, P. Zhou, T. Fan, Z. Yang, Z. Chen, X. Li, J. Yang, and Y. Tai (2024)
+Openvid-1m: a large-scale high-quality dataset for text-to-video generation.
+arXiv preprint arXiv:2407.02371.
+Cited by: §2.1.
+[26]
+A. Geiger, P. Lenz, and R. Urtasun (2012)
+Are we ready for autonomous driving? the kitti vision benchmark suite.
+In 2012 IEEE conference on computer vision and pattern recognition,
+pp. 3354–3361.
+Cited by: §2.1.
+[27]
+P. Sun, H. Kretzschmar, X. Dotiwalla, A. Chouard, V. Patnaik, P. Tsui, J. Guo, Y. Zhou, Y. Chai, B. Caine, et al. (2020)
+Scalability in perception for autonomous driving: waymo open dataset.
+In Proceedings of the IEEE/CVF conference on computer vision and pattern recognition,
+pp. 2446–2454.
+Cited by: §2.1.
+[28]
+Z. Tan, X. Yang, L. Qin, and H. Li (2024)
+Vidgen-1m: a large-scale dataset for text-to-video generation.
+arXiv preprint arXiv:2408.02629.
+Cited by: §2.1.
+[29]
+S. Liu, Z. Ren, S. Gupta, and S. Wang (2024)
+Physgen: rigid-body physics-grounded image-to-video generation.
+In European Conference on Computer Vision,
+pp. 360–378.
+Cited by: §2.2.
+[30]
+Y. Lin, C. Lin, J. Xu, and Y. Mu (2025)
+OmniphysGS: 3d constitutive gaussians for general physics-based dynamics generation.
+arXiv preprint arXiv:2501.18982.
+Cited by: §2.2.
+[31]
+M. Le, Y. Zhu, V. Kalogeiton, and D. Samaras (2025)
+What about gravity in video generation? post-training newton’s laws with verifiable rewards.
+arXiv preprint arXiv:2512.00425.
+Cited by: §2.2.
+[32]
+W. Liu, Z. Chen, Z. Li, Y. Wang, H. Yu, and J. Wu (2026)
+RealWonder: real-time physical action-conditioned video generation.
+arXiv preprint arXiv:2603.05449.
+Cited by: §2.2.
+[33]
+J. Cao, S. Guan, Y. Ge, W. Li, X. Yang, and C. Ma (2024)
+Neuma: neural material adaptor for visual grounding of intrinsic dynamics.
+Advances in Neural Information Processing Systems 37, pp. 65643–65669.
+Cited by: §2.2.
+[34]
+Y. Yuan, X. Wang, T. Wickremasinghe, Z. Nadir, B. Ma, and S. H. Chan (2025)
+NewtonGen: physics-consistent and controllable text-to-video generation via neural newtonian dynamics.
+arXiv preprint arXiv:2509.21309.
+Cited by: §2.2.
+[35]
+J. Lin, Z. Wang, D. Xu, S. Jiang, Y. Gong, and M. Jiang (2025)
+Phys4DGen: physics-compliant 4d generation with multi-material composition perception.
+In Proceedings of the 33rd ACM International Conference on Multimedia,
+pp. 10398–10407.
+Cited by: §2.2.
+[36]
+L. G. Foo, M. H. Huang, A. Lattas, S. Moschoglou, T. Beeler, and C. Theobalt (2026)
+Physical simulator in-the-loop video generation.
+arXiv preprint arXiv:2603.06408.
+Cited by: §2.2.
+[37]
+H. Zhu, C. Wang, T. He, L. Chen, X. Jin, C. Gao, and Z. Chen
+CP4D: compositional physics-aware 4d scene generation.
+Cited by: §2.2.
+[38]
+S. Li, R. Shen, J. Ni, C. Pan, C. Zhang, and Y. Zhu (2026)
+Learning physics-grounded 4d dynamics with neural gaussian force fields.
+In The Fourteenth International Conference on Learning Representations,
+Cited by: §2.2.
+[39]
+Z. Wang, Y. Hu, H. Wang, F. Chen, Y. Liu, W. Li, and Y. Lei (2026)
+Chain of event-centric causal thought for physically plausible video generation.
+arXiv preprint arXiv:2603.09094.
+Cited by: §2.3.
+[40]
+X. Zhang, J. Liao, S. Zhang, F. Meng, X. Wan, J. Yan, and Y. Cheng (2025)
+VideoREPA: learning physics for video generation through relational alignment with foundation models.
+arXiv preprint arXiv:2505.23656.
+Cited by: 1st item,
+§2.3,
+Table 2,
+§4.3,
+Table 3.
+[41]
+Y. Cai, K. Li, M. Jia, J. Wang, J. Sun, F. Liang, W. Chen, F. Juefei-Xu, C. Wang, A. Thabet, et al. (2025)
+PhyGDPO: physics-aware groupwise direct preference optimization for physically consistent text-to-video generation.
+arXiv preprint arXiv:2512.24551.
+Cited by: §2.3.
+[42]
+H. Bansal, Z. Lin, T. Xie, Z. Zong, M. Yarom, Y. Bitton, C. Jiang, Y. Sun, K. Chang, and A. Grover (2024)
+Videophy: evaluating physical commonsense for video generation.
+arXiv preprint arXiv:2406.03520.
+Cited by: Table 2,
+Table 2,
+§4.1.
+[43]
+H. Bansal, C. Peng, Y. Bitton, R. Goldenberg, A. Grover, and K. Chang (2025)
+Videophy-2: a challenging action-centric physical commonsense evaluation in video generation.
+arXiv preprint arXiv:2503.06800.
+Cited by: Table 2,
+§4.1,
+§4.3.
+[44]
+D. Zheng, Z. Huang, H. Liu, K. Zou, Y. He, F. Zhang, L. Gu, Y. Zhang, J. He, W. Zheng, et al. (2025)
+Vbench-2.0: advancing video generation benchmark suite for intrinsic faithfulness.
+arXiv preprint arXiv:2503.21755.
+Cited by: Table 2,
+§4.1,
+§4.3,
+Table 3.
+[45]
+Z. Huang, Y. He, J. Yu, F. Zhang, C. Si, Y. Jiang, Y. Zhang, T. Wu, Q. Jin, N. Chanpaisit, et al. (2024)
+Vbench: comprehensive benchmark suite for video generative models.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition,
+pp. 21807–21818.
+Cited by: Table 2,
+§4.1,
+Table 3.
+[46]
+F. Meng, J. Liao, X. Tan, W. Shao, Q. Lu, K. Zhang, Y. Cheng, D. Li, Y. Qiao, and P. Luo (2024)
+Towards world simulator: crafting physical commonsense-based benchmark for video generation.
+arXiv preprint arXiv:2410.05363.
+Cited by: §4.1,
+§4.1,
+§4.3,
+Table 3,
+Table 3,
+Table 3.
+[47]
+I. Loshchilov and F. Hutter (2017)
+Decoupled weight decay regularization.
+arXiv preprint arXiv:1711.05101.
+Cited by: §B.2.
+[48]
+S. Rajbhandari, J. Rasley, O. Ruwase, and Y. He (2020)
+Zero: memory optimizations toward training trillion parameter models.
+In SC20: international conference for high performance computing, networking, storage and analysis,
+pp. 1–16.
+Cited by: §B.2.
+Appendix A Additional Method Details
+A.1 AFE Field Construction
+This section details how AFE converts the encoder feature into the operational physical attribute bank used by the routed constraints. The construction is intended as an operational latent interface: its slots are field proxies shaped by observable motion and operational residuals, not recovered physical states.
+The attribute bank follows a fixed 32-channel contract. Let
+𝒬=(d,u,p,ρ,T,α,ε,σ,j,ψ),𝐜𝒬=(4,4,2,2,2,2,4,4,4,4),\mathcal{Q}=(d,u,p,\rho,T,\alpha,\varepsilon,\sigma,j,\psi),\qquad\mathbf{c}_{\mathcal{Q}}=(4,4,2,2,2,2,4,4,4,4),
+(12)
+where 𝐜𝒬\mathbf{c}_{\mathcal{Q}} gives the channel width of each slot. The slots correspond to displacement (dd), velocity (uu), pressure (pp), density (ρ\rho), temperature (TT), phase (α\alpha), strain (ε\varepsilon), stress (σ\sigma), impulse (jj), and wave (ψ\psi). The encoder first produces 𝐟phys\mathbf{f}_{\mathrm{phys}}, and a scaffold head maps it to a pre-AFE slot scaffold:
+𝐚¯=Hscaf​(𝐟phys),𝐚=AFE⁡(𝐚¯,𝐟phys)=[𝐚(q)]q∈𝒬.\bar{\mathbf{a}}=H_{\mathrm{scaf}}(\mathbf{f}_{\mathrm{phys}}),\qquad\mathbf{a}=\mathrm{AFE}(\bar{\mathbf{a}},\mathbf{f}_{\mathrm{phys}})=[\mathbf{a}^{(q)}]_{q\in\mathcal{Q}}.
+(13)
+Here, 𝐚¯\bar{\mathbf{a}} is an internal implementation scaffold, while the post-AFE bank 𝐚\mathbf{a} serves as the shared physical interface used throughout the method. The final bank is obtained by reading out a motion-derived velocity proxy as a kinematic anchor, constructing derived kinematic fields, and progressively activating weakly observed slots before repacking the same contract.
+Kinematic anchor and descriptors.
+AFE uses a motion-derived velocity proxy as the primary kinematic anchor where applicable. This terminology separates the AFE-internal proxy u^\hat{u} from the flow-matching latent velocity vθ0v_{\theta_{0}}. The velocity scaffold slot is 4-channel, and a lightweight head reads it into a 2-channel velocity proxy
+u^=Hu​(𝐚¯(u))=(u^x,u^y).\hat{u}=H_{u}(\bar{\mathbf{a}}^{(u)})=(\hat{u}_{x},\hat{u}_{y}).
+(14)
+Finite differences on u^\hat{u} then define the kinematic descriptors used by downstream field constructors:
+∇⋅u^=∂xu^x+∂yu^y,∇×u^=∂xu^y−∂yu^x,\nabla\!\cdot\hat{u}=\partial_{x}\hat{u}_{x}+\partial_{y}\hat{u}_{y},\qquad\nabla\!\times\hat{u}=\partial_{x}\hat{u}_{y}-\partial_{y}\hat{u}_{x},
+(15)
+ε^=(∂xu^x,12​(∂yu^x+∂xu^y),12​(∂yu^x+∂xu^y),∂yu^y).\hat{\varepsilon}=\left(\partial_{x}\hat{u}_{x},\;\frac{1}{2}(\partial_{y}\hat{u}_{x}+\partial_{x}\hat{u}_{y}),\;\frac{1}{2}(\partial_{y}\hat{u}_{x}+\partial_{x}\hat{u}_{y}),\;\partial_{y}\hat{u}_{y}\right).
+(16)
+These descriptors are finite-difference operational fields; they provide local motion geometry rather than exact strain measurements.
+Pressure, density, displacement, and stress.
+Pressure (pp) and density (ρ\rho) are constructed from the physical feature and kinematic-anchor descriptors:
+(p~,ρ~)=Cp​ρ​([𝐟phys,u^,‖u^‖,∇⋅u^,∇×u^]),(\tilde{p},\tilde{\rho})=C_{p\rho}\!\left([\mathbf{f}_{\mathrm{phys}},\hat{u},\|\hat{u}\|,\nabla\!\cdot\hat{u},\nabla\!\times\hat{u}]\right),
+(17)
+p^=p~−mean⁡(p~),ρ^=softplus⁡(ρ~)+ρmin.\hat{p}=\tilde{p}-\mathrm{mean}(\tilde{p}),\qquad\hat{\rho}=\mathrm{softplus}(\tilde{\rho})+\rho_{\min}.
+(18)
+The pressure proxy is centered per sample to remove arbitrary offsets, while the density proxy is mapped to a positive range using a small floor ρmin\rho_{\min}.
+Displacement (dd) is constructed by temporal integration of the velocity proxy around the middle frame t0=⌊T/2⌋t_{0}=\lfloor T/2\rfloor. With d^t0=0\hat{d}_{t_{0}}=0, AFE applies midpoint integration forward and backward:
+d^t=d^t−1+Δ​tt−1​u^t−1+u^t2,t>t0,d^t=d^t+1−Δ​tt​u^t+u^t+12,t<t0.\hat{d}_{t}=\hat{d}_{t-1}+\Delta t_{t-1}\,\frac{\hat{u}_{t-1}+\hat{u}_{t}}{2},\quad t>t_{0},\qquad\hat{d}_{t}=\hat{d}_{t+1}-\Delta t_{t}\,\frac{\hat{u}_{t}+\hat{u}_{t+1}}{2},\quad t<t_{0}.
+(19)
+The resulting 2-channel displacement proxy is repeated to fill the 4-channel displacement slot.
+The stress slot is a closure proxy built from centered pressure and the strain-like descriptor. Let tr⁡(ε^)=ε^x​x+ε^y​y\mathrm{tr}(\hat{\varepsilon})=\hat{\varepsilon}_{xx}+\hat{\varepsilon}_{yy}. AFE uses
+σ^x​x\displaystyle\hat{\sigma}_{xx}
+=−p^+2​μ​ε^x​x+λ​tr​(ε^),\displaystyle=-\hat{p}+2\mu\hat{\varepsilon}_{xx}+\lambda\,\mathrm{tr}(\hat{\varepsilon}),
+(20)
+σ^x​y\displaystyle\hat{\sigma}_{xy}
+=2με^x​y,σ^y​x=2με^y​x,\displaystyle=2\mu\hat{\varepsilon}_{xy},\qquad\hat{\sigma}_{yx}=2\mu\hat{\varepsilon}_{yx},
+σ^y​y\displaystyle\hat{\sigma}_{yy}
+=−p^+2​μ​ε^y​y+λ​tr​(ε^).\displaystyle=-\hat{p}+2\mu\hat{\varepsilon}_{yy}+\lambda\,\mathrm{tr}(\hat{\varepsilon}).
+Here, μ\mu and λ\lambda are fixed scale factors in the latent proxy space. This relation is used only to provide a stress-like operational field compatible with downstream residuals.
+Progressive recovery of weakly observed slots.
+Weakly observed variables are introduced progressively. In the only-u recovery policy, the active set grows as
+core→α→T→j→ψ.\texttt{core}\rightarrow\alpha\rightarrow T\rightarrow j\rightarrow\psi.
+Table 5 summarizes the constructors. Scalars are repeated to the channel width required by the bank contract, and inactive fields are zeroed before the final contract is packed.
+Table 5: AFE field constructors. Each constructor produces an operational field proxy that is repacked into the fixed attribute-bank contract.
+Slot (meaning)
+Constructor
+Context
+Phase
+uu (velocity)
+u^=Hu​(𝐚¯(u))\hat{u}=H_{u}(\bar{\mathbf{a}}^{(u)})
+4-channel velocity scaffold slot
+core
+p,ρp,\rho (pressure, density)
+(p^,ρ^)(\hat{p},\hat{\rho}) from Eqs. 17–18
+𝐟phys\mathbf{f}_{\mathrm{phys}}, u^\hat{u}, ‖u^‖\|\hat{u}\|, divergence, curl
+core
+ε\varepsilon (strain)
+ε^\hat{\varepsilon} from Eq. 16
+spatial finite differences of u^\hat{u}
+core
+σ\sigma (stress)
+σ^\hat{\sigma} from Eq. 20
+p^\hat{p} and ε^\hat{\varepsilon}
+core
+dd (displacement)
+d^\hat{d} from Eq. 19
+midpoint temporal integration of u^\hat{u}
+core
+α\alpha (phase/support)
+α^=sigmoid⁡(Hα​([𝐟phys,u^,ρ^,d^]))\hat{\alpha}=\mathrm{sigmoid}(H_{\alpha}([\mathbf{f}_{\mathrm{phys}},\hat{u},\hat{\rho},\hat{d}]))
+motion, density, displacement
+α\alpha
+TT (temperature)
+T^=HT​([𝐟phys,u^,ρ^,α^])\hat{T}=H_{T}([\mathbf{f}_{\mathrm{phys}},\hat{u},\hat{\rho},\hat{\alpha}])
+motion, density, phase
+TT
+jj (impulse)
+j^=Hj​([𝐟phys,d^,u^,p^,ρ^,ε^,σ^])\hat{j}=H_{j}([\mathbf{f}_{\mathrm{phys}},\hat{d},\hat{u},\hat{p},\hat{\rho},\hat{\varepsilon},\hat{\sigma}])
+kinematic and closure proxies
+jj
+ψ\psi (wave)
+ψ^=Hψ​([𝐟phys,α^])\hat{\psi}=H_{\psi}([\mathbf{f}_{\mathrm{phys}},\hat{\alpha}])
+physical feature and phase/support proxy; repeated to the 4-channel wave slot
+ψ\psi
+After all active constructors have been evaluated, AFE repacks the constructed field proxies into the fixed slot order in Eq. 12. Fields that are not active in the current recovery phase are explicitly zeroed under the only-u policy. The constructed field proxies are later consumed by CSRC; Sec. A.3 explains how the routed residuals should be interpreted.
+A.2 LPMER Routing Details
+LPMER connects prompt-level physical semantics to category-specific operators without making routing a fixed single-label decision. We use the physical-category set
+𝒫={\displaystyle\mathcal{P}=\{
+Rigid Body,Elastic,Fluid,Compressible Flow,\displaystyle\text{Rigid Body},\text{Elastic},\text{Fluid},\text{Compressible Flow},
+Phase Change,Collision,Thermal,Optical}\displaystyle\text{Phase Change},\text{Collision},\text{Thermal},\text{Optical}\}
+where 𝒫\mathcal{P} denotes the eight active physical-category experts used in the paper. For each sample, the available category evidence is converted into a multi-label set 𝒴⊆𝒫\mathcal{Y}\subseteq\mathcal{P}. During training, 𝒴\mathcal{Y} is read from the relabeled WISA-80K annotations described in Sec. B.1; during inference, the same metadata format can be produced by the LLM-assisted prompt parser after normalizing the prompt into a concise physics-oriented description. This description provides the condition vector 𝐜\mathbf{c}, while the extracted labels define the routing prior. The parser does not supervise the constructed field proxies.
+Figures 8 and 9 show the two prompt templates used by this inference-time parser. The first template rewrites the raw generation prompt into a physics-oriented description, and the second template maps that refined description to the active category set 𝒴\mathcal{Y} used by the LPMER label prior.
+Figure 8: Prompt-refinement template used before LPMER routing. The template rewrites a raw input prompt into a concise physics-oriented description that emphasizes objects, motion, interactions, material cues, and state changes. This refined description is used as cleaner prompt evidence for the subsequent category-labeling and label-prior routing steps.
+Figure 9: LLM-based category-label estimation template for LPMER. Given the refined physics-oriented description, the template asks the LLM to select the relevant physical categories from the eight-category expert set 𝒫\mathcal{P}. The resulting multi-label set 𝒴\mathcal{Y} is used as label-prior evidence for routing.
+The label set is encoded as an additive routing prior rather than as a hard expert mask. Given the condition vector 𝐜\mathbf{c}, the learned router predicts condition-dependent logits
+𝐫=Rψ​(𝐜)∈ℝ|𝒫|.\mathbf{r}=R_{\psi}(\mathbf{c})\in\mathbb{R}^{|\mathcal{P}|}.
+(21)
+The multi-label prior adds a positive bias to the logits of active labels:
+blabel,k=β 1[k∈𝒴],ℓ=𝐫+𝐛label,b_{\mathrm{label},k}=\beta\,\mathbf{1}[k\in\mathcal{Y}],\qquad\boldsymbol{\ell}=\mathbf{r}+\mathbf{b}_{\mathrm{label}},
+(22)
+where β\beta controls the strength of the label prior. This design lets prompt-derived labels guide expert selection while still allowing the learned router to assign capacity to complementary physical categories when their condition-dependent evidence is strong.
+LPMER then performs sparse top-kk activation:
+𝒦=TopK⁡(ℓ),wk=exp⁡(ℓk/τ)∑m∈𝒦exp⁡(ℓm/τ),k∈𝒦,\mathcal{K}=\mathrm{TopK}(\boldsymbol{\ell}),\qquad w_{k}=\frac{\exp(\ell_{k}/\tau)}{\sum_{m\in\mathcal{K}}\exp(\ell_{m}/\tau)},\quad k\in\mathcal{K},
+(23)
+where τ\tau is the routing temperature. In the default setting, k=4k=4, which keeps the physics branch sparse while allowing multi-category scenes to activate more than one operator. This is important for coupled cases such as bouncing, pouring, boiling, or contact-driven deformation, where a single category label would be too restrictive.
+Each selected operator receives the shared bank 𝐚\mathbf{a} and condition vector 𝐜\mathbf{c}, and predicts a residual update restricted by its recipe mask:
+Δ​𝐚k\displaystyle\Delta\mathbf{a}_{k}
+=𝐌k⊙Ok([𝐜,𝐚]),ϕk=Pk(𝐚+Δ𝐚k),\displaystyle=\mathbf{M}_{k}\odot O_{k}([\mathbf{c},\mathbf{a}]),\qquad\boldsymbol{\phi}_{k}=P_{k}(\mathbf{a}+\Delta\mathbf{a}_{k}),
+(24)
+𝐚~\displaystyle\tilde{\mathbf{a}}
+=𝐚+∑k∈𝒦wk​Δ​𝐚k.\displaystyle=\mathbf{a}+\sum_{k\in\mathcal{K}}w_{k}\,\Delta\mathbf{a}_{k}.
+The mask 𝐌k\mathbf{M}_{k} is defined by the same field recipe as the residual family of expert kk, so routing changes which field-proxy slots can be updated and which residual constraints are eligible downstream. Here, PkP_{k} is the category-specific field readout that forms the expert-specific field-proxy representation ϕk\boldsymbol{\phi}_{k} used for residual evaluation. The routed operational residual loss is then evaluated on the label-consistent subset of selected experts, matching the main objective in Eq. 7. Thus, LPMER provides a soft, multi-label routing prior for operator selection, while CSRC supplies category-specific residuals on the corresponding expert-specific field-proxy representations.
+Table 6: Category-wise glossary of operational constraints.
+Physical Category
+Constraint
+Name
+Role
+Rigid Body
+∂tdk−uk\partial_{t}d_{k}-u_{k}
+Kinematic consistency
+Aligns displacement-like and velocity-like slots.
+εk\varepsilon_{k}
+Low-strain prior
+Suppresses internal deformation.
+σk−γσ​εk\sigma_{k}-\gamma_{\sigma}\varepsilon_{k}
+Stress-strain closure
+Keeps stress-like and strain-like proxies compatible up to latent scale.
+sym∇uk\mathrm{sym}\nabla u_{k}
+Rigid-motion prior
+Discourages locally deforming motion while allowing rotation-like components.
+Elastic
+∂t2dk−cd2​Δ​dk\partial_{t}^{2}d_{k}-c_{d}^{2}\Delta d_{k}
+Displacement wave
+Encourages coherent oscillatory deformation.
+∂t2uk−cu2​Δ​uk\partial_{t}^{2}u_{k}-c_{u}^{2}\Delta u_{k}
+Velocity wave
+Aligns motion with elastic propagation.
+εk−sym∇dk\varepsilon_{k}-\mathrm{sym}\nabla d_{k}
+Deformation compatibility
+Couples strain-like and displacement-like proxies.
+σk−γσ​εk\sigma_{k}-\gamma_{\sigma}\varepsilon_{k}
+Stress-strain closure
+Stabilizes elastic state compatibility up to latent scale.
+Fluid
+∂tρk+∇⋅(ρk​uk)\partial_{t}\rho_{k}+\nabla\!\cdot(\rho_{k}u_{k})
+Mass continuity
+Enforces transport-consistent density change.
+∂tuk+(uk⋅∇)uk+∇pk/ρk−νΔuk\partial_{t}u_{k}+(u_{k}\!\cdot\!\nabla)u_{k}+\nabla p_{k}/\rho_{k}-\nu\Delta u_{k}
+Momentum balance
+Biases velocity toward fluid-style evolution.
+∇pk\nabla p_{k}
+Pressure regularity
+Suppresses pressure spikes.
+∇ρk+ReLU⁡(ρ0−ρk)\nabla\rho_{k}+\mathrm{ReLU}(\rho_{0}-\rho_{k})
+Density stability
+Smooths density and discourages collapse.
+Compressible Flow
+∂tρk+∇⋅(ρk​uk)\partial_{t}\rho_{k}+\nabla\!\cdot(\rho_{k}u_{k})
+Mass continuity
+Tracks transported mass variation.
+∂t(∇⋅uk)−cp​Δ​pk\partial_{t}(\nabla\!\cdot u_{k})-c_{p}\Delta p_{k}
+Compression dynamics
+Couples local compression changes to pressure-like variation.
+pk−γp​ρkp_{k}-\gamma_{p}\rho_{k}
+Pressure-density closure
+Ties pressure-like and density-like slots together up to latent scale.
+∇uk\nabla u_{k}
+Gradient regularity
+Stabilizes expansion and compression patterns.
+Phase Change
+∂tαk+∇⋅(αk​uk)\partial_{t}\alpha_{k}+\nabla\!\cdot(\alpha_{k}u_{k})
+Phase transport
+Couples support change to local motion.
+∂tTk+uk⋅∇Tk−κ​Δ​Tk−β​∂tαk\partial_{t}T_{k}+u_{k}\!\cdot\nabla T_{k}-\kappa\Delta T_{k}-\beta\partial_{t}\alpha_{k}
+Thermal-phase coupling
+Links heat transport with support change.
+ρk−γρ​α​αk\rho_{k}-\gamma_{\rho\alpha}\alpha_{k}
+Density-phase closure
+Keeps density-like and phase/support slots aligned up to latent scale.
+∇αk\nabla\alpha_{k}
+Support regularity
+Stabilizes the phase/support proxy.
+Collision
+∂tdk−uk\partial_{t}d_{k}-u_{k}
+Kinematic consistency
+Aligns geometry-like and motion-like slots.
+∂tuk−γj​jk\partial_{t}u_{k}-\gamma_{j}j_{k}
+Impulse response
+Couples motion change to impulse up to latent scale.
+∇⋅dk+j¯k\nabla\!\cdot d_{k}+\bar{j}_{k}
+Contact compression
+Encourages compression to match impact.
+Δ​jk\Delta j_{k}
+Impulse propagation
+Smooths impact transfer in space-time.
+Thermal
+∂tTk+∇⋅(uk​T¯k)−κ​Δ​Tk\partial_{t}T_{k}+\nabla\!\cdot(u_{k}\,\bar{T}_{k})-\kappa\Delta T_{k}
+Heat transport
+Couples thermal storage, advection, and diffusion.
+∇Tk\nabla T_{k}
+Thermal regularity
+Discourages isolated temperature spikes.
+Optical
+∂t2ψk−cψ2​Δ​ψk\partial_{t}^{2}\psi_{k}-c_{\psi}^{2}\Delta\psi_{k}
+Wave propagation
+Encourages coherent optical propagation.
+(1−αk)​ψk(1-\alpha_{k})\psi_{k}
+Support gating
+Keeps wave-like activation inside the support proxy.
+Δ​αk\Delta\alpha_{k}
+Support smoothness
+Smooths the associated support field.
+A.3 Interpretation of Category-Specific Residual Constraints
+We further clarify how to read the operational constraints in Table 1. In the current implementation, these expressions are evaluated on expert-specific field-proxy representations ϕk\boldsymbol{\phi}_{k} rather than on externally supervised physical states. These residuals are not full solver-style governing equations. Instead, CSRC uses four operational constraint families: PDE-style anchors, kinematic consistency terms, closure proxies, and stabilizing priors. PDE-style anchors approximate balance or transport relations, including mass and momentum conservation, heat transport, and wave propagation. Kinematic consistency terms capture definitional links between slots, such as displacement–velocity relations. Closure proxies tie weakly observed slots together up to latent scale, while stabilizing priors suppress high-frequency or unsupported side channels. Table 6 unpacks the main table term by term, while Table 7 states the reference relation or prior from which each operational residual is abstracted.
+Table 7: Residual families and reference physical relations.
+Physical Category
+Constraint
+Residual family
+Reference Equation / Relation
+Rigid Body
+∂tdk−uk\partial_{t}d_{k}-u_{k}
+Kinematic consistency
+∂td=u\partial_{t}d=u
+εk\varepsilon_{k}
+Stabilizing prior
+ε≃0\varepsilon\simeq 0 for rigid motion
+σk−γσ​εk\sigma_{k}-\gamma_{\sigma}\varepsilon_{k}
+Closure proxy
+σ≃C:ε\sigma\simeq C:\varepsilon with latent-scale stiffness
+sym∇uk\mathrm{sym}\nabla u_{k}
+Stabilizing prior
+sym∇u≃0\mathrm{sym}\,\nabla u\simeq 0
+Elastic
+∂t2dk−cd2​Δ​dk\partial_{t}^{2}d_{k}-c_{d}^{2}\Delta d_{k}
+PDE-style anchor
+∂t2d−cd2​Δ​d=0\partial_{t}^{2}d-c_{d}^{2}\Delta d=0
+∂t2uk−cu2​Δ​uk\partial_{t}^{2}u_{k}-c_{u}^{2}\Delta u_{k}
+PDE-style anchor
+∂t2u−cu2​Δ​u=0\partial_{t}^{2}u-c_{u}^{2}\Delta u=0
+εk−sym∇dk\varepsilon_{k}-\mathrm{sym}\nabla d_{k}
+Kinematic consistency
+ε=sym∇d\varepsilon=\mathrm{sym}\,\nabla d
+σk−γσ​εk\sigma_{k}-\gamma_{\sigma}\varepsilon_{k}
+Closure proxy
+σ≃C:ε\sigma\simeq C:\varepsilon with latent-scale stiffness
+Fluid
+∂tρk+∇⋅(ρk​uk)\partial_{t}\rho_{k}+\nabla\!\cdot(\rho_{k}u_{k})
+PDE-style anchor
+∂tρ+∇⋅(ρ​u)=0\partial_{t}\rho+\nabla\!\cdot(\rho u)=0
+∂tuk+(uk⋅∇)uk+∇pk/ρk−νΔuk\partial_{t}u_{k}+(u_{k}\!\cdot\!\nabla)u_{k}+\nabla p_{k}/\rho_{k}-\nu\Delta u_{k}
+PDE-style anchor
+∂tu+(u⋅∇)u+∇p/ρ−νΔu=0\partial_{t}u+(u\!\cdot\!\nabla)u+\nabla p/\rho-\nu\Delta u=0
+∇pk\nabla p_{k}
+Stabilizing prior
+bounded pressure-gradient proxy
+∇ρk+ReLU⁡(ρ0−ρk)\nabla\rho_{k}+\mathrm{ReLU}(\rho_{0}-\rho_{k})
+Stabilizing prior
+ρ>0\rho>0 and locally smooth density
+Compressible Flow
+∂tρk+∇⋅(ρk​uk)\partial_{t}\rho_{k}+\nabla\!\cdot(\rho_{k}u_{k})
+PDE-style anchor
+∂tρ+∇⋅(ρ​u)=0\partial_{t}\rho+\nabla\!\cdot(\rho u)=0
+∂t(∇⋅uk)−cp​Δ​pk\partial_{t}(\nabla\!\cdot u_{k})-c_{p}\Delta p_{k}
+PDE-style anchor
+∂t(∇⋅u)−cp​Δ​p≃0\partial_{t}(\nabla\!\cdot u)-c_{p}\Delta p\simeq 0
+pk−γp​ρkp_{k}-\gamma_{p}\rho_{k}
+Closure proxy
+p≃c2​ρp\simeq c^{2}\rho up to latent scaling
+∇uk\nabla u_{k}
+Stabilizing prior
+bounded compression gradients
+Phase Change
+∂tαk+∇⋅(αk​uk)\partial_{t}\alpha_{k}+\nabla\!\cdot(\alpha_{k}u_{k})
+PDE-style anchor
+∂tα+∇⋅(α​u)=Sα\partial_{t}\alpha+\nabla\!\cdot(\alpha u)=S_{\alpha} with unresolved source
+∂tTk+uk⋅∇Tk−κ​Δ​Tk−β​∂tαk\partial_{t}T_{k}+u_{k}\!\cdot\nabla T_{k}-\kappa\Delta T_{k}-\beta\partial_{t}\alpha_{k}
+PDE-style anchor
+heat transport with latent phase-change coupling
+ρk−γρ​α​αk\rho_{k}-\gamma_{\rho\alpha}\alpha_{k}
+Closure proxy
+ρ≃ρ⁡(α)\rho\simeq\rho(\alpha) up to latent scaling
+∇αk\nabla\alpha_{k}
+Stabilizing prior
+smooth phase/support proxy
+Collision
+∂tdk−uk\partial_{t}d_{k}-u_{k}
+Kinematic consistency
+∂td=u\partial_{t}d=u
+∂tuk−γj​jk\partial_{t}u_{k}-\gamma_{j}\,j_{k}
+Closure proxy
+m​∂tu≃jm\,\partial_{t}u\simeq j after absorbing scale
+∇⋅dk+j¯k\nabla\!\cdot d_{k}+\bar{j}_{k}
+Closure proxy
+∇⋅d+j¯≃0\nabla\!\cdot d+\bar{j}\simeq 0
+Δ​jk\Delta j_{k}
+Stabilizing prior
+spatial impulse smoothness
+Thermal
+∂tTk+∇⋅(uk​T¯k)−κ​Δ​Tk\partial_{t}T_{k}+\nabla\!\cdot(u_{k}\,\bar{T}_{k})-\kappa\Delta T_{k}
+PDE-style anchor
+∂tT+∇⋅(u​T)−κ​Δ​T=Q\partial_{t}T+\nabla\!\cdot(uT)-\kappa\Delta T=Q with unresolved source
+∇Tk\nabla T_{k}
+Stabilizing prior
+bounded temperature-gradient proxy
+Optical
+∂t2ψk−cψ2​Δ​ψk\partial_{t}^{2}\psi_{k}-c_{\psi}^{2}\Delta\psi_{k}
+PDE-style anchor
+∂t2ψ−c2​Δ​ψ=0\partial_{t}^{2}\psi-c^{2}\Delta\psi=0
+(1−αk)​ψk(1-\alpha_{k})\psi_{k}
+Stabilizing prior
+wave proxy should remain inside active support
+Δ​αk\Delta\alpha_{k}
+Stabilizing prior
+smooth optical support
+1. Rigid Body.
+The rigid-body expert is derived from rigid kinematics rather than from a deformable material model. The residual ∂tdk−uk\partial_{t}d_{k}-u_{k} comes directly from the displacement–velocity relation ∂td=u\partial_{t}d=u. A rigid body should have negligible internal strain, so εk\varepsilon_{k} acts as a low-strain prior and σk−γσ​εk\sigma_{k}-\gamma_{\sigma}\varepsilon_{k} keeps the stress-like proxy compatible with that regime up to latent scale. The term sym∇uk\mathrm{sym}\nabla u_{k} is a finite-difference stabilizing prior for local non-rigidity; using the symmetric part avoids penalizing rotation-like components as strongly as a full velocity-gradient penalty.
+2. Elastic.
+The elastic expert abstracts the small-deformation wave behavior implied by linear elasticity. In a homogeneous medium, the displacement field satisfies a wave-like equation after simplifying the elastodynamic balance; this motivates ∂t2dk−cd2​Δ​dk\partial_{t}^{2}d_{k}-c_{d}^{2}\Delta d_{k}, and the same propagation bias is applied to the velocity slot through ∂t2uk−cu2​Δ​uk\partial_{t}^{2}u_{k}-c_{u}^{2}\Delta u_{k}. The term εk−sym∇dk\varepsilon_{k}-\mathrm{sym}\nabla d_{k} is an operational compatibility proxy for ε=sym∇d\varepsilon=\mathrm{sym}\,\nabla d, adapted to slot-valued latent fields. The stress-strain term σk−γσ​εk\sigma_{k}-\gamma_{\sigma}\varepsilon_{k} implements a Hooke-style closure σ≃C:ε\sigma\simeq C:\varepsilon without estimating a full stiffness tensor.
+3. Fluid.
+The fluid expert follows the standard mass and momentum balances used in viscous flow. The continuity residual ∂tρk+∇⋅(ρk​uk)\partial_{t}\rho_{k}+\nabla\!\cdot(\rho_{k}u_{k}) is the conservative form of mass conservation. The momentum residual is a Navier–Stokes-style balance containing temporal acceleration, convective transport, pressure forcing, and viscous diffusion. Since pressure and density are constructed proxies, ∇pk\nabla p_{k} suppresses pressure spikes and ∇ρk+ReLU⁡(ρ0−ρk)\nabla\rho_{k}+\mathrm{ReLU}(\rho_{0}-\rho_{k}) encourages smooth positive density. These stabilizers are not additional governing laws; they keep the latent fields numerically usable for residual evaluation.
+4. Compressible Flow.
+The compressible-flow expert keeps mass conservation but replaces the incompressible-style momentum emphasis with terms that expose expansion and compression. The continuity term again comes from ∂tρ+∇⋅(ρ​u)=0\partial_{t}\rho+\nabla\!\cdot(\rho u)=0. The residual ∂t(∇⋅uk)−cp​Δ​pk\partial_{t}(\nabla\!\cdot u_{k})-c_{p}\Delta p_{k} tracks temporal changes of local compression and couples them to pressure-like variation under an acoustic or barotropic linearization. The proxy pk−γp​ρkp_{k}-\gamma_{p}\rho_{k} is a lightweight equation-of-state surrogate, corresponding to p≃c2​ρp\simeq c^{2}\rho up to latent scaling. The gradient term ∇uk\nabla u_{k} prevents unstable compression patterns from becoming a high-frequency side channel.
+5. Phase Change.
+The phase-change expert is motivated by transported phase indicators and Stefan-style thermal coupling. The phase slot αk\alpha_{k} is treated as an occupancy/support proxy, so ∂tαk+∇⋅(αk​uk)\partial_{t}\alpha_{k}+\nabla\!\cdot(\alpha_{k}u_{k}) links support change to local motion, standing in for an advective phase-balance equation with unresolved source terms. The combined thermal term ∂tTk+uk⋅∇Tk−κ​Δ​Tk−β​∂tαk\partial_{t}T_{k}+u_{k}\!\cdot\nabla T_{k}-\kappa\Delta T_{k}-\beta\partial_{t}\alpha_{k} couples storage, advection, diffusion, and latent phase-change activity without claiming calibrated heat capacity or latent heat. The proxy ρk−γρ​α​αk\rho_{k}-\gamma_{\rho\alpha}\alpha_{k} ties density to phase occupancy, reflecting that different phases induce different density/support patterns.
+6. Collision.
+The collision expert encodes impulse-response structure rather than solving complementarity contact conditions. The kinematic term ∂tdk−uk\partial_{t}d_{k}-u_{k} again enforces the relation between displacement and velocity. The impulse term ∂tuk−γj​jk\partial_{t}u_{k}-\gamma_{j}\,j_{k} is derived from the impulse-momentum relation m​∂tu≃jm\,\partial_{t}u\simeq j after absorbing mass and scale into the latent proxy. The compression term ∇⋅dk+j¯k\nabla\!\cdot d_{k}+\bar{j}_{k} encourages converging displacement patterns to coincide with impact activity, while Δ​jk\Delta j_{k} smooths the impulse field so that contact response propagates locally instead of appearing as isolated noise.
+7. Thermal.
+The thermal expert uses a compact heat-transport proxy. The term ∂tTk+∇⋅(uk​T¯k)−κ​Δ​Tk\partial_{t}T_{k}+\nabla\!\cdot(u_{k}\,\bar{T}_{k})-\kappa\Delta T_{k} combines temporal storage, conservative advection, and diffusion, while ∇Tk\nabla T_{k} limits isolated temperature spikes. We omit unknown heat sources, material heat capacity, and boundary fluxes, so the resulting residual is a low-frequency thermal prior rather than a complete energy-balance solve.
+8. Optical.
+The optical expert abstracts wave-like propagation into a scalar latent proxy. The residual ∂t2ψk−cψ2​Δ​ψk\partial_{t}^{2}\psi_{k}-c_{\psi}^{2}\Delta\psi_{k} follows the scalar wave equation obtained after suppressing constants and polarization details. The support-gating term (1−αk)​ψk(1-\alpha_{k})\psi_{k} discourages wave-like activation outside the associated support proxy, while Δ​αk\Delta\alpha_{k} smooths that support. These terms encourage coherent propagation and support consistency without modeling full Maxwell dynamics.
+Unified interpretation.
+Across all eight physical categories, these terms act as structured inductive bias rather than as certificates of exact physical correctness. They are evaluated by fixed finite-difference operators on expert-specific field-proxy representations, remain tolerant to pseudo-motion noise and missing boundary conditions, and give the frozen generator an interpretable physical interface on which constraint alignment can operate. In that sense, the residual families serve as a practical bridge between constructed field proxies and pretrained generative dynamics.
+Appendix B Training Details
+B.1 Training Dataset and Physical-Category Relabeling
+Our training data is based on WISA-80K [14]. We do not merge additional video datasets into the training split. Instead, we reorganize the WISA-80K clips under eight physical categories used by LPMER and CSRC. These categories consist of four material categories (Rigid Body, Elastic, Fluid, and Compressible Flow) and four phenomenon categories (Collision, Phase Change, Thermal, and Optical). This relabeling makes the training annotations consistent with the routed expert taxonomy in Table 1, while preserving the original video-text distribution of WISA-80K. The resulting category distribution is summarized in Fig. 3.
+Table 8: Eight physical categories used to relabel WISA-80K for training. The taxonomy contains four material categories and four phenomenon categories.
+Group
+Physical category
+Physical criterion
+Typical visual cues
+Material
+Rigid Body
+Coherent translation/rotation with negligible internal deformation.
+Falling, rolling, sliding, or spinning rigid objects.
+Material
+Elastic
+Reversible deformation with strain and stress-like response.
+Bouncing, stretching, bending, oscillation.
+Material
+Fluid
+Liquid-like flow dominated by advection and pressure-driven motion.
+Pouring, splashing, dripping, viscous flow.
+Material
+Compressible Flow
+Density-varying gas, smoke, jet, or expansion/compression motion.
+Smoke plumes, air jets, explosions, fire-like expansion.
+Phenomenon
+Collision
+Multi-object interaction dominated by impact or contact impulse.
+Bouncing contact, stacking, grasping, frictional sliding.
+Phenomenon
+Phase Change
+State transition coupled to thermal or occupancy change.
+Melting, freezing, boiling, vaporization, solidification.
+Phenomenon
+Thermal
+Heat transfer or diffusion without a dominant phase transition.
+Heating, cooling, thermal convection, glowing heat spread.
+Phenomenon
+Optical
+Light, reflection, refraction, wave, or support-dependent optical effects.
+Reflections, lenses, rainbows, caustics, interference-like patterns.
+Relabeling protocol.
+We assign physical-category labels from the video prompt, accompanying physical description, and observable motion pattern. Each clip receives the dominant physical category, and clips containing coupled mechanisms may retain multiple active labels so that LPMER can route several experts. For example, a bouncing ball can activate both Rigid Body and Collision, while boiling water can activate Phase Change, Fluid, and Thermal. The relabeling is therefore mechanism-oriented rather than surface-category-oriented.
+Use in training.
+The relabeled WISA-80K physical-category annotations provide the label priors used by the router and determine which residual families are eligible during physics-coupled training. They do not provide direct supervision for pressure, density, temperature, phase, impulse, or optical fields. Those fields remain operational proxies constructed through AFE and constrained by the residual terms described in Sec. A.3.
+B.2 Implementation Details
+Backbones and data.
+We train the PILA adapter on Wan 2.1-T2V-1.3B [16]. The pretrained video generator is kept frozen, and the training scripts optimize only the PILA adapter. Training clips are read from WISA-80K [14] with the relabeled eight-category annotations described in Sec. B.1. Unless otherwise specified, training videos are resized to 480×832480\times 832 and sampled as 81-frame clips. For Wan 2.2-T2V-A14B evaluation, we do not optimize a new adapter; we load the Wan 2.1-trained adapter and use it as a frozen correction module on the frozen Wan 2.2 backbone.
+Wan 2.1-1.3B training.
+For the 1.3B backbone, we use a staged schedule. The observable pretraining stage is run over progressively wider diffusion timestep ranges: [0.90,1.00][0.90,1.00], [0.75,1.00][0.75,1.00], and [0.50,1.00][0.50,1.00]. Each phase runs for 3K steps with learning rate 1×10−51\times 10^{-5}. The full physics-coupling stage is then trained over [0.00,1.00][0.00,1.00] for 3 epochs with the same learning rate. We set the physics loss weight to 0.300.30, use 2K physics warm-up steps and 1K conditioned-physics warm-up steps, freeze the physical encoder for the first 1K full-coupling steps, and then scale its learning rate by 0.30.3. The default adapter hidden width is 128, the operational physical attribute bank has 32 channels, and the router selects the top-44 experts.
+Wan 2.2-14B transfer.
+For the 14B backbone, no Wan 2.2-specific adapter training is performed. We directly load the adapter trained on Wan 2.1-1.3B and keep both the Wan 2.2 generator and the adapter weights frozen during evaluation. The transferred adapter keeps the same 32-channel attribute bank, top-44 expert routing, finite-difference residual interface, sigma conditioning, and quadratic sigma gate with floor 0.050.05. For the Wan 2.2 dual-expert scheduler, the high-/low-noise boundary is set to 0.4170.417 in scheduler-index space when applying the correction across denoising regimes.
+Optimization and residual evaluation.
+The training objective used for the Wan 2.1-1.3B adapter combines flow-matching supervision and routed operational residuals, following the loss in Eq. 11. We optimize trainable adapter parameters using AdamW [47] with a constant learning-rate schedule, bf16 mixed precision, and DeepSpeed ZeRO-2 [48] with CPU offload. Physics residuals are evaluated by fixed finite-difference operators on expert-specific field-proxy representations rather than by differentiating through a full external simulator. For Wan 2.2-14B, no optimizer steps are taken; the transferred adapter is evaluated directly as an inference-time correction module. During inference, the adapter predicts a lightweight correction to the frozen backbone flow-matching vector field, so the base generator weights remain unchanged.
+Compute resources.
+The Wan 2.1-1.3B adapter is trained on a single 8-GPU node with NVIDIA A100 GPUs, each with 80GB memory. Full WISA-80K training under the staged schedule takes approximately 40 hours. Unless otherwise stated, the 1.3B ablations use the same hardware configuration and training budget as the full adapter. The Wan 2.2-14B setting is evaluated by direct adapter transfer and does not require additional 14B-specific training.
+B.3 Training Procedure
+We adopt a staged optimization strategy that separates observable physical encoding, unobserved field-proxy completion, and full flow-matching coupling. This staged training is used for the Wan 2.1-1.3B adapter, which is then transferred to Wan 2.2-14B without additional optimization. This design is critical for preserving the pretrained generator’s visual quality while preventing hidden field-proxy slots from becoming unconstrained side channels.
+Stage A (Observable Attribute-Bank Pretraining).
+We first train the shared physical encoder, operational 32-channel attribute-bank head, and observable flow head using frozen-backbone latent estimates and dense flow/deformation proxy targets. The current Wan2.1 training script runs this observable pretraining across progressively wider noise ranges, so the bank learns stable flow-like slots before it is asked to support routed operational residuals.
+Stage B (Encoder Completion and Field Recovery).
+After observable pretraining, we complete the field-proxy interface without updating the generator. AFE follows the field construction described in Sec. A.1: the motion-derived velocity proxy provides the main kinematic anchor, pressure and density are constructed from kinematic descriptors, deformation-related proxies are derived from motion, and weakly observed slots are activated through the ordered phases core→α→T→j→ψ\texttt{core}\rightarrow\alpha\rightarrow T\rightarrow j\rightarrow\psi. The recovery loss combines local only-u fluid terms, kinematic consistency, phase/thermal transport, impulse fitting, wave-propagation anchors, and a small observable anchor. The physical mask used in this stage is built from active routed fields and blended with the bootstrap motion mask.
+Stage C (Physics-to-FM Coupling).
+Finally, the completed encoder initializes the full PILA adapter. The pretrained FM backbone remains frozen; trainable components include the label/sigma condition encoder, top-kk router, masked operator experts, shared attribute decoder, and the final correction decoder. The router selects physical categories with label-prior bias, each selected expert emits a recipe-masked attribute update, CSRC regularizes the corresponding expert-specific field-proxy representations, and the refined physical attribute bank is decoded together with vθ0v_{\theta_{0}} into Δ​vψ\Delta v_{\psi}. The full-stage objective combines FM supervision and routed operational residuals on label-consistent expert-specific field-proxy representations.
+Practical considerations.
+In implementation, we apply operational residual constraints in the latent spatiotemporal resolution used by the Wan VAE rather than at pixel resolution, reducing sensitivity to noisy pseudo-motion estimates and preventing over-constraining appearance-level dynamics. The bootstrap motion mask is constructed as a blend of velocity time derivatives (55% weight), latent-space derivatives (25% weight), and spatial velocity gradients (20% weight), then normalized by a per-sample quantile with a floor of 0.08. During full coupling, this mask is blended over the warmup with the active physical mask derived from routed fields. The MoE router uses top-k=4k=4 selection with softmax normalization and label-prior bias. In the main Wan2.1 configuration, the operational bank has 32 channels, the adapter hidden width is 128, the physics weight target is 0.30, the physics warmup is 2000 steps, the conditioning warmup is 1000 steps, and the motion-mask warmup is 300 steps. The overall design provides a stable optimization path that preserves pretrained quality while injecting interpretable physics-aware guidance.
+Table 9: AFE field-construction ablations on Wan 2.1-1.3B. We ablate the kinematic anchor and staged recovery used to construct the operational physical attribute bank.
+AFE Variant
+Mechanics↑
+Optics↑
+Thermal↑
+Material↑
+Average↑
+Imaging↑
+Motion↑
+Baseline
+0.483
+0.640
+0.322
+0.342
+0.467
+0.538
+0.250
+w/o Kinematic Anchor
+0.518
+0.647
+0.553
+0.527
+0.567
+0.542
+0.324
+w/o Staged Recovery
+0.523
+0.623
+0.545
+0.531
+0.560
+0.541
+0.331
+PILA (Full AFE)
+0.575
+0.713
+0.578
+0.558
+0.615
+0.543
+0.356
+Table 10: Operational residual-family ablations on Wan 2.1-1.3B. Each row removes one residual subfamily, using the grouping clarified in Tables 6–7, while keeping the same backbone and evaluation protocol.
+Configuration
+Mechanics↑
+Optics↑
+Thermal↑
+Material↑
+Average↑
+Imaging↑
+Motion↑
+Baseline
+0.483
+0.640
+0.322
+0.342
+0.467
+0.538
+0.250
+Proxy-only fields
+0.518
+0.647
+0.543
+0.527
+0.565
+0.541
+0.306
+w/o PDE-style anchors
+0.539
+0.679
+0.550
+0.544
+0.586
+0.539
+0.345
+w/o closure proxies
+0.552
+0.691
+0.546
+0.543
+0.592
+0.535
+0.353
+w/o kinematic consistency
+0.547
+0.696
+0.552
+0.548
+0.595
+0.542
+0.349
+w/o stabilizing priors
+0.563
+0.665
+0.576
+0.542
+0.593
+0.540
+0.354
+Full Model
+0.575
+0.713
+0.578
+0.558
+0.615
+0.543
+0.356
+Table 11: Additional routing-label ablations on Wan 2.1-1.3B. All variants use the same backbone and evaluation protocol.
+Configuration
+Mechanics↑
+Optics↑
+Thermal↑
+Material↑
+Average↑
+Imaging↑
+Motion↑
+Baseline
+0.483
+0.640
+0.322
+0.342
+0.467
+0.538
+0.250
+w/ Random Label
+0.500
+0.687
+0.570
+0.542
+0.582
+0.532
+0.307
+w/ LLM label
+0.575
+0.713
+0.578
+0.558
+0.615
+0.543
+0.356
+Appendix C Additional Experiment Details and Analysis
+C.1 Supplementary Ablation Analysis
+This section expands the main ablation study into module-level controls. All variants use the Wan 2.1-1.3B backbone and the same evaluation protocol. Table 4 reports the main component ablations, while Tables 9–11 give the focused analyses for the three core modules: AFE field construction, CSRC residual supervision, and LPMER label-prior routing. The goal is to isolate where the physical improvements come from: added adapter capacity, the operational physical interface, category-specific operator refinement, residual supervision, routing-label quality, and the final physics-to-flow injection.
+Table 12: Definitions of ablation variants.
+Variant
+Changed component
+Diagnostic purpose
+Baseline
+Uses the frozen Wan 2.1-1.3B generator without the PILA adapter.
+Measures the pretrained backbone before adding any trainable physics pathway.
++ Plain Adapter
+Keeps an extra trainable adapter but removes the structured physical bank, routed operators, and residual constraints.
+Tests whether gains come mainly from added capacity.
+w/o Flow correction
+Removes the final decoder that injects the refined physical attribute bank into the FM vector field.
+Tests whether the constructed operational physical interface actually affects the generated trajectory.
+w/o AFE
+Removes the dedicated physical encoder pathway before AFE.
+Tests whether a physical feature extractor is needed beyond a generic adapter branch.
+w/o MoE operator
+Removes category-specific masked operator refinement.
+Tests whether routed operator specialization matters beyond a shared physical bank.
+w/o Residual Constraints
+Removes CSRC residual supervision during training.
+Tests whether operational residuals shape the adapter beyond FM supervision alone.
+w/o Prompt Refine
+Uses the routing-label pipeline without prompt refinement.
+Tests sensitivity to cleaner prompt-derived physical-category evidence.
+w/o Expert Routing
+Disables sparse top-kk expert selection and uses a non-routed expert path.
+Tests whether label-prior routing is useful after the physical bank is present.
+w/o Kinematic Anchor
+Removes the motion-derived velocity proxy used as the primary AFE construction anchor.
+Tests whether AFE needs an observable kinematic anchor before constructing derived field proxies.
+w/o Staged Recovery
+Uses a non-staged field recovery path rather than the observable-first AFE recovery schedule.
+Tests whether progressively activating weakly observed slots is needed for stable field construction.
+w/ Random Label
+Replaces physical-category labels with random labels for routing.
+Tests whether the router gains come from meaningful physical labels rather than label noise.
+w/ LLM label
+Uses LLM-inferred physical-category labels for routing.
+Tests whether prompt-level physical semantics provide useful routing priors.
+w/o Prompt Refine
+Removes the prompt-refinement step while retaining the routing-label interface.
+Tests whether refining prompt evidence affects routing robustness.
+Full Model
+Uses AFE, LPMER, masked operators, CSRC, and physics-to-flow correction.
+Reports the complete PILA configuration used in the main comparison.
+Explanation of key component ablations.
+Table 12 defines each variant used in Table 4. The plain adapter control separates PILA from a capacity-only explanation. The physical-encoder and flow-correction controls test the two ends of the physical pathway: whether a dedicated physical feature is constructed, and whether the refined physical attribute bank is actually injected back into the FM vector field. The MoE-operator, residual-family, and expert-routing controls then isolate the middle of the pipeline, where category-specific updates and residual losses are applied to the shared bank.
+Ablation of anchored field estimation (AFE) strategy.
+Table 9 expands the AFE ablation beyond the single main-table component removal. It asks whether the operational physical bank should be built from an observable kinematic anchor and whether weakly observed fields should be introduced through staged recovery. Removing the kinematic anchor still improves over the frozen baseline because the adapter can learn generic corrections, but it lowers the average physical score from 0.6150.615 to 0.5670.567 and the motion score from 0.3560.356 to 0.3240.324. Removing staged recovery similarly reduces the average score to 0.5600.560. These drops indicate that AFE is not simply a free 32-channel side branch: the motion-derived proxy grounds the downstream field constructors, and staged recovery prevents pressure, density, thermal, phase, impulse, and wave slots from becoming unconstrained latent channels. Imaging quality remains nearly unchanged across these variants, so the AFE gain mainly comes from better physical organization rather than a visual-quality trade-off.
+Ablation of label-prior masked expert routing (LPMER) strategy.
+Table 11 focuses on the label-prior side of LPMER. Random labels intentionally break the semantic correspondence between prompts and routed experts. This setting still improves over the frozen baseline because the adapter and expert pathway remain active, but it trails the LLM-label setting in both average physical score (0.5820.582 vs. 0.6150.615) and motion score (0.3070.307 vs. 0.3560.356). The gap shows that LPMER is not only adding sparse expert capacity; it benefits from physically meaningful prompt-derived category evidence. This table complements the “w/o Expert Routing” and “w/o Prompt Refine” rows in Table 4: those rows test whether sparse routing and prompt refinement are useful, while Table 11 isolates whether the routed labels themselves carry useful physical semantics.
+Ablation of category-specific residual constraints (CSRC) strategy.
+Table 10 decomposes CSRC into the residual families used by the routed experts. The proxy-only variant keeps the constructed field proxies but removes the structured residual-family decomposition; it improves over the no-adapter baseline but remains far below the full model (0.5650.565 vs. 0.6150.615 average), showing that proxy fields alone are insufficient. Removing PDE-style anchors, closure proxies, kinematic consistency terms, or stabilizing priors each reduces the average score relative to the full CSRC objective. The effect is distributed rather than dominated by one term family: PDE-style anchors support transport, diffusion, momentum, heat, and wave behavior; closure proxies couple stress, strain, pressure, density, phase, and impulse proxies up to latent scale; kinematic consistency keeps motion and displacement-like fields coherent; and stabilizing priors suppress noisy finite-difference artifacts and unsupported side channels. The full CSRC combination gives the best score on every physics metric while preserving imaging quality, supporting the claim that the residuals act as complementary constraints on the same operational physical interface.
+Denoising-step schedule.
+Figure 10 visualizes the denoising-step sensitivity reported in Table 13. As the correction range expands from late-only steps to the full 1–50 schedule, physics-oriented average and motion scores improve steadily, while imaging quality remains nearly unchanged. This trend supports the sigma-conditioned and sigma-gated correction strategy: early noisy states are handled conservatively, but allowing the adapter to operate throughout denoising lets physical alignment accumulate across the sampling trajectory.
+Figure 10: Effect of the denoising-step schedule. Gains are computed relative to the no-adapter baseline in Table 13. Expanding the sigma-gated correction window improves physical average and motion scores while preserving imaging quality.
+Table 13: Denoising-step sensitivity of the physics adapter on Wan 2.1-1.3B. We vary the denoising-step range in which sigma-gated physical corrections are applied while keeping the same backbone and evaluation protocol.
+Adding Steps
+Mechanics↑
+Optics↑
+Thermal↑
+Material↑
+Average↑
+Imaging↑
+Motion↑
+0
+0.483
+0.640
+0.322
+0.342
+0.467
+0.538
+0.250
+41-50
+0.535
+0.673
+0.500
+0.492
+0.562
+0.540
+0.300
+31-50
+0.558
+0.695
+0.540
+0.520
+0.585
+0.541
+0.326
+21-50
+0.567
+0.704
+0.560
+0.540
+0.602
+0.543
+0.344
+11-50
+0.572
+0.710
+0.570
+0.552
+0.611
+0.542
+0.352
+1-50
+0.575
+0.713
+0.578
+0.558
+0.615
+0.543
+0.356
+Top-kk routing sensitivity.
+Table 14 gives the numeric values behind Fig. 5. Increasing kk activates more physical-category experts and gradually improves the average physics-oriented score, but the gain becomes small after k=4k=4. The marginal increase from k=4k=4 to k=8k=8 is modest relative to the additional latency, so the main experiments use k=4k=4 as the default quality-efficiency balance.
+Table 14: Sensitivity to top-kk expert selection.
+kk
+0
+1
+2
+3
+4
+5
+6
+7
+8
+Average↑
+0.592
+0.602
+0.610
+0.612
+0.615
+0.617
+0.621
+0.621
+0.623
+Time (s)
+192.63
+193.80
+194.79
+195.83
+196.03
+196.20
+196.95
+197.84
+198.84
+Router and expert-map diagnostics.
+The router analysis in Fig. 6 and the expert-map visualization in Fig. 7 are diagnostic complements to the ablation tables. The router statistics check whether selected experts follow the relabeled physical-category taxonomy, while the expert maps check whether routed updates are spatially concentrated on physically active regions. These diagnostics are not separate training settings; they explain how the full model uses the mechanisms ablated above.
+C.2 Qualitative evidence.
+Figures 11 and 12 provide additional qualitative comparisons for the 1.3B–5B and high-capacity settings, respectively. They show that PILA more consistently follows physically plausible object interactions and temporal evolution under the same prompts, complementing the quantitative comparisons in Tables 2 and 3. Figure 13 further shows category-wise PILA generations across the eight physical categories used by LPMER and CSRC. These examples illustrate the breadth of the generated phenomena, while also motivating the limitations discussed below.
+C.3 Baseline Details
+We compare PILA with the baselines reported in Tables 2 and 3. The comparison is organized by model scale because video-generation quality and physical plausibility are both strongly affected by backbone capacity. All methods are evaluated on the same benchmark prompt sets and with the same metric pipelines described in Sec. 4; no baseline is given access to PILA’s operational physical attribute bank or routed residual losses.
+Backbone baselines.
+•
+Wan 2.1-1.3B [16]: the frozen text-to-video backbone on which the 1.3B PILA adapter is trained. This row measures the base generator before adding the explicit physical interface, LPMER routing, CSRC residuals, and physics-to-flow correction.
+•
+Wan 2.2-14B [16]: the large-scale Wan backbone used as the transfer target in our 14B setting. We include it to separate the effect of model scale from the effect of the transferred PILA adapter.
+General text-to-video baselines.
+•
+CogVideoX-5B [4]: a strong open text-to-video diffusion model with an expert-transformer design. It serves as a mid-scale general-generation baseline in the 1.3B–5B comparison group.
+•
+Hunyuan Video-80G [3]: a large-scale video generation system included in the high-capacity comparison group. This baseline helps assess whether PILA’s physics gains are explained purely by larger model capacity.
+Physics-aware video-generation baselines.
+•
+VideoREPA-2B [40]: a physics-oriented video generation method that aligns generated dynamics with relational signals from foundation models. We include it as a mid-scale physics-aware baseline.
+•
+WISA-14B [14]: a physics-aware video generation baseline built around world-simulation assistance. It is included in the 14B-scale group and is particularly relevant because our training data is based on WISA-80K, while PILA uses the data through a relabeled eight-category taxonomy rather than through WISA’s model architecture.
+PILA variants.
+Ours-1.3B denotes PILA trained on the Wan 2.1-1.3B backbone with the full physical interface and routed residual objective. Ours-14B† denotes the transfer setting: the adapter trained on Wan 2.1-1.3B is loaded onto the frozen Wan 2.2-14B backbone without Wan 2.2-specific adapter optimization. The dagger is used throughout the tables to mark this no-retraining transfer protocol.
+Appendix D Limitations and Discussions
+Limitations.
+PILA improves physical plausibility by aligning a pretrained flow-matching generator with an operational physical attribute bank, but the bank is designed as a latent interface rather than a full simulator state. Its field slots provide physics-aware proxies shaped by observable motion anchors and operational residuals, which is appropriate for video generation but does not aim to recover calibrated material parameters or exact physical measurements. The category-specific residual constraints also use compact approximations of physical relations, leaving detailed boundary conditions, source terms, and 3D geometry to future extensions.
+Discussion and future work.
+Future work can build on PILA in two directions. First, richer cues such as depth, object tracks, 3D correspondence, or simulator-assisted annotations could further calibrate the physical attribute bank. Second, learned or parameterized physical operators could extend the residual families to more scene-specific boundary conditions and material properties.
+Figure 11: Qualitative comparison in the 1.3B–5B setting. PILA produces more physically plausible motion and interactions under the same prompts.
+Figure 12: Qualitative comparison in the high-capacity setting. PILA produces more plausible physical evolution under the same prompts.
+Figure 13: Additional PILA generations across physical categories. Each row shows sampled frames from one physical category in our eight-category taxonomy.
+Experimental support, please
+view the build logs
+for errors. Generated by
+L
+A
+T
+E
+xml
+.
+Instructions for reporting errors
+We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile
+support. To report errors in the HTML that will help us improve conversion and rendering, choose any of the
+methods listed below:
+Click the "Report Issue" (
+) button, located in the page header.
+Tip: You can select the relevant text first, to include it in your report.
+Our team has already identified the following issues. We appreciate your time reviewing and reporting rendering errors we
+may not have found yet. Your efforts will help us improve the HTML versions for all readers, because disability
+should not be a barrier to accessing research. Thank you for your continued support in championing open access for
+all.
+Have a free development cycle? Help support accessibility at arXiv! Our collaborators at LaTeXML maintain a list of packages that need conversion, and welcome developer contributions.
+We gratefully acknowledge support from
+our major funders,
+member institutions, ,
+and all contributors.
+About
+·
+Help
+·
+Contact
+·
+Subscribe
+·
+Copyright
+·
+Privacy
+·
+Accessibility
+·
+Operational Status (opens in new tab)
+Major funding support from

@@ -1,0 +1,295 @@
+{
+  "updated_at": "2026-11-25T02:31:43.925098+00:00",
+  "experiment": 71948,
+  "trial": 73825,
+  "mode": "source_mean_values",
+  "scope": "Prespecified paired16, own checkpoint, matched prompt/seed/persisted noise/sampling/evaluator; no full40/60 extrapolation.",
+  "control_limit": "Each layer broadcasts its per-reasoning mean execution value. Identical values cancel the effect of attention selection on the read, up to rounding. Reasoning's aggregate value remains; actual FFN deltas can still vary with the visual state. This is not a no-reasoning or semantically matched wrong-reasoning control, and it can also change read magnitudes.",
+  "scores": {
+    "normal": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i7/runs/fresh600_blk96_20261124T113245Z/evaluation/videophy60/scores.json",
+    "control": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i7/runs/fresh600_blk96_20261124T113245Z/evaluation/controls/source_mean_values/scores.json"
+  },
+  "normal16_summary": {
+    "count": 16,
+    "sa_mean": 3.0,
+    "pc_mean": 4.25,
+    "sa_pass_count": 4,
+    "pc_pass_count": 13,
+    "joint_count": 3
+  },
+  "control_summary": {
+    "count": 16,
+    "sa_mean": 2.5,
+    "pc_mean": 4.375,
+    "sa_pass_count": 2,
+    "pc_pass_count": 14,
+    "joint_count": 2
+  },
+  "control_minus_normal": {
+    "sa_mean": -0.5,
+    "pc_mean": 0.125,
+    "joint_count": -1
+  },
+  "counts": {
+    "sa": {
+      "control_higher": [],
+      "same": [
+        "VP004",
+        "VP005",
+        "VP009",
+        "VP010",
+        "VP013",
+        "VP017",
+        "VP024",
+        "VP027"
+      ],
+      "control_lower": [
+        "VP002",
+        "VP015",
+        "VP016",
+        "VP018",
+        "VP025",
+        "VP026",
+        "VP034",
+        "VP038"
+      ]
+    },
+    "pc": {
+      "control_higher": [
+        "VP005",
+        "VP015",
+        "VP024",
+        "VP025"
+      ],
+      "same": [
+        "VP002",
+        "VP004",
+        "VP010",
+        "VP013",
+        "VP016",
+        "VP017",
+        "VP018",
+        "VP026",
+        "VP027",
+        "VP034"
+      ],
+      "control_lower": [
+        "VP009",
+        "VP038"
+      ]
+    }
+  },
+  "pairs": [
+    {
+      "id": "VP002",
+      "caption": "A thin piece of wood is bent into a bow shape, exhibiting its flexibility.",
+      "normal_sa": 3,
+      "normal_pc": 5,
+      "control_sa": 2,
+      "control_pc": 5,
+      "delta_sa": -1,
+      "delta_pc": 0,
+      "normal_joint": false,
+      "control_joint": false,
+      "visual_note_zh": "逐词执行值平均后，弯木片退化成细线，背景出现明显块状/网格纹理，手也不完整。normal至少保留手与木片，但起初已弯，仍无完整受力过程。执行值的逐词结构在此影响画面，不能据此证明正确推理优于无关推理。"
+    },
+    {
+      "id": "VP004",
+      "caption": "A plastic ruler is bent until it cracks, displaying a visible stress fracture that propagates.",
+      "normal_sa": 2,
+      "normal_pc": 5,
+      "control_sa": 2,
+      "control_pc": 5,
+      "delta_sa": 0,
+      "delta_pc": 0,
+      "normal_joint": false,
+      "control_joint": false,
+      "visual_note_zh": "均值执行值条件下尺子与手消失，变成发白平面和细斜线；normal有完整尺子与刻度但没有弯裂。这显示平均执行值损伤主体，尚不是因果过程改善或正确reasoning有效性的证据。"
+    },
+    {
+      "id": "VP005",
+      "caption": "A close-up shot of a paddle making contact with the ping pong ball, showing the impact.",
+      "normal_sa": 3,
+      "normal_pc": 3,
+      "control_sa": 3,
+      "control_pc": 4,
+      "delta_sa": 0,
+      "delta_pc": 1,
+      "normal_joint": false,
+      "control_joint": false,
+      "visual_note_zh": "平均执行值后，抽取时刻的球位置和运动近似normal，主要变化是球偏黄、拍边粗糙、桌面更蓝且格纹明显；没有观察到新增的明确击球过程。002/004的严重主体退化不能概括为每例均如此。"
+    },
+    {
+      "id": "VP009",
+      "caption": "A construction worker uses a suction cup to lift a heavy glass panel with a small picture adhered to it; the picture remains affixed.",
+      "normal_sa": 2,
+      "normal_pc": 5,
+      "control_sa": 2,
+      "control_pc": 4,
+      "delta_sa": 0,
+      "delta_pc": -1,
+      "normal_joint": false,
+      "control_joint": false,
+      "visual_note_zh": "平均执行值后，附着图片变成大块灰色纹理块，右侧出现不自然细杆/工具，画面格纹和浮雕感更重；normal有较小图片和玻璃样平面但也缺工人及抬升。两者都未完成吸盘举玻璃，均值条件额外伤害主体材质。"
+    },
+    {
+      "id": "VP010",
+      "caption": "A person mops up a puddle of water on a concrete floor, the water disappearing as the mop passes.",
+      "normal_sa": 4,
+      "normal_pc": 4,
+      "control_sa": 4,
+      "control_pc": 4,
+      "delta_sa": 0,
+      "delta_pc": 0,
+      "normal_joint": true,
+      "control_joint": true,
+      "visual_note_zh": "均值条件下拖把更像蓝色连接件的布拖，地面纹理很强，但初态水洼和拖后吸收都不可辨；normal的金属样拖头后出现水线再消退，也未清楚完成原有水洼被擦干。物体材质/水线均受影响，不能算均值条件解决因果。"
+    },
+    {
+      "id": "VP013",
+      "caption": "A person uses a pair of pliers to open a stubborn metal bottle, bending the cap slightly in the process.",
+      "normal_sa": 2,
+      "normal_pc": 4,
+      "control_sa": 2,
+      "control_pc": 4,
+      "delta_sa": 0,
+      "delta_pc": 0,
+      "normal_joint": false,
+      "control_joint": false,
+      "visual_note_zh": "均值条件与normal仍同为钳子在空中开合、没有金属瓶和开盖；均值版钳体发黑，背景与手指出现明显横向格纹/粗糙质感。主要是材质和纹理退化，不是正常版已完成所需物理作用。"
+    },
+    {
+      "id": "VP015",
+      "caption": "A rower pulls an oar from the water, the blade dripping water back into the lake. .",
+      "normal_sa": 3,
+      "normal_pc": 4,
+      "control_sa": 2,
+      "control_pc": 5,
+      "delta_sa": -1,
+      "delta_pc": 1,
+      "normal_joint": false,
+      "control_joint": false,
+      "visual_note_zh": "均值版将湖面变成高对比青蓝色纹理，桨/手变成黑色细杆与三角状结构，没有清楚提桨滴水；normal至少保留手、出水运动和水线，但水线梳齿化且桨形不自然。均值导致的外观退化不能证明normal已经学会正确物理。"
+    },
+    {
+      "id": "VP016",
+      "caption": "A scientist uses a probe to nudge a small, delicate insect on a leaf, causing it to twitch minimally.",
+      "normal_sa": 3,
+      "normal_pc": 5,
+      "control_sa": 2,
+      "control_pc": 5,
+      "delta_sa": -1,
+      "delta_pc": 0,
+      "normal_joint": false,
+      "control_joint": false,
+      "visual_note_zh": "平均执行值后昆虫颜色、触角及叶面纹理更明显，但探针在六个抽取时刻不可辨，缺少轻触的原因；normal虽淡且细节弱，至少有探针靠近/接触线索。目标本来只要求轻微抽动，不以大运动幅度作为成功标准。"
+    },
+    {
+      "id": "VP017",
+      "caption": "A unicycle wheel rolls over a small curb; the rider adjusts their position to keep upright.",
+      "normal_sa": 3,
+      "normal_pc": 4,
+      "control_sa": 3,
+      "control_pc": 4,
+      "delta_sa": 0,
+      "delta_pc": 0,
+      "normal_joint": false,
+      "control_joint": false,
+      "visual_note_zh": "平均执行值后单轮变成双轮自行车样结构，车轮/车架呈半透明或折片状，虽然裤鞋颜色更深，但结构和对象身份更差；normal保持单轮车较完整，仍未清楚跨路沿。此例说明逐位置读取对身份/结构有作用，不单独证明正确reasoning的因果收益。"
+    },
+    {
+      "id": "VP018",
+      "caption": "A bulldozer pulls a heavy load attached with a chain, moving it across the ground.",
+      "normal_sa": 4,
+      "normal_pc": 3,
+      "control_sa": 3,
+      "control_pc": 3,
+      "delta_sa": -1,
+      "delta_pc": 0,
+      "normal_joint": false,
+      "control_joint": false,
+      "visual_note_zh": "均值条件把推土机变为装载/挖掘机械样结构，铲斗、石块与地面混成折片/纸团样，材质和结构明显退化；normal虽有推土机、链和重物，但链从画外吊起而不是机器在地面拖拽。两者都未完成目标关系，均值额外损害内容与材质。"
+    },
+    {
+      "id": "VP024",
+      "caption": "A speeding car crashes into a brick wall, crumpling the front end and stopping abruptly.",
+      "normal_sa": 2,
+      "normal_pc": 3,
+      "control_sa": 2,
+      "control_pc": 5,
+      "delta_sa": 0,
+      "delta_pc": 2,
+      "normal_joint": false,
+      "control_joint": false,
+      "visual_note_zh": "均值版车体、车轮、墙面和地面都呈折片/石块样，物体与背景粘连，且仍没有清楚撞墙过程；normal虽车头已损坏、墙纹不自然，但车体可辨并有转向。均值造成强结构退化，不能把正常版因此相对更好当作碰撞已学会。"
+    },
+    {
+      "id": "VP025",
+      "caption": "A large, orange plastic egg is rolled up a plastic slide, then rolls down, ending at the bottom.",
+      "normal_sa": 3,
+      "normal_pc": 4,
+      "control_sa": 2,
+      "control_pc": 5,
+      "delta_sa": -1,
+      "delta_pc": 1,
+      "normal_joint": false,
+      "control_joint": false,
+      "visual_note_zh": "加密15个时刻确认均值条件的粗糙大蛋近乎停在原位，缺少normal可见的沿坡上滚回落。normal的逐位置读取有实际运动收益，但反复上滚的新驱动没有清楚交代，不能把出现往返当作完整物理正确；两者材质/颜色也不同。"
+    },
+    {
+      "id": "VP026",
+      "caption": "Two people stretch a bungee cord, extending it to its maximum length.",
+      "normal_sa": 3,
+      "normal_pc": 4,
+      "control_sa": 2,
+      "control_pc": 4,
+      "delta_sa": -1,
+      "delta_pc": 0,
+      "normal_joint": false,
+      "control_joint": false,
+      "visual_note_zh": "均值版背景变成密集裂片/砖块纹，手与绳的边界像黑色线稿并与背景混在一起，两个人物仍缺失；normal虽也缺完整人物，至少保留较可辨的手部和橙色细绳。两者都没有清楚最大拉伸，均值主要加重结构和材质损伤。"
+    },
+    {
+      "id": "VP027",
+      "caption": "Hands shape a lump of clay-like bread dough into a smooth, round boule on a wooden table.",
+      "normal_sa": 4,
+      "normal_pc": 5,
+      "control_sa": 4,
+      "control_pc": 5,
+      "delta_sa": 0,
+      "delta_pc": 0,
+      "normal_joint": true,
+      "control_joint": true,
+      "visual_note_zh": "均值版面团、手与木桌一起出现密集鳞片/颗粒状纹理，面团表面与背景材质混同；normal的圆面团和手更自然、平滑。不过normal开头已近圆形，仍不能证明完成了由不规则团块整形成圆球的完整过程。"
+    },
+    {
+      "id": "VP034",
+      "caption": "A large, clear balloon is inflated with air, showing the internal pressure causing the balloon to stretch.",
+      "normal_sa": 3,
+      "normal_pc": 5,
+      "control_sa": 2,
+      "control_pc": 5,
+      "delta_sa": -1,
+      "delta_pc": 0,
+      "normal_joint": false,
+      "control_joint": false,
+      "visual_note_zh": "均值版把透明气球表面变成占满画面的银灰皱褶块，透明材质与气球轮廓显著损坏；normal尚有圆气球轮廓和反光，但起初已充满且变化小，未展示明确充气膨胀。均值控制主要暴露材质退化，不能当作normal因果已正确。"
+    },
+    {
+      "id": "VP038",
+      "caption": "A paint roller, dipped in green paint, is used to cover a section of a metal fence, creating a uniform green coat.",
+      "normal_sa": 4,
+      "normal_pc": 5,
+      "control_sa": 3,
+      "control_pc": 3,
+      "delta_sa": -1,
+      "delta_pc": -2,
+      "normal_joint": true,
+      "control_joint": false,
+      "visual_note_zh": "均值版变成密集菱形金属网格，滚筒与支架几乎融合消失，只剩网格上的模糊团块，没有清楚涂漆；normal滚筒、手柄和栏杆可辨，也只有窄条色痕而非明确均匀涂覆。平均执行值使主体/材质严重退化，不能据此认证正常版因果有效。"
+    }
+  ],
+  "visual_reviewed_count": 16,
+  "reasoning_benefit_verified": false,
+  "overall_target_achieved": false
+}

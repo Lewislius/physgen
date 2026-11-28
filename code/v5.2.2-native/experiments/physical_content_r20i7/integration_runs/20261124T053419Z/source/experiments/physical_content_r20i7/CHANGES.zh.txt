@@ -1,0 +1,82 @@
+R20IT7 当前候选修改（相对IT6.5/IT6.4/IT6；不列继承项）
+2026-11-24；schema: R20IT7-native-content-response-v2
+状态：下述改动已编码，CPU实际小Wan与缓存接口检查通过；全尺寸GPU与生成效果尚未验收。
+正式600步训练仍submission_hold=true。旧短检查71821/73698在排队期撤下，无执行报告或保存权重。
+
+1. 物理记忆改为reasoning独占内容来源，删除原请求值旁路。
+   旧候选WordEnhancement的context=[request_words; reasoning_words]。
+   替换reasoning后，增强仍可取回未变的原请求，Qwen增量V因而可退化成另一份caption。
+   现在context只含完整reasoning词。caption经视频状态影响查询，不作为物理记忆的替代值。
+   目标：物理执行内容来自推理，减少错reasoning仍从原请求补回内容的捷径。
+   非零权重CPU对照：只换request_words，旧公式K/V最大变化约0.0997，新公式严格为0；
+   仅换Qwen reasoning词，当前K/V均改变。这是来源计算证据，不是正确物理或评分证据。
+
+2. IT6.5的Qwen仅增强K，改为同来源K和V均接受Qwen内容增量。
+   K_j=N_j+E_k(R_j)，V_j=N_j+E_v(R_j)。N_j是该reasoning词的原生T5/Wan表示。
+   目标：推理不止改变检索地址，也进入实际执行值；恢复IT6/6.4的内容执行方向。
+   E_k/E_v为全宽映射；完整来源保留，不用一份reasoning均值监督所有位置。
+
+3. 五层分工改为五处同构、原生FFN通道上的内容响应。
+   0/7/14/21/28各自读取、各自参数，使用对应层Wan V/O和当前FFN矩阵。
+   r_i=O concat_h(sum_j A_hij V_hj)，各位置依据当前post-text状态查询。
+   b_i=W1 u_i+b1；a_i=GELU(b_i)；c_i=W1 r_i（不加b1）。
+   delta_i=g_native_i * W2[a_i * s_l * c_i]（不加b2）。
+   s_l是14336个原生通道的可学习系数，零初始化、无幅度上限。
+   W1/W2包括当前同层LoRA；不另造可学习外观MLP，不混合邻域值写回。
+   目标：推理内容与当前原生视觉通道共同决定更新，减少自由映射改颜色和形体的路径。
+   这不保证残差不会伤害画面，也不是复制完整物理FFN后自由训练。
+
+4. 撤掉IT7上一草案逐来源过GELU再求和的非线性累积。
+   sum_j a_j[GELU(b*(1+p_j))-GELU(b)]含来源方差项，正负来源抵消时仍能写入。
+   当前响应对已选值是有符号的线性组合，并与原生视觉激活共同执行；没有硬去均值或截断。
+   人工对称来源探针：旧响应0.02872，新响应0。不能据此声称已找到IT6.5失败的实测原因。
+   目标：关闭这一种只凭词向量波动大小产生公共修正的路径。
+   仍需验证读取是否趋于公共均值；去掉方差项本身不能保证正确reasoning的收益。
+
+5. 删除IT6.5 caption routing、跨帧局部执行和free visual MLP；新草案的额外3x3也删除。
+   目标：不沿用已有负向消融的组合，不把邻近位置/帧当作同一物体部位混回画面。
+   local_execution_off配对16 PC由3.8125升到4.125，且用户确认画面改善，支持拒绝该实现。
+   该16例不代替完整40；部分高PC视频仍遗漏动作，不据此宣称所有局部建模无用。
+
+6. 过程输入改为前段较清楚、后段纯噪声的完整视频预测。
+   普通同噪声占75%；另25%随机选择latent时间边界，前段sigma=0.25*sigma_sample，后段sigma=1。
+   后段输入严格等于噪声，真实后段只进入监督目标；全视频同时进入Wan，各帧噪声传入正确时间编码。
+   目标：学习从已有状态到真实后续状态，后段不能直接读取带噪真值里的答案。
+   两类任务共用0.8 FM+0.2 tail，目标epsilon-clean；不加顺序/末段FM/错误条件margin。
+   梯度进入全部当前启用的物理参数与联合阶段LoRA。600步对应已有2400条，200+400阶段。
+   这不是物理因果定律，也不强制必须使用reasoning；caption/原生先验仍可能独自预测。
+   依据：Diffusion Forcing与History-Guided Video Diffusion支持逐帧噪声训练这一方向，
+   不证明本候选的75/25、固定后段纯噪声配比或Wan少步适配有效。
+   https://arxiv.org/abs/2407.01392
+   https://proceedings.mlr.press/v267/song25b.html
+
+7. 恢复秒数/进度/时长查询条件；tail增加逐时刻小区域支持。
+   目标分别是区分实际时间尺度、减少手/球/边缘等小结构误差被大范围平均。
+   时间条件不增加数据时长覆盖；高误差小区域也不自动等于前景。
+
+8. 新训练、恢复、采样、评测入口与上述实际计算绑定。
+   明确同层0/7/14/21/28、可训练副本FP32、当前LoRA、无重复原生bias、永久参数注册与准确恢复。
+   60复用前40，只补20；配对16只做off/swapped/Qwen-V-off；不重做已有原生基线。
+   替换reasoning同时换Qwen词、原生来源值及索引；同分不等于同视频或有效推理。
+
+本轮证据（analysis/r20it7_source_ffn_probe_20261124）
+content_execution_review.json：非零权重来源旁路、当前FFN/LoRA公式、无源值无写入、后段无真值。
+learning_review.json：实际小30层Wan生成梯度到达Qwen K/V、增强及执行；checkpoint反向一致。
+training_resume_review.json：缩尺阶段切换，优化器、数据游标与随机状态恢复一致。
+state_sampling_review.json：非零权重恢复、同层初始化、两路CFG公式一致。
+以上均不是训练后视频质量证据，旧v1公式与证据归档保留。
+
+固定40 PC>=3.9、SA>=3.25、Joint>=13及真实画面/过程改善仍是未完成的验收目标。
+
+IT6.5实际训练快照的根因证据分级
+核对的是submissions/resume_ada4090_20261123T1111Z/source，而非后改工作区。
+A. 可定位代码事实：content.py的增强context含request和reasoning；architecture.py仅将增强送入K，
+   V仍为原生reasoning词。不能声称IT6.5已把request直接变成执行V；这一更直接的V旁路存在于IT7旧候选。
+B. 可定位的退化解：execution.py 287-288的自由visual/output映射，以read控制乘数。
+   当read对来源近似不敏感时，该算子仍可表达复杂的B(h)，即主要依赖视觉的适配器。
+   这解释为什么内容可被绕开，但仅代码表达能力并不能证明已训练权重确实采取了该解。
+C. 已有结果：local_execution_off配对PC提高、swapped全部16例PC不变，支持继续沿用旧组合缺乏依据。
+   评分相同不证明逐帧视频相同；不能把本轮IT7人工方差反例冒充IT6.5权重归因实验。
+D. 当前修正：删除自由visual路径及原请求值旁路，Qwen进入来源V，执行使用同层原生FFN通道；
+   完整未来状态预测给予当前启用路径实际生成监督。共同均值仍可能形成泛化修正，尚未证明完全排除。
+   最终需要正确reasoning使真实视频过程与SA/PC/Joint共同改善；单纯扰动增大或错误条件变差不算完成。

@@ -1,0 +1,44 @@
+{
+  "updated_utc": "2026-11-26T23:42:56.666555+00:00",
+  "rounds": [
+    67,
+    68,
+    69,
+    70,
+    71
+  ],
+  "scope": "Real continuing user-authorized DeepSeek dialogue; GPT contributes designs, implementations and corrections, DeepSeek critiques and revises. Candidate not formally released.",
+  "evidence": {
+    "B_swapped16": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i9/reports/visual_review/paired_B_reasoning_swapped16_comparison.json",
+    "reviewed_generated_videos": 208
+  },
+  "implemented": {
+    "full_R_prefinal_enhancement": true,
+    "native_caption_query_replaces_contextual_MQ": true,
+    "physical_pair_scores_replace_private_FFN_and_Q_cross_terms": true,
+    "source_values": "V_l(N_R+E_l(C_R))",
+    "expanded_head_backend": "same single existing flash call for all conditions; original scale; pending CUDA",
+    "source_mean_control": "analytic identical read, structurally equals off; not standalone content-benefit evidence"
+  },
+  "rejected_inferences": [
+    "Nonreentrant checkpoint requires a grad-enabled input: false, actual recomputation verified.",
+    "Mean source V leaves reader K in charge: false, weights sum to one.",
+    "Different A/B bilinear maps cannot represent direction: false; representation is not proof of learned causality.",
+    "Native V equals rendered pixels and cannot create a missing pose: false; hidden-state LoRA, FFNs and iterative generation remain.",
+    "Physical pair contribution is only second-order: false, Ac·B(delta_j) survives row softmax.",
+    "Need explicit full-N² FP32 physical score in addition to a single fused256 call: internally incompatible and would waste memory.",
+    "Whole-off isolates private FFN from physical Q association: false.",
+    "Equal PC mean proves identical video or zero R use: false."
+  ],
+  "actual_checks": [
+    "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i10/reports/reasoning_module_checks.json",
+    "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i10/reports/physical_association_checks.json",
+    "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i10/reports/complete_model_checks.json",
+    "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i10/reports/runtime_checks.json"
+  ],
+  "known_limit": "Video-conditioned reads can still select generic R patterns differently; constant-read invariance blocks one concrete bypass, not all content shortcuts or an empirical PC/SA guarantee.",
+  "previous_unreleased_draft_archive": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i10/review_archives/private_ffn_draft_before_pair_scores",
+  "formal_training_submitted": false,
+  "goal_achieved": false,
+  "running_IT9_source_or_config_changed": false
+}

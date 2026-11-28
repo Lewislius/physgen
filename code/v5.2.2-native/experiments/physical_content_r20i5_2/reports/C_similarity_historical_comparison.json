@@ -1,0 +1,125 @@
+{
+  "metric_definition": "Mean cosine across C execution token pairs within one sample, averaged per optimizer update; not across-sample or reasoning counterfactual specificity",
+  "window": "updates 161-192",
+  "versions": {
+    "IT2": {
+      "last_update": 400,
+      "updates_161_192": {
+        "c_pair_cosine": 0.9085825234651566,
+        "c_centered_energy": 0.08498382661491632,
+        "write_relative_rms_mean": 0.03876448655501008
+      },
+      "updates_351_400": {
+        "c_pair_cosine": 0.8104859292507172,
+        "c_centered_energy": 0.18030335940420628,
+        "write_relative_rms_mean": 0.025507487589493394
+      },
+      "train_log": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i2/runs/r20it2_dual_branch400/train.jsonl",
+      "videophy40": {
+        "sa_mean": 3.15,
+        "pc_mean": 3.725,
+        "joint_pass_rate": 0.275,
+        "joint_count": 11
+      },
+      "scores_path": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i2/inference_outputs/r20it2_dual_branch400/step0400_seed42/videophy40/scores.json",
+      "paired16": {
+        "normal": {
+          "sa": 3.3125,
+          "pc": 3.9375,
+          "joint": 6
+        },
+        "controls": {
+          "no_c": {
+            "sa": 3.3125,
+            "pc": 3.6875,
+            "joint": 4
+          }
+        }
+      }
+    },
+    "IT3": {
+      "last_update": 400,
+      "updates_161_192": {
+        "c_pair_cosine": 0.9951538890600204,
+        "c_centered_energy": 0.004762315424159169,
+        "write_relative_rms_mean": 0.09290916472673416
+      },
+      "updates_351_400": {
+        "c_pair_cosine": 0.9851326122879982,
+        "c_centered_energy": 0.013914289535023272,
+        "write_relative_rms_mean": 0.056699398439377546
+      },
+      "train_log": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i3/runs/r20it3_centered_value400/train.jsonl",
+      "videophy40": {
+        "sa_mean": 3.075,
+        "pc_mean": 3.8,
+        "joint_pass_rate": 0.225,
+        "joint_count": 9
+      },
+      "scores_path": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i3/inference_outputs/r20it3_centered_value400/step0400_seed42/videophy40/scores.json",
+      "paired16": {
+        "normal": {
+          "sa": 3.0625,
+          "pc": 4.0,
+          "joint": 3
+        },
+        "controls": {
+          "no_c": {
+            "sa": 3.1875,
+            "pc": 3.6875,
+            "joint": 4
+          },
+          "specific_off": {
+            "sa": 3.1875,
+            "pc": 3.875,
+            "joint": 4
+          },
+          "value_off": {
+            "sa": 3.1875,
+            "pc": 4.0,
+            "joint": 4
+          }
+        }
+      }
+    },
+    "IT5_original_v21": {
+      "last_update": 400,
+      "updates_161_192": {
+        "c_pair_cosine": 0.24405649839900434,
+        "c_centered_energy": 0.7591169029474258,
+        "write_relative_rms_mean": 0.06063175480812788
+      },
+      "updates_351_400": {
+        "c_pair_cosine": 0.10839458252303302,
+        "c_centered_energy": 0.822009451687336,
+        "write_relative_rms_mean": 0.06048964150249958
+      },
+      "train_log": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i5/runs/r20it5_process400/train.jsonl",
+      "videophy40": {
+        "sa_mean": 3.125,
+        "pc_mean": 3.725,
+        "joint_pass_rate": 0.25,
+        "joint_count": 10
+      },
+      "scores_path": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i5/inference_outputs/r20it5_process400/step0400_seed42/videophy40/scores.json"
+    },
+    "IT5_repair_v23_running": {
+      "last_update": 400,
+      "updates_161_192": {
+        "c_pair_cosine": 0.9953543171286583,
+        "c_centered_energy": 0.004278631357010454,
+        "write_relative_rms_mean": 0.051397768780589104
+      },
+      "updates_351_400": {
+        "c_pair_cosine": 0.28014831425389275,
+        "c_centered_energy": 0.5095826685428619,
+        "write_relative_rms_mean": 0.03340351372025907
+      },
+      "train_log": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i5/runs/r20it5_visual_repair400/train.jsonl",
+      "training_complete": true,
+      "final_dynamics_report": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i5_2/reports/it5_completed_C_dynamics.json"
+    }
+  },
+  "interpretation": "High within-sample similarity reduces slot direction diversity and may weaken distinct condition reads, but it neither measures cross-sample information nor proves generation harm. IT3 has high cosine and higher PC, while original IT5 has low cosine and severe visual failures. Architectural changes confound cross-version causal claims. no_c identifies branch effect, not correct reasoning specificity.",
+  "next_decisive_evidence": "Same-checkpoint fixed16 normal vs swapped reasoning, no_c and coupled guidance plus actual videos; compare all40 with original native under identical prompts/noise."
+}

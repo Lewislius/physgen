@@ -1,0 +1,764 @@
+Source: https://arxiv.org/html/2504.15932
+
+Reasoning Physical Video Generation with Diffusion Timestep Tokens via Reinforcement Learning
+Report GitHub Issue
+×
+Title:
+Content selection saved. Describe the issue below:
+Description:
+Submit without GitHub
+Submit in GitHub
+arXiv is now an independent nonprofit!
+Learn more
+×
+Back to arXiv
+Why HTML?
+Report Issue
+Back to Abstract
+Download PDF
+Abstract
+1 Introduction
+2 Related Work
+2.1 Physical Video Generation
+2.2 Reinforcement Learning in Visual Generation
+3 Methods
+3.1 Formulation of Physics Video Generation
+3.2 Symbolising Video with DDT Tokens
+3.3 Pre-Training for Symbol Learning
+3.4 Post-Training for Physics Reasoning
+4 Experiment
+4.1 Experiment Settings
+4.2 Main Results
+4.3 Why are DDT tokens like language?
+4.4 How to reason the physical laws?
+5 Conclusion
+References
+Overview
+A Implementation Details
+A.1 Tokenizer
+Encoder.
+Quantizer.
+Decoder.
+B Tokenizer Reconstruction
+C More Dataset Details
+C.1 Fundamental Physical Scenarios Data
+C.2 Collision Scenario
+C.3 Uniform and Parabolic Motion
+D Detail of the Reward Function
+E More Visualization Examples
+F Limitation and Future Work
+License: CC BY-NC-SA 4.0
+arXiv:2504.15932v1 [cs.CV] 22 Apr 2025
+Reasoning Physical Video Generation
+with Diffusion Timestep Tokens via Reinforcement Learning
+Wang Lin
+Affiliation: Zhejiang University
+Email: linwanglw@zju.edu.cn
+Liyu Jia
+Affiliation: Nanyang Technological University
+Email: jingyuanchen@zju.edu.cn
+Wentao Hu
+Affiliation: Nanyang Technological University
+Kaihang Pan
+Affiliation: Zhejiang University
+Zhongqi Yue
+Affiliation: Nanyang Technological University
+Wei Zhao
+Affiliation: Huawei Singapore Research Center
+Jingyuan Chen
+Affiliation: Zhejiang University
+Fei Wu
+Affiliation: Zhejiang University
+Hanwang Zhang
+Affiliation: Nanyang Technological University
+Abstract
+Despite recent progress in video generation, producing videos that adhere to physical laws remains a significant challenge.
+Traditional diffusion-based methods struggle to extrapolate to unseen physical conditions (e.g., velocity) due to their reliance on data-driven approximations.
+To address this, we propose to integrate symbolic reasoning and reinforcement learning to enforce physical consistency in video generation. We first introduce the Diffusion Timestep Tokenizer (DDT), which learns discrete, recursive visual tokens by recovering visual attributes lost during the diffusion process.
+The recursive visual tokens enable symbolic reasoning by a large language model.
+Based on it, we propose the Phys-AR framework, which consists of two stages: The first stage uses supervised fine-tuning to transfer symbolic knowledge, while the second stage applies reinforcement learning to optimize the model’s reasoning abilities through reward functions based on physical conditions.
+Our approach allows the model to dynamically adjust and improve the physical properties of generated videos, ensuring adherence to physical laws.
+Experimental results demonstrate that PhysAR can generate videos that are physically consistent.
+††
+∗Equal contribution.
+†Corresponding author.
+1 Introduction
+Video generation [51, 36, 58, 18, 57] plays a pivotal role in driving advancements across various fields, from autonomous systems to innovative content creation.
+However, a persistent challenge in this field lies in ensuring that generated videos adhere to fundamental physical law—such as motion continuity and collision dynamics—while maintaining visual realism.
+As revealed by recent studies [25, 17], diffusion-based approaches rely on iterative denoising processes that statistically approximate physical patterns through massive data fitting. While effective for interpolating within training distributions, this data-driven approximation fails to extrapolate to unseen physical conditions as it lacks explicit constraints derived from first-principle equations.
+In practice, physical motion is simulated by analytical solving, i.e., by solving complex differential equations and deriving parametric principles of physics by stepwise deduction.
+Recently, the advent of large language models (LLMs) like DeepSeek-R1 [11] and OpenAI’s o1 [15] has demonstrated unprecedented symbolic reasoning capabilities [8, 10].
+This suggests a promising paradigm: if video generation can be reformulated as a symbol-based reasoning process, then it is possible to reason about strict physical constraints through a large language model and thereby generate videos with consistent physical laws.
+Figure 1: Illustration of autoregressive-based(AR) physical video generation. After given the first 3 frames as conditions: (a) The AR model based on the spatial token generate the ball that deviates from the correct trajectory in the predicted video, which indicates it has not reasoned correctly about the physical laws; (b) the AR model based on our diffusion timestep token correctly generates a video that conforms to the physical laws.
+To achieve this, the first step is to tokenize the video. Most visual tokenizers (e.g., VQGAN [6]) generate spatial tokens from image patches and arrange them in spatial order (e.g., row by row in raster scan order), lacking the hierarchical dependencies required for linguistic-like reasoning. The properties of spatial tokens contradict natural language (see Section 4.3) and are therefore, incompatible with the reasoning mechanism of LLMs. As shown in Figure 1, when using spatial tokens
+, the LLM is unable to predict ball trajectories on out-of-distribution data.
+Therefore, we propose Diffusion Timestep Tokenizers (DDT) to address the limitations of spatial tokens by learning recursive structured tokens. In a Diffusion Model (DM), Gaussian noise is incrementally added at each timestep tt, gradually erasing visual attributes. Inspired by this, we construct an expanding sequence of discrete tokens. Given a noise-free image 𝐱0\mathbf{x}_{0}, we generate a timestep-specific token sequence ft​(𝐱0)f_{t}(\mathbf{x}_{0}) via an encoder ff, starting with f0​(𝐱0)=∅f_{0}(\mathbf{x}_{0})=\emptyset. At tt, the noisy image 𝐱t\mathbf{x}_{t} is reconstructed by the DM using ft​(𝐱0)f_{t}(\mathbf{x}_{0}), ensuring tokens compensate for lost attributes. The token sequence recursively expands as ft+1​(𝐱0)=(ft​(𝐱0),Vt+1)f_{t+1}(\mathbf{x}_{0})=\left(f_{t}(\mathbf{x}_{0}),\textrm{V}_{t+1}\right), where Vt+1\textrm{V}_{t+1} represents the additional loss in 𝐱t+1\mathbf{x}_{t+1}. At t=Tt=T, when 𝐱T\mathbf{x}_{T} is pure noise, the final sequence fT​(𝐱0)f_{T}(\mathbf{x}_{0}) encodes all visual attributes.
+DDT offers the advantage of enabling more effective reasoning by LLMs, bridging the gap between the symbolic nature of language and the visual domain.
+Based on the linguistically structured DDT tokens, we propose the two-stage framework Phys-AR to enable the co-evolution of physical reasoning and visual generation. In the first stage, supervised fine-tuning (SFT) is used for knowledge transfer of the symbolic system, which expands the DDT tokens into the vocabulary space of the LLMs. This process is similar to the foreign language learning stage in language acquisition, which enables the model to understand the grammatical constraints between symbols, but the distribution characteristics of the training data still limit the inference ability of the model [5].
+The second phase focuses on the derivation of first principles equations within the symbolic system. We reconstruct the video generation as a Markovian decision process at the token level and perform reinforcement learning optimization based on the GRPO [35] algorithm. Specifically, the reward function of motion parameters is designed to guide the model to explore the essential expression of physical laws so that the LLMs can iteratively revise the inference path through policy gradient updates. This dynamic optimization mechanism breaks through the limitation of pattern solidification in supervised learning and finally realizes the emergent derivation from symbolic operations to physical laws. Our contributions are three-fold:
+•
+We propose the Diffusion Timestep Tokenizer, which learns discrete, recursive visual tokens that can be used for symbolic reasoning in LLMs.
+•
+We propose an autoregressive-based video generation framework Phys-AR that incorporates a symbolic reasoning process into the generation process, thus maintaining the physical correctness of the generated videos.
+•
+We demonstrate in three underlying physical motions that PhysAR can reason about physical law and generate physically law-consistent videos.
+2 Related Work
+2.1 Physical Video Generation
+The integration of physical reasoning into generative models has become an active area of research, aiming to bridge the gap between virtual and physical realities.
+Physics-aware generation methods can be broadly categorized into two approaches: explicit simulation and implicit learning.
+Explicit simulation involves directly incorporating physical simulation models into the generation process. For example, PhysGaussian [45] leverages the Material Point Method (MPM) to simulate physical behaviors of Gaussian splatting, enabling realistic deformation and motion in generated content.
+PhyT2V [47], GPT4Motion [29] and PhysGen [27] leverage the guidance of large language models (LLMs) to generate motion plans or parameters, which are subsequently employed in the rendering of videos.
+In contrast, implicit learning relies on models to infer physical properties from data without explicit simulation.
+Models like CogVideoX [51], VideoCrafter [4], and Sora [1] show the ability to generate high-quality videos through large-scale pretraining and optimization.
+But [30] highlights visual realism does not necessarily imply physical understanding.
+Recently, some researchers have tried to incorporate latent physical knowledge into generative models.
+[41] find that models trained solely on next-frame prediction could predict the values of physical constants (such as gravity) without direct regression task training.
+[3] uses Masked Autoencoders (MAE) to extract latent physical knowledge from data and then integrate this knowledge into the video diffusion models using quaternion networks.
+[17] conducted empirical studies showing the limitations of these models in understanding physical principles and the generalization to unseen physical conditions. Therefore, in this paper, we explore autoregressive video generation, attempting to integrate symbolic reasoning into the video generation process to maintain physical principles.
+Figure 2: The overview of our methods. (a): The architecture of diffusion timestep tokenizer encodes an image to a recursive sequence of discrete tokens. (b): An Auto-Regressive architecture which learns new image tokens based on next token prediction. (c): Reinforcement learning infers physical laws through reward signals based on physical variables.
+2.2 Reinforcement Learning in Visual Generation
+Recent breakthroughs in large-scale inference models, such as OpenAI’s o1 [15] and DeepSeek-R1 [11], have greatly enhanced the capabilities of language models in various tasks, including reasoning and decision-making. Building on the success of reinforcement learning with human feedback (RLHF) in large language models (LLMs), researchers have begun exploring the application of RLHF to visual generation tasks.
+In the field of image generation, several approaches have introduced feedback-based learning to align diffusion models with human preferences. DDPO [2] employs reinforcement learning to guide diffusion models using supervision from additional reward models. In contrast, [44, 43, 46] uses a reward model trained on preference data to filter preferred outcomes, enabling feedback learning through supervised fine-tuning.
+For video generation, recent studies [53, 26, 56] focus on aligning diffusion-based or flow-based video generation models by annotating videos generated from earlier open-source models. Our work differs in two key ways: first, we explore reinforcement learning for autoregressive video generation, and second, we prioritize reasoning about the physical laws that govern the video generation process, rather than aligning with human preferences.
+3 Methods
+3.1 Formulation of Physics Video Generation
+First, we provide a definition of physics simulation and physics generation.
+Physics simulation is the process of evolving the input State condition SS into the output State S′S^{\prime} derived from first-principle equations as
+Fθ​(S)→S′F_{\theta}(S)\to S^{\prime}, where the observations SS, S′S^{\prime} can be from different simulation time steps. For instance, in free-fall motion, FθF_{\theta} can be expressed as 12​g​t2\frac{1}{2}gt^{2}.
+Physics generation is the process of as
+G⁡(I)→I′G(I)\to I^{\prime}, which creating the next frame I′I^{\prime} from the input frame II using the generative model GG.
+In this work, we aim to generate and simulate simultaneously as follows:
+GFθ​(I)→I′,\small G_{F_{\theta}}(I)\to I^{\prime},
+(1)
+Next, we first describe how to convert video frames II to state conditions SS in Section 3.2, present how the generative model GG masters the state conditions SS in Section 3.3, and finally illustrate how to derive the physical principles FθF_{\theta} in Section 3.4 and generate the final Physical Video.
+3.2 Symbolising Video with DDT Tokens
+Let II denote a video frame,
+our goal is to use an image tokenizer that encodes an image to a recursive sequence of discrete tokens—to be like state condition SS—and decode the tokens back to the image—to render the tokens of I′I^{\prime} predicted by the LLM during inference.
+As shown in Figure 2 (a), the model consists of an encoder, a quantizer, and a diffusion model dd as a decoder. We provide details on each parts below.
+Encoder.
+Given an video frame II, we first use an off-the-shelf pre-trained variational autoencoder (VAE) model to extract its latent features 𝒱=VAEe​n​c​(I)\mathcal{V}=\texttt{VAE}_{enc}(I), which are then fed into the encoder Enc with TT 1D learnable query tokens 𝒬∈RT×d\mathcal{Q}\in R^{T\times d} (we set TT=16).
+The Q-former encoder has two independent transformers to separate the visual latent 𝒱\mathcal{V} and the query tokens 𝒬\mathcal{Q}. But it joins the sequences of the two modalities for a unified-direction attention operation, such that both representations can work in their own space yet take the other one into account.
+In the encoder output, we only retain the query latent Enc(𝒬,𝒱)[:T]\texttt{Enc}(\mathcal{Q},\mathcal{V})[:T] as the image’s latent representation, thereby enabling a more compact latent representation of 1D sequence Z1​D={z0,…,zK}Z_{1D}=\{z_{0},...,z_{K}\}.
+Quantizer.
+The query latents Z1​DZ_{1D} are then passed into a vector quantizer, which are tokenized to a sequence of discrete timestep codes by looking up a learnable codebook 𝒞={cn}n=1N\mathcal{C}=\{c_{n}\}_{n=1}^{N} (N=256N=256 is the codebook size) according to cosine similarity.
+Note that we use an EMA-variant of VQ to improve training stability, i.e., updating 𝒞\mathcal{C} by gradually moving each entry towards the cluster center of its matched encoder outputs.
+Inspired from [55], we monitor dead entries in 𝒞\mathcal{C} at each training step (i.e., rarely matched with any ziz_{i}) and set them to random ziz_{i} in a training batch.
+Decoder.
+The decoder is similar to MMDiT [7]. Building upon the DiT architecture, it leverages two independent transformers for the visual noise sequence and timestep tokens 𝐙1​D\mathbf{Z}_{1D} (serving as the condition), respectively, and combines both sequences for the attention operation. After the final DiT block, we rearrange the denoised output of the image stream back into its original spatial layout and use the pre-trained VAE decoder to decode it into images.
+Training.
+Recall that we aim to learn a recursive sequence in the form ft​(𝐱0)=(ft−1​(𝐱0),Vt)f_{t}(\mathbf{x}_{0})=\left(f_{t-1}(\mathbf{x}_{0}\right),\textrm{V}_{t}) at each tt, such that ft​(𝐱0)f_{t}(\mathbf{x}_{0}) makes up for the attribute loss in the noisy image 𝐱t\mathbf{x}_{t}. Hence we use an expanding set of tokens (V1,…,Vt)({\mathrm{V}}_{1},\ldots,{\mathrm{V}}_{t}) as the input to the decoder dd, and train everything end-to-end with the reconstruction loss:
+ℒ=𝔼t,𝐱0,ϵ[∥d⁡(t​ϵ+(1−t)​𝐱0,t,(V1,…,Vt))−𝐱0∥2]⏟ℒt,\small\mathcal{L}=\mathop{\mathbb{E}}_{t,\mathbf{x}_{0},\epsilon}\;\underbrace{\left[\lVert d\left(t\epsilon+(1-t)\mathbf{x}_{0},t,({\mathrm{V}}_{1},\ldots,{\mathrm{V}}_{t})\right)-\mathbf{x}_{0}\rVert^{2}\right]}_{\text{$\mathcal{L}_{t}$}},
+(2)
+where we follow Rectified Flow [28] to sample the noisy 𝐱t=t​ϵ+(1−t)​𝐱0\mathbf{x}_{t}=t\epsilon+(1-t)\mathbf{x}_{0} with the Gaussian noise ϵ\epsilon. We also use a standard commitment loss ∑i=1T∥V^i−Vi∥2\sum_{i=1}^{T}\lVert\hat{\mathrm{V}}_{i}-\mathrm{V}_{i}\rVert^{2} to regularize the encoder output (continuous vector) to be similar to the matched quantized vector.
+3.3 Pre-Training for Symbol Learning
+With diffusion timesteps tokenizer, we can transform visual content into 1D discrete token sequences which have language-like structure. In this stage, we aim to train a LLM to learn these tokens in the same way it would learn foreign language.
+We begin by extending the vocabulary of the pre-trained LLM by introducing 𝒞=256\mathcal{C}=256 additional visual codes. The LLM then adopts the general Language Modeling (LM) objective, which is to maximize the likelihood of frame sequences in an autoregressive manner. Specifically, we aim to optimize the model’s ability to predict the next token in the sequence, conditioned on the previous tokens. The objective function for this task is given by:
+p⁡(y)=∑y∈𝒞∑i=1Slog⁡G⁡(yi|y<i),p(y)=\sum_{y\in\mathcal{C}}\sum_{i=1}^{S}\log G(y_{i}|y_{<i}),
+(3)
+where yy represents the visual token and SS indicate as sequence length. Since the frames have been transformed into discrete token IDs, we treat these IDs as the “words” in the sequence and use the standard language modeling objective to predict the next token. This approach allows the model to learn the structure and flow of the visual content by treating video frames as a sequence of symbolic elements.
+To supervise the learning process, we use the cross-entropy loss function, which measures the difference between the predicted token probabilities and the true token labels. This enables us to guide the model towards accurate predictions and reinforce its understanding of the relationships between visual tokens. Throughout the training process, all parameters of the LLM are meticulously fine-tuned, ensuring that the model can effectively integrate the newly added visual tokens.
+By the end of this pre-training stage, the LLM will have learned to process video frames in a symbolic manner, allowing it to generate sequences of visual tokens that represent the video content.
+Figure 3: Comparison of the velocity errors of the balls using different methods for generating in-distribution and out-of-distribution videos, given the first three frames as input. The prediction error of the DDT-based AR model on out-of-distribution data is at the 10−210^{-2} magnitude, while the errors of the DiT model and the spatial-based AR model are at the 10−110^{-1} magnitude.
+3.4 Post-Training for Physics Reasoning
+Through the above process, we use a diffusion tokenizer to transform candidate video frames into representations that are close to the state condition, i.e., DDT​(I)≈S\text{DDT}(I)\approx S. With pre-training, we obtained a generative model GG that can generate the next frame’s token, i.e., G⁡(DDT​(I))→DDT​(I′)G(\text{DDT}(I))\rightarrow\text{DDT}(I^{\prime}). Now, we move to the final step of deriving the physical law FθF_{\theta} in the generative model by symbolic reasoning.
+Reinforcement Learning with Rule-based Rewards.
+Although pre-trained language models trained based on the next token prediction paradigm can grasp the surface laws of the symbolic system, there are still significant limitations in their cognitive abilities—as humans’ mastery of the Arabic numeral symbolic system is not equivalent to having mathematical reasoning abilities. In order to break through this cognitive bottleneck, inspired by recent reasoning models [11], we propose to adopt the reinforcement fine-tuning, which guides the model to independently discover the implicit physical laws in the video data.
+We designed the reward function based on two fundamental physical quantities that describe the motion: velocity and mass.
+For velocity, it not only determines the speed and direction of an object’s motion but also relates closely to physical concepts such as energy, momentum, time, and space, which are essential for understanding and analyzing physical motion. Following [17], the velocity error is computed by examining the trajectory of the center of the circle between adjacent frames, as expressed by the equation:
+ve​r​r​o​r=1N​|T|​∑i=1N∑t∈T|𝐯ti−𝐯^ti|,\text{v}_{error}=\frac{1}{N|T|}\sum_{i=1}^{N}\sum_{t\in T}\left|\mathbf{v}_{t}^{i}-\hat{\mathbf{v}}_{t}^{i}\right|,
+(4)
+where 𝐯ti\mathbf{v}_{t}^{i} represents the computed velocity at time tt, 𝐯^ti\hat{\mathbf{v}}_{t}^{i} denotes the ground-truth velocity from the simulator, NN is the number of balls, and |T||T| is the number of valid frames.
+Then, we introduce a reward function to convert the error to the excitation signal:
+Rvel=α​e−k​ve​r​r​o​rR_{\text{vel}}=\alpha e^{-k\text{v}_{error}}
+(5)
+where α\alpha controls the maximum reward and kk determines the reward decay rate, allowing for a differentiated response to various error intervals. This nonlinear mapping strategy creates a reward space with a steep gradient in the low error region (ve​r​r​o​r→0\text{v}_{error}\rightarrow 0), enhancing the model’s sensitivity to accurate predictions.
+For mass, we assume that the ball’s density is uniform, meaning that the radius represents the mass. The radius is calculated by detecting the mask of the region where the ball is located. The reward function for mass is given by:
+Rmass=1−re​r​r​o​rR_{\text{mass}}=1-\text{r}_{error}
+(6)
+where re​r​r​o​r\text{r}_{error} denotes the radius error. Finally, the overall reward function is defined as:
+R=Rvel+RmassR=R_{\text{vel}}+R_{\text{mass}}
+(7)
+This combined reward function integrates both velocity and mass errors, providing comprehensive feedback to optimize the model’s prediction.
+Training. The RL training process follows the SFT phase, enhancing the model’s ability to handle complex reasoning tasks.
+Specifically, we use the Group Relative Policy Optimization (GRPO) [35] framework.
+Different from reinforcement learning algorithms such as PPO [34] that require a critic model to evaluate policy performance, GRPO compares groups of candidate responses directly, eliminating the need for
+an additional critic model.
+Given the input condition frames cc, GRPO first generates gg distinct predictions {p1,p2,…,pg}\{p_{1},p_{2},...,p_{g}\} from the current policy πθo​l​d\pi_{\theta_{old}}. Then, GRPO takes actions based on these predictions and denotes the obtained rewards as {r1,r2,…,rg}\{r_{1},r_{2},...,r_{g}\}. By computing their mean and standard deviation for normalization, GRPO determines the relative quality of these responses:
+Ai=ri−mean​({r1,…,rg})std​({r1,…,rg}),A_{i}=\frac{r_{i}-\text{mean}(\{r_{1},\dots,r_{g}\})}{\text{std}(\{r_{1},\dots,r_{g}\})},
+(8)
+where AiA_{i} represents the relative quality of the ii-th answer. GRPO encourages the model to favor better answers with a high reward value within the group. GRPO optimizes the following objectives:
+maxπθ⁡𝔼p∼πθ​(c)​[R⁡(c,p)]\displaystyle\max_{\pi_{\theta}}\mathbb{E}_{p\sim\pi_{\theta}(c)}\left[R(c,p)\right]
+(9)
+=[R(c,p)−βKL[πθ(p|c)∥πold(p|c)]]\displaystyle\quad=\left[R(c,p)\vphantom{\text{KL}}\right.\left.-\beta\,\text{KL}[\pi_{\theta}(p|c)\parallel\pi_{\text{old}}(p|c)]\right]
+(10)
+where RR is the reward function, and β\beta is the hyperparameter to control the KL-divergence. The verifiable reward function RR takes the condition and predicted frames (c,p)(c,p) as inputs and checks if the ground-truth answer remains the same as the prediction pp.
+After this, the model receives rewards or penalties based on adherence to the rules. By constructing a dynamic exploration-reward feedback closed loop of physical laws, the model gradually establishes the ability to characterise the underlying laws, such as Newton’s laws of mechanics.
+4 Experiment
+Figure 4: Comparison of the generated video results for the 3 physical motions, the dotted line indicates the correct motion trajectory, and the arrow indicates the progression of time. For the parabolic, we show the predicted video frames superimposed for ease of comparison.
+4.1 Experiment Settings
+Dataset.
+We use the videos of 3 physical motions (uniform motion, parabola, collision) from PhyWorld [17], which has a world as a 10×1010\times 10 grid, with a timestep of 0.1 seconds, resulting in a total time span of 3.2 seconds (32 frames).
+We take the first 3 frames of the video as input and predict the subsequent 29 frames.
+In each video, the ball is set to a different radius (which determines the mass) and initial velocity. For all scenarios, we choose the data with radius r∈[0.8,1.4]r\in[0.8,1.4] and velocity v∈[1.5,3.5]v\in[1.5,3.5] for pertaining. In post-training, we choose the data with the radius r∈[0.7,0.8]∪[1.4,1.5]r\in[0.7,0.8]\cup[1.4,1.5] and velocity v∈[1.0,1.5]∪[3.5,4.0]v\in[1.0,1.5]\cup[3.5,4.0].
+For evaluation, out-of-distribution (OOD) ranges are defined as r∈[0.3,0.6]∪[1.5,2.0]r\in[0.3,0.6]\cup[1.5,2.0] and v∈[0,0.8]∪[4.5,6.0]v\in[0,0.8]\cup[4.5,6.0].
+Tokenizer Training.
+Our diffusion timestep tokenizer encodes each image into 16 tokens with a vocabulary of size 256. Besides, each training image is resized to a size of 128×128128\times 128. In order to maintain a fair comparison, the spatial tokenizer follows the same settings and achieves the same performance in terms of reconstruction quality; see the Appendix for more details.
+Pre-Training.
+We initialize our LLM from a pre-trained LLM, specifically using the Llama3.1-8B [9] model. The training process is conducted with a batch of 768 and a learning rate of 1×10−41\times 10^{-4}. During inference, when generating the image, we mask the logits of the text words before sampling the image tokens.
+Post-Training.
+The parameters of LLM are fully fine-tuned in reinforcement learning. We set a learning rate of 3×10−63\times 10^{-6} with a batch of 28.
+Besides, we also mask the text words and set t​o​p​k=50topk=50 and t​o​p​p=0.95topp=0.95 for image token sampling.
+4.2 Main Results
+Methods
+Uniform
+Parabola
+Collision
+IIDe​r​r​o​r\text{IID}_{error}
+OODe​r​r​o​r\text{OOD}_{error}
+IIDe​r​r​o​r\text{IID}_{error}
+OODe​r​r​o​r\text{OOD}_{error}
+IIDe​r​r​o​r\text{IID}_{error}
+OODe​r​r​o​r\text{OOD}_{error}
+DiT-S
+0.015
+0.288
+0.052
+0.311
+0.023
+0.153
+DiT-B
+0.014
+0.358
+0.036
+0.287
+0.018
+0.211
+DiT-L
+0.012
+0.427
+0.035
+0.337
+0.015
+0.161
+Qwen-1.5B
+0.025
+0.271
+0.023
+0.399
+0.056
+0.185
+Qwen-7B
+0.016
+0.071
+0.017
+0.068
+0.043
+0.047
+Llama3.1-8B
+0.014
+0.057
+0.018
+0.062
+0.048
+0.051
+Table 1: Comparison of different families of model architectures and the effect of the number of model parameters on the velocity error of generated video.
+We compared the diffusion-based model (DiT), the autoregressive model based on spatial tokens (AR+VQGAN), and the autoregressive model based on diffusion timestep tokens (AR+DDT). The experimental results, shown in Figure 3 and 4, indicate that although DiT and AR+VQGAN achieved small errors on in-distribution data, their generalization ability on out-of-distribution data remains limited. This suggests that these models rely more on memorizing the training data rather than truly understanding and mastering physical laws. In contrast, AR+DDT demonstrated significantly better performance on out-of-distribution data, showing good generalization ability. This implies that AR+DDT is capable of inferring corresponding physical conditions based on the input video frame conditions and generating physically consistent videos. Furthermore, we conducted ablation experiments to analyze the performance differences of the models under various settings, focusing on the training data scale and language model parameters.
+Ablation Study on Training Data. As shown in Figure 3, we trained the models on datasets of three different sizes. For in-distribution data, all models showed decreasing errors with the increasing training data size. However, for out-of-distribution data, DiT did not show significant error reduction as the data size increased, and it still performed poorly with larger data, indicating that the model’s generalization ability is limited. The autoregressive models performed with larger errors on smaller datasets (30k), especially in out-of-distribution data, which can be attributed to insufficient pretraining of image tokens, failing to capture the global features of the data effectively. As the training data size increased and pretraining conditions were met, the autoregressive models gradually showed improved performance, indicating that these models are less sensitive to data size once pretraining requirements are satisfied.
+Ablation Study on Generative Model Architecture. As shown in Table 1, we compared models with different parameter sizes. For the diffusion-based method, increasing the model parameters did not significantly reduce the prediction error. For instance, in the uniform motion task, DiT-S had the lowest error, while DiT-L had the highest, suggesting that increasing model parameters does not necessarily lead to better performance in diffusion models. In autoregressive models, when the parameter size is small (such as Qwen-1.5B [50]), the model lacks sufficient reasoning power, resulting in higher out-of-distribution errors. This indicates that autoregressive models with smaller parameters do not have enough reasoning capacity to effectively capture complex physical laws. However, as the model size increases, the effect of different large language model architectures on prediction errors becomes minimal, suggesting that larger language model architectures have stronger reasoning capabilities, enabling them to better handle complex video generation tasks.
+4.3 Why are DDT tokens like language?
+DDT Tokens are Recursive. To directly show that DDT tokens are recursive and decouple visual attributes at various granularities, we first conduct counterfactual interpolation with both DDT tokens and VQGAN tokens.
+Specifically, for the token sequence derived from an image, we replace a subset of tokens with those from another image while keeping the remaining tokens fixed, with the resulting sequence fed into the decoder for image generation.
+As shown in Figure 7, for VQGAN tokens, counterfactual interpolation actually performs CutMix [54], where regions from two images are concatenated.
+In contrast, DDT tokens, with their disentangled representation, ensure that only the attributes captured by the substituted tokens change in the generated counterfactuals. This behavior aligns with our expectations for the DDT tokens design.
+In contrast, DDT tokens can untangle the attributes that represent the image, i.e., certain tokens represent the radius of the ball and certain tokens represent the position of the ball.
+This ensures that only the attributes captured by the replacement tokens change in the generated counterfactuals, e.g., the radius and position of the ball that the DDT token changes when interpolated.
+Figure 5: Comparison of the response of different token embedding to image changes. The response of DDT token is basically the same as that of text token, while VQGAN does not behave the same as text token due to the symmetry of 2D image space.
+DDT token is consistent with language in response to image attribute changes.
+The physical state of the ball in each frame can be described by a pair of coordinates (representing the xx and yy positions). We randomly modify these coordinates on the original image, such as changing the coordinates from (0.5, 0.5) to (1.2, 0.5). We randomly generated 5​k5k such combinations and compared whether the changes in the two image token embeddings align with those in the text token embeddings in the LLM.
+As shown in Figure 5, the results show that the changes in DDT token embeddings are closely similar to those in the text token embeddings. However, the cosine similarity of the spatial token embeddings is negative.
+The reason is the modified image exhibits a certain degree of spatial symmetry with the original image. This symmetry leads to a semantic ”antonym”, which does not exist in the original language text. This ”antonym” nature is injected into the semantic of the spatial tokens, thereby disrupting the ability to reason about physical laws based on spatial tokens.
+On the other hand, our diffusion timestep tokenizer is trained by compensating for the missing attributes at different timesteps of the diffusion model and is not disturbed by spatial ordering. It exhibits semantic changes similar to those of text tokens when faced with positional changes. This allows LLMs to read DDT tokens as a new type of numerical symbol (e.g., “7” →\to “VII” ).
+Figure 6: Comparison of token embedding similarity between each frame and the next frame for different tokenizers. Motion parameters of adjacent frames digitally represented by coordinates have higher and more uniform feature similarity in text tokenizer. The variation of DDT tokens is consistent with the text tokens.
+Figure 7: Results of Counterfactual Interpolation with DDT tokens and VQGAN tokens. With token substitution, the VQGAN tokens behave like pixel interpolation, while the DDT tokens exhibit an exchange of image attributes (e.g., radius, position)
+Figure 8: Impact of Reinforcement Learning on Different Tokenizers: We visualized the changes in error for both tokenizers before and after reinforcement learning. The horizontal (radius error) and vertical (velocity error) arrows (→\rightarrow) represent the shift between the generated video and their initial conditions, i.e., the error. The green area represents the range of the pretraining data, the yellow area represents the range of data used in reinforcement learning, and the red area represents the range of test data.
+DDT token is consistent with language in response to dynamic changes in video.
+We further investigate the variation trend of 3 types of token embeddings in adjacent video frames. We report statistical results on 1000 randomly selected videos.
+As shown in Figure 6, our DDT tokens and text tokens are highly similar in terms of changes between adjacent frames. However, the embedding similarity of the spatial token is significantly lower. And the similarity of token embedding for the video frames that are close to the back further reduces because of the acceleration that causes larger pixel changes. This indicates that there is greater semantic variation between adjacent frames represented by spatial tokens, which hinders the accuracy of next-frame prediction and also hinders LLM from generalizing physical laws from video sequences.
+On the contrary, the high token embedding similarity between adjacent frames of our DDT token indicates that the semantic change between frames is smoother and the LLMs are easier to reason about.
+4.4 How to reason the physical laws?
+Methods
+Uniform
+Parabola
+Collision
+IIDe​r​r​o​r\text{IID}_{error}
+OODe​r​r​o​r\text{OOD}_{error}
+IIDe​r​r​o​r\text{IID}_{error}
+OODe​r​r​o​r\text{OOD}_{error}
+IIDe​r​r​o​r\text{IID}_{error}
+OODe​r​r​o​r\text{OOD}_{error}
+VQGAN
+w/o. RL
+0.032
+0.884
+0.090
+0.951
+0.054
+0.322
+w. RL
+0.030
+0.281
+0.082
+0.426
+0.053
+0.120
+DDT
+w/o. RL
+0.032
+0.763
+0.024
+0.685
+0.050
+0.184
+w. RL
+0.014
+0.057
+0.018
+0.062
+0.048
+0.051
+Table 2: Comparing the performance of reinforcement learning with different tokneizers. Reinforcement learning significantly reduces the prediction error of DDT tokens in OOD videos, while VQGAN-based spatial tokens have limited gains.
+Reinforcement learning can improve generalization.
+We compared the changes in error before and after reinforcement learning for the two tokenizers. As shown in Figure 8, for DDT tokens, we observed that when radius was small, the generated ball had almost no error; however, when the radius was large, the generated ball tended to be smaller than expected. This suggests that the model has a bias towards generating smaller objects. In terms of speed, the DDT approach showed a tendency to generate slower motion. After undergoing reinforcement learning (RL) training, the AR model based on DDT tokens significantly improved, achieving smaller errors on all out-of-distribution (OOD) test data. The use of DDT tokens enabled the model to effectively reason about physical properties and adjust its predictions in line with the new data, resulting in improved accuracy across a broader range of scenarios.
+In contrast, the AR model based on spatial tokens demonstrated larger errors after pre-training. Although the model showed some improvement after reinforcement learning, the reduction in error was limited, and the model’s performance still degraded as the distribution of the data differed more from the training set. For example, when the speed was 0 or 5.0, the error remained substantial, indicating that the spatial tokens struggled to handle some extreme conditions. This highlights the inefficiency of reinforcement learning with spatial tokens, resulting in the model’s generalization ability was significantly limited.
+DDT tokens are better suited for reinforcement learning exploration.
+We compare the performance of reinforcement learning using different image tokenizers. As shown in Table 2, we observe that reinforcement learning on spatial tokens yields inferior results compared to the DDT token-based approach. This can be attributed to the recursive structure inherent in DDT tokens. In reinforcement learning, discovering new combinations of states and actions often involves exploring various paths multiple times. Language tokens, with their recursive structure, offer a natural advantage in this exploration process. For example, in language, an expression like “20=((((16)+1)+1)+1)” allows for backtracking during the exploration, which significantly improves the efficiency of the learning process. This recursive property might enable the model to implicitly revisit previous steps and adjust its actions accordingly, optimizing exploration in fewer steps. In contrast, spatial tokens lack this recursive structure and do not allow for backtracking. As a result, spatial tokens require a more extensive search process, leading to higher computational complexity during exploration. Consequently, spatial token-based models tend to require more computational resources to achieve similar performance to that of DDT tokens, which can more efficiently explore the solution space.
+5 Conclusion
+In this paper, we propose the PhysAR framework to generate videos that are consistent with physical laws by integrating symbolic reasoning and reinforcement learning.
+By introducing the Diffusion Timestep Tokenizer (DDT), we overcome the limitations of spatial tokens in video generation, enabling the generation model to perform physical reasoning in a symbolic manner.
+Through the reinforcement learning and reward functions based on physical quantities (e.g., velocity and mass), our model gradually optimizes the physical properties of the generated video, overcoming the limitations of data-driven methods in physical extrapolation. Experimental results show that the PhysAR framework can generate videos that comply with the physical laws, particularly when facing out-of-distribution situations, where they still effectively discover and adhere to physical laws within dynamic video sequences.
+Acknowledgements
+This work was supported in part by the National Natural
+Science Foundation of China (No.62037001, No.62307032), and the “Pioneer” and “Leading Goose” R&D Program of Zhejiang under Grant No. 2025C02022.
+References
+[1]
+S. Authors.
+Sora: Creating video from text.
+https://openai.com/index/sora/, 2024.
+Online.
+[2]
+Kevin Black, Michael Janner, Yilun Du, Ilya Kostrikov, and Sergey Levine.
+Training diffusion models with reinforcement learning.
+arXiv preprint arXiv:2305.13301, 2023.
+[3]
+Qinglong Cao, Ding Wang, Xirui Li, Yuntian Chen, Chao Ma, and Xiaokang Yang.
+Teaching video diffusion model with latent physical phenomenon knowledge.
+arXiv preprint arXiv:2411.11343, 2024.
+[4]
+Haoxin Chen, Yong Zhang, Xiaodong Cun, Menghan Xia, Xintao Wang, Chao Weng, and Ying Shan.
+Videocrafter2: Overcoming data limitations for high-quality video diffusion models.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition, pages 7310–7320, 2024.
+[5]
+Tianzhe Chu, Yuexiang Zhai, Jihan Yang, Shengbang Tong, Saining Xie, Dale Schuurmans, Quoc V Le, Sergey Levine, and Yi Ma.
+Sft memorizes, rl generalizes: A comparative study of foundation model post-training.
+arXiv preprint arXiv:2501.17161, 2025.
+[6]
+Patrick Esser, Robin Rombach, and Bjorn Ommer.
+Taming transformers for high-resolution image synthesis.
+In Proceedings of the IEEE/CVF conference on computer vision and pattern recognition, pages 12873–12883, 2021.
+[7]
+Patrick Esser, Sumith Kulal, Andreas Blattmann, Rahim Entezari, Jonas Müller, Harry Saini, Yam Levi, Dominik Lorenz, Axel Sauer, Frederic Boesel, et al.
+Scaling rectified flow transformers for high-resolution image synthesis.
+In Forty-first International Conference on Machine Learning, 2024.
+[8]
+Kuofeng Gao, Huanqia Cai, Qingyao Shuai, Dihong Gong, and Zhifeng Li.
+Embedding self-correction as an inherent ability in large language models for enhanced mathematical reasoning.
+arXiv preprint arXiv:2410.10735, 2024.
+[9]
+Aaron Grattafiori, Abhimanyu Dubey, Abhinav Jauhri, Abhinav Pandey, Abhishek Kadian, Ahmad Al-Dahle, Aiesha Letman, Akhil Mathur, Alan Schelten, Alex Vaughan, et al.
+The llama 3 herd of models.
+arXiv preprint arXiv:2407.21783, 2024.
+[10]
+Xinyu Guan, Li Lyna Zhang, Yifei Liu, Ning Shang, Youran Sun, Yi Zhu, Fan Yang, and Mao Yang.
+rstar-math: Small llms can master math reasoning with self-evolved deep thinking.
+arXiv preprint arXiv:2501.04519, 2025.
+[11]
+Daya Guo, Dejian Yang, Haowei Zhang, Junxiao Song, Ruoyu Zhang, Runxin Xu, Qihao Zhu, Shirong Ma, Peiyi Wang, Xiao Bi, et al.
+Deepseek-r1: Incentivizing reasoning capability in llms via reinforcement learning.
+arXiv preprint arXiv:2501.12948, 2025a.
+[12]
+Zirun Guo, Tao Jin, Wenlong Xu, Wang Lin, and Yangyang Wu.
+Bridging the gap for test-time multimodal sentiment analysis.
+In Proceedings of the AAAI Conference on Artificial Intelligence, pages 16987–16995, 2025b.
+[13]
+Zirun Guo, Shulei Wang, Wang Lin, Weicai Yan, Yangyang Wu, and Tao Jin.
+Efficient prompting for continual adaptation to missing modalities.
+arXiv preprint arXiv:2503.00528, 2025c.
+[14]
+Zihan Huang, Tao Wu, Wang Lin, Shengyu Zhang, Jingyuan Chen, and Fei Wu.
+Autogeo: Automating geometric image dataset creation for enhanced geometry understanding.
+arXiv preprint arXiv:2409.09039, 2024.
+[15]
+Aaron Jaech, Adam Kalai, Adam Lerer, Adam Richardson, Ahmed El-Kishky, Aiden Low, Alec Helyar, Aleksander Madry, Alex Beutel, Alex Carney, et al.
+Openai o1 system card.
+arXiv preprint arXiv:2412.16720, 2024.
+[16]
+Tao Jin, Wang Lin, Ye Wang, Linjun Li, Xize Cheng, and Zhou Zhao.
+Rethinking the multimodal correlation of multimodal sequential learning via generalizable attentional results alignment.
+In Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers), pages 5247–5265, 2024.
+[17]
+Bingyi Kang, Yang Yue, Rui Lu, Zhijie Lin, Yang Zhao, Kaixin Wang, Gao Huang, and Jiashi Feng.
+How far is video generation from world model: A physical law perspective.
+arXiv preprint arXiv:2411.02385, 2024.
+[18]
+Weijie Kong, Qi Tian, Zijian Zhang, Rox Min, Zuozhuo Dai, Jin Zhou, Jiangfeng Xiong, Xin Li, Bo Wu, Jianwei Zhang, et al.
+Hunyuanvideo: A systematic framework for large video generative models.
+arXiv preprint arXiv:2412.03603, 2024.
+[19]
+Linjun Li, Tao Jin, Wang Lin, Hao Jiang, Wenwen Pan, Jian Wang, Shuwen Xiao, Yan Xia, Weihao Jiang, and Zhou Zhao.
+Multi-granularity relational attention network for audio-visual question answering.
+IEEE Transactions on Circuits and Systems for Video Technology, 2023.
+[20]
+Wang Lin, Jingyuan Chen, Jiaxin Shi, Zirun Guo, Yichen Zhu, Zehan Wang, Tao Jin, Zhou Zhao, Fei Wu, YAN Shuicheng, et al.
+Action imitation in common action space for customized action image synthesis.
+In The Thirty-eighth Annual Conference on Neural Information Processing Systems, a.
+[21]
+Wang Lin, Yueying Feng, WenKang Han, Tao Jin, Zhou Zhao, Fei Wu, Chang Yao, and Jingyuan Chen.
+Exploring embodied emotion through a large-scale egocentric video dataset.
+In The Thirty-eight Conference on Neural Information Processing Systems Datasets and Benchmarks Track, b.
+[22]
+Wang Lin, Tao Jin, Wenwen Pan, Linjun Li, Xize Cheng, Ye Wang, and Zhou Zhao.
+Tavt: Towards transferable audio-visual text generation.
+In Proceedings of the 61st Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers), pages 14983–14999, 2023a.
+[23]
+Wang Lin, Tao Jin, Ye Wang, Wenwen Pan, Linjun Li, Xize Cheng, and Zhou Zhao.
+Exploring group video captioning with efficient relational approximation.
+In Proceedings of the IEEE/CVF International Conference on Computer Vision, pages 15281–15290, 2023b.
+[24]
+Wang Lin, Jingyuan Chen, Jiaxin Shi, Yichen Zhu, Chen Liang, Junzhong Miao, Tao Jin, Zhou Zhao, Fei Wu, Shuicheng Yan, et al.
+Non-confusing generation of customized concepts in diffusion models.
+arXiv preprint arXiv:2405.06914, 2024.
+[25]
+Daochang Liu, Junyu Zhang, Anh-Dung Dinh, Eunbyung Park, Shichao Zhang, and Chang Xu.
+Generative physical ai in vision: A survey.
+arXiv preprint arXiv:2501.10928, 2025.
+[26]
+Runtao Liu, Haoyu Wu, Zheng Ziqiang, Chen Wei, Yingqing He, Renjie Pi, and Qifeng Chen.
+Videodpo: Omni-preference alignment for video diffusion generation.
+arXiv preprint arXiv:2412.14167, 2024a.
+[27]
+Shaowei Liu, Zhongzheng Ren, Saurabh Gupta, and Shenlong Wang.
+Physgen: Rigid-body physics-grounded image-to-video generation.
+In European Conference on Computer Vision, pages 360–378. Springer, 2024b.
+[28]
+Xingchao Liu, Chengyue Gong, and Qiang Liu.
+Flow straight and fast: Learning to generate and transfer data with rectified flow.
+arXiv preprint arXiv:2209.03003, 2022.
+[29]
+Jiaxi Lv, Yi Huang, Mingfu Yan, Jiancheng Huang, Jianzhuang Liu, Yifan Liu, Yafei Wen, Xiaoxin Chen, and Shifeng Chen.
+Gpt4motion: Scripting physical motions in text-to-video generation via blender-oriented gpt planning.
+In Proceedings of the IEEE/CVF conference on computer vision and pattern recognition, pages 1430–1440, 2024.
+[30]
+Saman Motamed, Laura Culp, Kevin Swersky, Priyank Jaini, and Robert Geirhos.
+Do generative video models learn physical principles from watching videos?
+arXiv preprint arXiv:2501.09038, 2025.
+[31]
+Kaihang Pan, Zhaoyu Fan, Juncheng Li, Qifan Yu, Hao Fei, Siliang Tang, Richang Hong, Hanwang Zhang, and Qianru Sun.
+Towards unified multimodal editing with enhanced knowledge collaboration.
+Advances in Neural Information Processing Systems, 37:110290–110314, 2024a.
+[32]
+Kaihang Pan, Siliang Tang, Juncheng Li, Zhaoyu Fan, Wei Chow, Shuicheng Yan, Tat-Seng Chua, Yueting Zhuang, and Hanwang Zhang.
+Auto-encoding morph-tokens for multimodal llm.
+arXiv preprint arXiv:2405.01926, 2024b.
+[33]
+Kaihang Pan, Wang Lin, Zhongqi Yue, Tenglong Ao, Liyu Jia, Wei Zhao, Juncheng Li, Siliang Tang, and Hanwang Zhang.
+Generative multimodal pretraining with discrete diffusion timestep tokens, 2025.
+[34]
+John Schulman, Filip Wolski, Prafulla Dhariwal, Alec Radford, and Oleg Klimov.
+Proximal policy optimization algorithms.
+arXiv preprint arXiv:1707.06347, 2017.
+[35]
+Zhihong Shao, Peiyi Wang, Qihao Zhu, Runxin Xu, Junxiao Song, Xiao Bi, Haowei Zhang, Mingchuan Zhang, YK Li, Y Wu, et al.
+Deepseekmath: Pushing the limits of mathematical reasoning in open language models.
+arXiv preprint arXiv:2402.03300, 2024.
+[36]
+Genmo Team.
+Mochi 1.
+https://github.com/genmoai/models, 2024.
+[37]
+Dongsheng Wang, Jiequan Cui, Miaoge Li, Wang Lin, Bo Chen, and Hanwang Zhang.
+Instruction tuning-free visual token complement for multimodal llms.
+In European Conference on Computer Vision, pages 446–462. Springer, 2024.
+[38]
+Shulei Wang, Wang Lin, Hai Huang, Hanting Wang, Sihang Cai, WenKang Han, Tao Jin, Jingyuan Chen, Jiacheng Sun, Jieming Zhu, et al.
+Towards transformer-based aligned generation with self-coherence guidance.
+arXiv preprint arXiv:2503.17675, 2025.
+[39]
+Ye Wang, Tao Jin, Wang Lin, Xize Cheng, Linjun Li, and Zhou Zhao.
+Semantic-conditioned dual adaptation for cross-domain query-based visual segmentation.
+In Findings of the Association for Computational Linguistics: ACL 2023, pages 9797–9815, 2023a.
+[40]
+Ye Wang, Wang Lin, Shengyu Zhang, Tao Jin, Linjun Li, Xize Cheng, and Zhou Zhao.
+Weakly-supervised spoken video grounding via semantic interaction learning.
+In Proceedings of the 61st Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers), pages 10914–10932, 2023b.
+[41]
+Thomas Winterbottom, G Thomas Hudson, Daniel Kluvanec, Dean Slack, Jamie Sterling, Junjie Shentu, Chenghao Xiao, Zheming Zhou, and Noura Al Moubayed.
+The power of next-frame prediction for learning physical laws.
+arXiv preprint arXiv:2405.17450, 2024.
+[42]
+Tao Wu, Mengze Li, Jingyuan Chen, Wei Ji, Wang Lin, Jinyang Gao, Kun Kuang, Zhou Zhao, and Fei Wu.
+Semantic alignment for multimodal large language models.
+In Proceedings of the 32nd ACM International Conference on Multimedia, pages 3489–3498, 2024.
+[43]
+Xiaoshi Wu, Yiming Hao, Keqiang Sun, Yixiong Chen, Feng Zhu, Rui Zhao, and Hongsheng Li.
+Human preference score v2: A solid benchmark for evaluating human preferences of text-to-image synthesis.
+arXiv preprint arXiv:2306.09341, 2023a.
+[44]
+Xiaoshi Wu, Keqiang Sun, Feng Zhu, Rui Zhao, and Hongsheng Li.
+Human preference score: Better aligning text-to-image models with human preference.
+In Proceedings of the IEEE/CVF International Conference on Computer Vision, pages 2096–2105, 2023b.
+[45]
+Tianyi Xie, Zeshun Zong, Yuxing Qiu, Xuan Li, Yutao Feng, Yin Yang, and Chenfanfu Jiang.
+Physgaussian: Physics-integrated 3d gaussians for generative dynamics.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition, pages 4389–4398, 2024.
+[46]
+Jiazheng Xu, Xiao Liu, Yuchen Wu, Yuxuan Tong, Qinkai Li, Ming Ding, Jie Tang, and Yuxiao Dong.
+Imagereward: Learning and evaluating human preferences for text-to-image generation.
+Advances in Neural Information Processing Systems, 36:15903–15935, 2023.
+[47]
+Qiyao Xue, Xiangyu Yin, Boyuan Yang, and Wei Gao.
+Phyt2v: Llm-guided iterative self-refinement for physics-grounded text-to-video generation.
+arXiv preprint arXiv:2412.00596, 2024.
+[48]
+Weicai Yan, Ye Wang, Wang Lin, Zirun Guo, Zhou Zhao, and Tao Jin.
+Low-rank prompt interaction for continual vision-language retrieval.
+In Proceedings of the 32nd ACM International Conference on Multimedia, pages 8257–8266, 2024.
+[49]
+Weicai Yan, Wang Lin, Zirun Guo, Ye Wang, Fangming Feng, Xiaoda Yang, Zehan Wang, and Tao Jin.
+Diff-prompt: Diffusion-driven prompt generator with mask supervision.
+In The Thirteenth International Conference on Learning Representations, 2025.
+[50]
+An Yang, Baosong Yang, Beichen Zhang, Binyuan Hui, Bo Zheng, Bowen Yu, Chengyuan Li, Dayiheng Liu, Fei Huang, Haoran Wei, et al.
+Qwen2. 5 technical report.
+arXiv preprint arXiv:2412.15115, 2024a.
+[51]
+Zhuoyi Yang, Jiayan Teng, Wendi Zheng, Ming Ding, Shiyu Huang, Jiazheng Xu, Yuanming Yang, Wenyi Hong, Xiaohan Zhang, Guanyu Feng, et al.
+Cogvideox: Text-to-video diffusion models with an expert transformer.
+arXiv preprint arXiv:2408.06072, 2024b.
+[52]
+Jiahui Yu, Xin Li, Jing Yu Koh, Han Zhang, Ruoming Pang, James Qin, Alexander Ku, Yuanzhong Xu, Jason Baldridge, and Yonghui Wu.
+Vector-quantized image modeling with improved vqgan.
+arXiv preprint arXiv:2110.04627, 2021.
+[53]
+Huizhuo Yuan, Zixiang Chen, Kaixuan Ji, and Quanquan Gu.
+Self-play fine-tuning of diffusion models for text-to-image generation.
+Advances in Neural Information Processing Systems, 37:73366–73398, 2025.
+[54]
+Sangdoo Yun, Dongyoon Han, Seong Joon Oh, Sanghyuk Chun, Junsuk Choe, and Youngjoon Yoo.
+Cutmix: Regularization strategy to train strong classifiers with localizable features.
+In Proceedings of the IEEE/CVF international conference on computer vision, pages 6023–6032, 2019.
+[55]
+Neil Zeghidour, Alejandro Luebs, Ahmed Omran, Jan Skoglund, and Marco Tagliasacchi.
+Soundstream: An end-to-end neural audio codec.
+IEEE/ACM Transactions on Audio, Speech, and Language Processing, 30:495–507, 2021.
+[56]
+Jiacheng Zhang, Jie Wu, Weifeng Chen, Yatai Ji, Xuefeng Xiao, Weilin Huang, and Kai Han.
+Onlinevpo: Align video diffusion model with online video-centric preference optimization.
+arXiv preprint arXiv:2412.15159, 2024a.
+[57]
+Yuang Zhang, Jiaxi Gu, Li-Wen Wang, Han Wang, Junqi Cheng, Yuefeng Zhu, and Fangyuan Zou.
+Mimicmotion: High-quality human motion video generation with confidence-aware pose guidance.
+arXiv preprint arXiv:2406.19680, 2024b.
+[58]
+Zangwei Zheng, Xiangyu Peng, Tianji Yang, Chenhui Shen, Shenggui Li, Hongxin Liu, Yukun Zhou, Tianyi Li, and Yang You.
+Open-sora: Democratizing efficient video production for all, 2024.
+Supplementary Material
+Overview
+In this supplementary material, we present the following content:
+1 Introduction
+2 Related Work
+2.1 Physical Video Generation
+2.2 Reinforcement Learning in Visual Generation
+3 Methods
+3.1 Formulation of Physics Video Generation
+3.2 Symbolising Video with DDT Tokens
+3.3 Pre-Training for Symbol Learning
+3.4 Post-Training for Physics Reasoning
+4 Experiment
+4.1 Experiment Settings
+4.2 Main Results
+4.3 Why are DDT tokens like language?
+4.4 How to reason the physical laws?
+5 Conclusion
+References
+A Implementation Details
+A.1 Tokenizer
+B Tokenizer Reconstruction
+C More Dataset Details
+C.1 Fundamental Physical Scenarios Data
+C.2 Collision Scenario
+C.3 Uniform and Parabolic Motion
+D Detail of the Reward Function
+E More Visualization Examples
+F Limitation and Future Work
+Appendix A Implementation Details
+A.1 Tokenizer
+Encoder.
+In the encoder, we set T=16T=16 (i.e., the number of query tokens). The dimensions of the query tokens and the noise-free image are R16×256R^{16\times 256} and R1024×256R^{1024\times 256}, respectively.
+The encoder contains two independent transformers, each comprising 1212 layers with the latent dimension of 128128.
+Following SD3 [7], despite the noise-free images and query tokens being input into separate transformers, we join the sequences of the two for the attention operation. This allows both representations to operate independently while considering the influence of the other.
+The encoder output retains only the transformed query tokens, serving as the image’s latent representations.
+Quantizer.
+The quantizer is an EMA-variant of vector quantization. Following [52], we leverage a linear projection from the encoder output to low-dimensional variable space for code index lookup (i.e., reduced from a 256256-d vector to a 1616-d vector per code). We also apply L2 normalization to the encoded latent features and codebook latent variables. Moreover, at each training step, we reset the dead entries in the codebook 𝒞\mathcal{C} (i.e., rarely matched with any tokens) to random tokens in the training batch.
+Decoder.
+We use the same MMDiT architecture proposed in SD3 [7] for our decoder with minor modifications.
+Each transformer in the MMDiT comprises 1212 layers with latent dimension of 512512.
+The sequence of quantized tokens replaces the text tokens as input, with a linear layer to project the 1616-dimensional quantized vector to the latent dimension (i.e., 512512) of the MMDiT. Additionally, we also removed the pooled token embedding introduced in SD3.
+Furthermore, the hyper-parameters of training the tokenizer are detailed in Table 3.
+Hyper-parameters
+LLM-pre-train
+LLM-post-train
+Tokenizer
+LLM init
+LLama3.1-8B
+LLM-pre-train
+-
+Optimizer
+AdamW
+AdamW
+AdamW
+Optimizer param.
+β1=0.9,β2=0.95,ϵ=1​e−6\beta_{1}=0.9,\beta_{2}=0.95,\epsilon=1\mathrm{e}{-6}
+β1=0.9,β2=0.99,ϵ=1​e−6\beta_{1}=0.9,\beta_{2}=0.99,\epsilon=1\mathrm{e}{-6}
+Peak LR
+1e-4
+3e-6
+1e-4
+LR scheduler
+Cosine
+Cosine
+Linear+Cosine
+Batch size
+768
+28
+1024
+Training Steps
+360K
+1600
+140K
+Warmup Steps
+5K
+100
+5K
+Weight decay
+0.05
+0.05
+0.0
+Gradient clipping
+1.0
+1.0
+-
+Numerical precision
+bfloat16
+bfloat16
+bfloat16
+Resource Usage
+80 NVIDIA A800
+8 NVIDIA A800
+32 NVIDIA A800
+Framework
+DDP
+DDP
+DDP
+Table 3: The detailed training hyper-parameters. “LLM-pre-train” denotes the pretraining of
+Phys-AR, “LLM-post-train” denotes the reinforcement tuning of Phys-AR, while “Tokenizer” denotes the training of DDT.
+Appendix B Tokenizer Reconstruction
+Scenario
+Ground Truth Error
+VAE Error (DiT)
+VQGAN Error
+DDT Error
+Uniform
+0.0099
+0.0105
+0.0118
+0.0121
+Collision
+0.0117
+0.0131
+0.0155
+0.0147
+Parabola
+0.0210
+0.0210
+0.0231
+0.0198
+Table 4: Comparison of reconstruction errors among different methods, including ground truth videos, VAE-reconstructed videos, VQGAN-reconstructed videos, and Diffusion Timestep Tokenizer (DDT)-reconstructed videos. This comparison aims to evaluate the accuracy of each approach in preserving the video content, assessing their ability to encode and decode visual information.
+In this paper, we propose a Diffusion Timestep Tokenizer, which aims to recover visual attributes lost during the diffusion process by learning discrete, recursive visual tokens, thereby enhancing the accuracy of video reconstruction. The core idea of this approach is to leverage timestep information from the diffusion process to compensate for the loss of critical visual features in conventional visual encoding methods. To ensure the fairness and comparability of experimental results, we evaluate and compare the reconstruction errors of three different tokenizers across three types of scene videos in our dataset. These tokenizers include a VAE pre-trained encoder on real images (used for visual encoding in DiT), a spatial token-based VQGAN that we trained on Phyworld videos, and the proposed Diffusion Timestep Tokenizer, which also trained on Phyworld videos.
+In our experiments, Ground Truth Error is used to measure the discrepancy between real videos and the parameters of the physical simulator while also accounting for the errors of the VAE encoder in the DiT model. To further assess the performance of different tokenizers, we compute the video reconstruction errors for VQGAN and the Diffusion Timestep Tokenizer, respectively. As shown in Table 4, the results indicate that the reconstruction errors of all three tokenizers are highly similar to the Ground Truth Error, demonstrating their capability to accurately encode and decode the physical event videos used in this study.
+Appendix C More Dataset Details
+C.1 Fundamental Physical Scenarios Data
+For the Box2D simulator, PhyWorld [17] initializes the world as a 10 ×\times 10 grid, with a timestep of 0.1 seconds, resulting in a total time span of 3.2 seconds (32 frames). For all scenarios, they set the radius r∈[0.7,1.5]r\in[0.7,1.5] and velocity v∈[1,4]v\in[1,4] as in-distribution (in-dist) ranges. Out-of-distribution (OOD) ranges are defined as r∈[0.3,0.6]∪[1.5,2.0]r\in[0.3,0.6]\cup[1.5,2.0] and v∈[0,0.8]∪[4.5,6.0]v\in[0,0.8]\cup[4.5,6.0].
+C.2 Collision Scenario
+The four degrees of freedom (DoFs) are the masses of the two balls and their initial velocities, fully determining the collision outcomes. PhyWorld contains 3k, 30k, and 3M training samples by sampling grid points from the 4-dimensional in-dist joint space of radii and velocities. For in-dist evaluation, they randomly sample about 2k points from the grid, ensuring the data are not part of the training set. For OOD evaluation, they sample from the OOD ranges, generating approximately 4.8k samples across six OOD levels: (1) only r1r_{1} OOD, (2) only v1v_{1} OOD, (3) both r1r_{1} and r2r_{2} OOD, (4) both v1v_{1} and v2v_{2} OOD, (5) r1r_{1} and v1v_{1} OOD, and (6) r1r_{1}, v1v_{1}, r2r_{2}, and v2v_{2} OOD. Additionally, for collisions, they ensure that all collisions occur after the 4th frame in each video, allowing the initial velocities of both balls to be inferred from the conditioned frames.
+C.3 Uniform and Parabolic Motion
+The two DoFs are the ball’s mass and initial velocity. They contain 3k, 30k, and 3M training samples by sampling from the 2-dimensional in-dist joint space of radius and velocity. For in-dist evaluation, they sample approximately 1.05k for uniform motion and 1.1k for parabolic. For OOD evaluation, they generate about 2.4k (uniform motion) and 2.5k (parabolic) samples across three OOD levels: (1) only rr OOD, (2) only vv OOD, and (3) both rr and vv OOD.
+For all scenarios, we follow PhyWorld to filter out videos where the ball exits the field of view prematurely by inspecting the simulation state, as these videos do not provide sufficient meaningful information for the model.
+Appendix D Detail of the Reward Function
+We introduce a reward function to convert the velocity error to the excitation signal:
+Rvel=α​e−k​ve​r​r​o​rR_{\text{vel}}=\alpha e^{-k\text{v}_{error}}
+(11)
+where α\alpha controls the maximum reward and kk determines the reward decay rate, allowing for a differentiated response to various error intervals.
+Figure 9: Visualization of the velocity reward function as the velocity error changes.
+In practice, we set α=4\alpha=4 and k=1.4k=1.4. The variation of the reward signal with error is shown in Figure 9.
+This nonlinear mapping strategy creates a reward space with a steep gradient in the low error region (ve​r​r​o​r→0\text{v}_{error}\rightarrow 0), enhancing the model’s sensitivity to accurate predictions.
+Appendix E More Visualization Examples
+We have incorporated visualizations of three types of uniform motion (Figure 10), parabolic (Figure 11), and collision (Figure 12) different models to further evaluate the effectiveness of our approach. These visualizations provide an intuitive understanding of how each tokenizer captures and reconstructs the underlying motion dynamics. By analyzing the reconstructed trajectories, we can assess the ability of different models to preserve spatial and temporal consistency, accurately depict motion patterns, and recover fine-grained details lost during encoding.
+Figure 10: Visualization of uniform motion.
+Figure 11: Visualization of parabola motion.
+Figure 12: Visualization of collision motion.
+Appendix F Limitation and Future Work
+Based on the diffusion timestep tokenizer, we employed an autoregressive generative model to successfully predict videos of three types of simulated physical motions (uniform motion, parabolic motion, and collisions) during the post-training phase of reinforcement learning. Although real-world videos involve more complex physical parameters and dynamics, which pose challenges on the design of reward functions and generative models, we believe this work presents a promising technical approach for the large-scale generation of physical videos and scalable world models. We intend to explore this direction further as a focus of future research.
+We are currently working on improving and scaling up the training of our DDT-tokenizer and the MLLM on a significantly larger dataset (about 500M images).
+In the near future, we will release a more powerful version, along with a detailed technical report. Stay tuned!
+Building on this foundation, we aim to demonstrate further that visual reinforcement learning is a significant approach for addressing more visual-language tasks such as image comprehension [42, 37, 14, 32, 31, 48, 49, 16, 13], video comprehension [22, 23, 21, 19, 40, 39, 12] and text-to-image generation [24, 20, 33, 38].
+Experimental support, please
+view the build logs
+for errors. Generated by
+L
+A
+T
+E
+xml
+.
+Instructions for reporting errors
+We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile
+support. To report errors in the HTML that will help us improve conversion and rendering, choose any of the
+methods listed below:
+Click the "Report Issue" (
+) button, located in the page header.
+Tip: You can select the relevant text first, to include it in your report.
+Our team has already identified the following issues. We appreciate your time reviewing and reporting rendering errors we
+may not have found yet. Your efforts will help us improve the HTML versions for all readers, because disability
+should not be a barrier to accessing research. Thank you for your continued support in championing open access for
+all.
+Have a free development cycle? Help support accessibility at arXiv! Our collaborators at LaTeXML maintain a list of packages that need conversion, and welcome developer contributions.
+We gratefully acknowledge support from
+our major funders,
+member institutions, ,
+and all contributors.
+About
+·
+Help
+·
+Contact
+·
+Subscribe
+·
+Copyright
+·
+Privacy
+·
+Accessibility
+·
+Operational Status (opens in new tab)
+Major funding support from

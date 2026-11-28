@@ -1,0 +1,44 @@
+先修正 round61 三点。
+
+1. **撤回我多加的 FFN。** 每轮应是：完整 R 双向 self-attn 残差 → 可选 R 读完整 law 的 cross-attn 残差（law 缺席就没有这项）→ 一次预训练 SwiGLU 残差。\(\Phi\) 自带 attention 残差和 FFN 残差，外面不再加 H，也不多加一套 FFN。self-attn 与 law-fusion 的 Q/K/V/O 各自从同 Qwen 层复制，用现有增强/回词 fusion 预算，不是为省参数强共享。
+
+2. **撤回“只调 Q 等于手能看工具、工具不能看手”。** Q 调制作用于每个视频 token，手、工具、岩石各自的 Q 都可更新；视频本来已有时空 self-attn 和 h/time 依赖。不能由这个错误前提要求开 K。
+
+3. **撤回“不相关 law 必然被滤除”“原生载体严格约束 N_R*E(C_R)”。** softmax 对所有有效 key 通常有正权重，R-guided law 只是条件选择；E 全宽无界，N_R 不严格约束写入。当前 MQ 已能读全文/否定，新完整 R 双向模块不是第一次理解“without breaking”，差别只是可训练状态和中转路径，不能包装成新理解能力。
+
+## A. 训练方向“caption 只写主体/场景，R 补物理结果”
+
+**当前不采纳。** 原因不是想法无意义，而是现有数据没有足够真正可区分正例。press 砖碎、press 木板压缩、已碎碗上层压缩，材料、初态、动作都不同；强行配对会把材料差异当成 R 效果，不能证明“相同普通描述、不同真实结果、各自正确 R”。而且去掉太多 caption 细节让物理分支补场景，会重演 text-null/场景擦除：物理分支承担主体/场景，不是它的职责。若未来在现有 1600 中确实找到同一普通描述、同初始场景、不同真实结果且各自 R 正确的样本，可在不新增 caption/T5 缓存、不改原 1600 的前提下做小范围训练责任对照；当前没有，不强行找故事，不改正式 A/B 和评测。
+
+## B. R 已写“接触先于碎裂”却不执行，怎么改
+
+VP050 证明文本有因果不等于执行。B 的 R 明确 contact precedes scattering，工具却一直高举、石堆先爆散；A 有挥下但接触不清。这里文本侧不是瓶颈，不能再改语言包装。应先分清两种失败：
+
+- **视频 query 没选到动作/结果词**：read 在工具/岩石 token 上没有词级差异，或所有阶段都读同一批“fracture/contact”词。用 source_mean_values、干净 swap、C 均值广播看；若 read 公共，问题在视频 query 或文本选择，不在执行器。
+- **read 有词级差异但画面只变外观**：私有 FFN 差分只改局部材质/颜色，没有改变工具—岩石的接触关系。此时仅改 Q 不够，因为 Q 只改查询选择，不改变被查询内容；但也不能由“手/工具不对称”这个错误理由开 K。可单变量测试“read 零初始化调制视频 self-attn 的 K”，理由仅是“Q 改查询，K 决定被查询内容；若接触结果需要被其他 token 读到，K 可能要携带物理条件”。K 修改影响所有查询，必须零初始化、与 Q 分开、同 16 对照；不在本版默认加。
+
+**更直接的取舍方法**：现有 normal=(FFN1,assoc1)、association_off=(FFN1,assoc0)、off=(FFN0,assoc0)。若 normal 明显优于 association_off，但接触仍不清，说明 Q 关联有贡献但不够，下一步才考虑 K 或执行器；若 association_off≈off，物理 reader/FFN 整体贡献小，先改 source/融合，不加 K/Q；若 normal≈association_off 且都优于 off，Q 关联贡献小，问题在 FFN/read。不要用单一视频或分数下结论，联合画面和同权重控制。
+
+**不恢复** NativeContentInteraction、旧局部执行、全视频混合、FFN 自由写入、σ 门。最强反例：read 已有词级差异，加 K 后工具和岩石互相读取，但只是把外观/纹理在两者间复制，接触仍不清，主体边缘坏；此时拒绝 K，不加更多视频值混合。
+
+## C. Caption Q/O LoRA 能补什么、不能补什么
+
+**能补**：原生 caption cross-attn 完全冻结时，视频位置读取原 caption 实体/动作词的 Q 可能不足；Q LoRA 可改善“unicycle/socket/mallet/close-up/feet landing”这类 caption 中已有但读取不足的词。O 可适配读完后的视觉输出，让实体/动作更可辨。
+
+**不能补**：caption 中没有的动作/对象；R 物理执行失败；原生也失败的动作完成；接触时序；主体结构错误。O 是输出投影，可能改颜色/质感，不只改实体绑定；与现有视觉 LoRA 可能冗余；1600/400 下 11.8M 有过拟合风险。当前 16 不直接验证新 caption Q/O，不能声称必要或已提高 SA；只能作为可关闭语义候选，等未来 caption-off 单变量，不默认加入主候选。
+
+## D. 收敛主候选
+
+**当前可确定**：
+
+- 完整 R 子词状态直接双向增强，不再先压 64 再回词；law 由完整 R 当前表述选择，最终经 R 的当前场景载体进入一个 video reader；不默认独立 law 视频 V，不加来源门、第二 video reader、新 concept CE 头、caption 拼接。
+- 每轮流程：R 双向 self-attn 残差 → 可选 R 读完整 law cross-attn 残差 → 一次 SwiGLU 残差；\(\Phi\) 自带残差；保留真实源位置、GQA、RMS、SwiGLU；索引按原 chat 位置→保留子集→原词最后子词逐级映射。
+- 执行仍当前接口：\(K_j=\mathrm{norm}_k(K(N_{R,j}+\mathrm{key\_update}(C_{R,j})))\)，\(V_j=V_l(N_{R,j}*E_l(C_{R,j}))\)，E 零初始化；read 进本层私有物理 FFN 条件差分，并调下一真实原生 block 的 Q；原生 caption、视觉 LoRA、视频 K/V/O、FFN 不变。
+- caption Q/O 只作可关闭候选，不默认；不加新评测矩阵。
+- 训练方向 A 不采纳，除非现有 1600 中真有同描述、同初态、不同结果且 R 正确的配对；当前不新增 caption/T5 缓存。
+
+**必须等现有 16/60**：B 无 law 与 A law-on/off 的 R 依赖；association_off/off 的物理 reader/FFN 与 Q 关联贡献；source_mean_values 与 swap 的 read 公共化/内容依赖；physical_vo_initial 的 V/O 敏感性；physical_iterations_off 的循环必要性。caption Q/O 需未来单变量，不由现有 16 推断。私有 FFN/下一 Q 关联是否改，由三格决定，不预设删或恢复。
+
+**仍不足**：完整文本增强仍可能输出公共语法；law 可能动作不匹配；E 两步启动；视频 query 仍可能所有阶段读同一结果词；私有 FFN/Q 关联可能造额外肢体/工具解体；原生也失败的动作未必修好。最强反例：C_R 趋同、law 高频词被所有 token 读、E 公共、read 成全局偏移，VP050 工具仍高举但石堆爆散，PC 升而主体/细节坏。此时拒绝，不加模块，先改 read 形成或执行器。
+
+本轮不定稿、不写代码、不提交 IT10；不承诺 SA≥3.25、PC≥3.9、Joint≥13。

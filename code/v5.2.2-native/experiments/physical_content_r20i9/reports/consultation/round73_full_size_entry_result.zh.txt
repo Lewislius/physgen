@@ -1,0 +1,20 @@
+先接受第72轮纠正：`torch.cat(FP32, BF16)` 在当前 PyTorch 返回 FP32，且 `rope_apply` 返回 float，video Q/K 实际已是 FP32，我按 dtype 报错是假 bug，撤回；`flash_attention` 确有 `softmax_scale`，CUDA 256 误差仍须实测；`source_mean` 等价 off、`enhancement_off` 仍用冻结 R，报告已写明；cfg 键已补。
+
+审这份入口，只列 3 个会真正影响运行或归因的点。
+
+**1. `sampling.py` 只是 re-export，`sample` 调用签名未适配，最可能直接 `TypeError` 或传错 content。**
+`check_full_model.py` 调用：
+```python
+latent = sample(model, noise, actual, absent, item['text'], null_text,
+    dict(steps=2, shift=5., cfg=5.), video_times=item['times'],
+    target_request=item['caption'], tokenizer=tokenizer)
+```
+`sampling.py` 是 `from experiments.physical_content_r20i9.sampling import sample`，没有包装。r20i9 的 `sample` 若签名是 `(model, noise, content, text, null_text, cfg, ...)`，这里 `actual` 会被当 `content`，`absent` 会被当 `text`，不会报错但 CFG 正负条件错位；若签名是 `(model, noise, content, cfg, ...)`，多出的位置参数会 `TypeError`。失败条件：实际跑到 `full_size_two_step_CFG_finite` 时。改法：在 IT10 `sampling.py` 里写显式适配函数，按 r20i9 `sample` 的真实签名传 `actual`/`absent`，并断言正负 content 非空/为空；不要靠 re-export 碰运气。
+
+**2. `head_precision_probe` 的 FP32 参考未应用 `window_size`，数值探针可能误判。**
+`original` 调用 `flash_attention(..., window_size=attention.window_size)`；`reference` 只做 `logits[..., lengths[0]:] = -inf`，没有窗口 mask。失败条件：`attention.window_size` 不是全窗口时，kernel 只让 query 看窗口内 key，参考却看了全部 key，`native_error` 与 `expanded_error` 都被窗口外 key 污染，阈值 `max(2*native_error, 2e-5*scale)` 可能过大而误通过，或过小而误报。改法：在 probe 开头断言 `attention.window_size == (-1, -1)` 或该层实际全窗口；若必须支持窗口，在 reference 里按 query/key 位置加窗口 mask，不能只 mask padding。
+
+**3. `initial_native_prediction_error` 里 `model.wan([task.noisy[0]], torch.full((1,count),500.), [item['text']], count)` 的 `context` 参数需核实是 token ids 还是 native T5 嵌入。**
+`prepare_content` 里 `caption = self.wan.text_embedding(padded)`，说明 `wan.text_embedding` 吃 token ids；但 `model.wan.forward` 的 `context` 参数在官方 Wan 里通常期望**已编码的文本嵌入** `(1,L,D)`，不是 ids。失败条件：若 `forward` 内部不再调用 `text_embedding`，传入 `item['text']`（ids）会形状/类型错；若内部调用，则对。改法：先查 `WanVideoBase.forward` 签名和官方 `wan(...)` 调用示例；若期望嵌入，用 `self.wan.text_embedding(padded)` 后的 `caption` 传入，而不是 `item['text']`。这不影响训练路径，只影响 `initial_native_prediction_error` 的比较对象；比较错了会误判“初始等于原生”。
+
+**一句话批判**：这次执行把完整 R 变成同一次原生注意力里的独立物理 pair 分数，确实去掉了私有 FFN 和视频—物理交叉项，但还缺“正确 R 的逐位置差异足以形成可辨接触/顺序”的经验依据；`source_mean` 等价 off 只证明常量 read 不直接改图，不证明正确内容的 pair 分数比错误内容更有物理收益。

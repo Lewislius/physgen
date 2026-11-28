@@ -1,0 +1,80 @@
+{
+  "updated_utc": "2026-11-26T20:17:57.327343+00:00",
+  "status": "Research candidate after actual131 normal-video reviews; not an IT10 final design or implementation",
+  "dialogue_rounds_completed": [
+    58,
+    59,
+    60
+  ],
+  "evidence": {
+    "matched_native40": {
+      "SA": 3.05,
+      "PC": 3.85,
+      "Joint": 7
+    },
+    "A40": {
+      "SA": 3.1,
+      "PC": 3.675,
+      "Joint": 9
+    },
+    "B40": {
+      "SA": 3.1,
+      "PC": 3.75,
+      "Joint": 10
+    },
+    "reviewed_videos": {
+      "A_with_law": 45,
+      "B_without_law": 46,
+      "native": 40
+    },
+    "supplemental_finding": "Objects and scenes are visible but specified state changes remain missing: sail deployment, sequential launches, winch-driven hoisting and wrench rotation. This is not evidence of blank-image collapse in these particular videos.",
+    "paired16_not_yet_available": true
+  },
+  "actual_historical_comparison": {
+    "IT6_source": "experiments/physical_content_r20i6/baseline_snapshots/20261121T143808Z/physical_content/content.py",
+    "IT6_actual_flow": "Learned256 queries recurrently read request+R and exchange/FFN; original R words retrieve query enhancement; native_words+word_update(enriched) becomes physical memory.",
+    "consequence": "Text-side enhancement is old. Neither direct whole-text processing nor more parameters alone is a demonstrated solution or an established novel contribution."
+  },
+  "candidate_changes": [
+    {
+      "change": "Update the complete R text as the physical enhancement state instead of reading it into64 physical MQ states and redistributing to original words.",
+      "flow": "Frozen original Qwen complete R subtoken states -> same-depth independently initialized full-width text enhancement with bidirectional source-text attention and correct original positions/GQA/RMS/SwiGLU -> corresponding original-word states -> matching native R carriers -> existing single video physical reader.",
+      "target": "Avoid requiring all execution content to pass through the learned-query set and let later conditions/negations affect earlier source expressions.",
+      "not_claimed": "Does not prove the existing64 module loses relevant information; does not guarantee correct-R benefit, temporal execution or absence of generic corrections."
+    },
+    {
+      "change": "Keep full law on its own matching native language carriers through actual physical values, if the existing law results justify retaining this branch.",
+      "flow": "Full law Qwen states -> full text enhancement -> law words matched to complete native T5/Wan values -> same reader K/V alongside R; no append to original caption context, no second video reader.",
+      "target": "Law knowledge need not be translated exclusively through short R native word carriers.",
+      "risk": "Wrong/off-clip claims and source-length competition can still hurt. Native law preparation/interface work is not performed."
+    }
+  ],
+  "implementation_requirements_before_any_code_finalization": [
+    "Use the same complete-source indices and map original chat positions to the retained memory subset before selecting word-final subtokens; never index a shortened memory directly with global chat indices.",
+    "Enhancement Phi includes its own attention/FFN residuals; do not add the input again outside a complete copied block.",
+    "Using final frozen Qwen output and bidirectional understanding is an adaptation of pretrained parameters, not exact reuse of the original causal decoder function.",
+    "Use actual source positions/RoPE; source text order is not forced to video-event timing. Bidirectional text understanding is not a claim that physical causality is bidirectional.",
+    "Preserve actual reader key interface norm_k(K(N+key_update(C))) and original Wan/Qwen widths; do not move the bridge outside K silently.",
+    "GEN has first-step gradient to execution-entry E and native LoRA; source concept supervision, if present, is another objective, not first-step generation gradient upstream.",
+    "The existing64*4096 concept classifier cannot silently be reused on variable-length full text. This candidate adds no new concept head/pooling module. That choice does not prove the old CE harmed video quality.",
+    "Original Qwen stays frozen; complete source token states already exist in its forward. A complete full-training Qwen cache rerun is unnecessary for this change."
+  ],
+  "explicitly_rejected_or_corrected": [
+    "Reject DeepSeek round58 extra U_R/U_L and pi source-selection module; no demonstrated need and it could learn content-independent source preferences.",
+    "Correct DeepSeek claim that IT6 lacked text-side enhancement; actual archived source shows it already existed.",
+    "Correct DeepSeek claim that off~normal proves full-text enhancement cannot help; it only describes the current checkpoint.",
+    "Do not infer static text means video reading cannot use current state; actual reader/FFN/Q association already depend on h/time.",
+    "Do not infer A/B or law-on/off identifies the training effect of concept CE; these comparisons are confounded or inference-only.",
+    "Do not demand new source-length, caption-off, law-mean or LoRA matrices before consuming the already-declared existing results."
+  ],
+  "pending_decisions": {
+    "physical_FFN_and_Q_association": "Use existing normal/physical_association_off/off actual paired videos and scores; no execution redesign finalized yet.",
+    "caption_Q_O_LoRA": "Still a candidate, not default and not demonstrated by the current16 interventions, which do not intervene on new caption LoRA.",
+    "R_native_T5_scope": "Per-relation versus full-paragraph is unproven and not changed.",
+    "law_concept_supervision": "No isolated proof of benefit/harm; proposed variable-length path cannot pretend its old fixed64 head remains compatible."
+  },
+  "new_training_or_evaluation_submitted": false,
+  "running_model_config_or_caches_changed": false,
+  "resource_management_stopped_by_user": true,
+  "goal_achieved": false
+}

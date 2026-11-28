@@ -1,0 +1,30 @@
+先撤回我此前的错误推断：固定帧×词偏置B不成立——\(q\)已有时间调制，且\(E_{\rm content}=0\)时\(V=0\)，\(\partial(AV)/\partial B\)在初始为0；跨样本词位\(j\)没有一致物理含义；FM是同索引全帧flow，process是最终clean latent同帧/相邻pair，确有动态真值；\(V_{\rm native}\odot E\)是全宽逐通道重定向，不是标量凸组合；A/C的第一矩阵输入都是3072，rank不能单独判C欠拟合；FFN逐位置作用不等于全流程无跨时间作用，normal-only不能唯一定位FFN。B撤回。
+
+## ① 我选“新预训练提取 + C”，不选A，也不选完整交互块
+
+当前A的PC3.60不是可接受的物理收益：VP002木片一变二、VP018只抬铲斗、VP004尺子不弯，说明独立物理FFN可以用第二视觉基底抬高局部PC，却不执行过程。A不是“双完整函数相加”，是原生函数加私有FFN差分；但差分仍能学出独立形状/数量，当前40已给出同向风险。目标要PC≥3.9，但不能用错误过程换PC。
+
+C只保留一个当前原生FFN：
+\[
+u_0=\mathrm{LN}(h)(1+fc)+fs,\quad
+du=[\mathrm{LN}(h+r)-\mathrm{LN}(h)](1+fc),
+\]
+\[
+a_0=W_1u_0+b_1+\mathrm{LoRA}_1(u_0),\quad
+s=W_1^{\rm base}du+\mathrm{LoRA}_1(du),
+\]
+\[
+d=\mathrm{GELU}(a_0+s)-\mathrm{GELU}(a_0),\quad
+\delta=W_2^{\rm base}d+\mathrm{LoRA}_2(d),
+\]
+\(y=y_{\rm native}+\delta fg\)，FP32累加，bias只在原生一次，源乘与delta乘用同一当前base+LoRA，不复制第二套视觉函数。\(r\)仍由完整R逐词query、五套私有Qwen尾层、同词native锚点和唯一零入口\(E_{\rm content}\)产生。C的机制是：物理内容只能推动同一原生FFN的隐藏工作点，不能另造形状；SA/主体/纹理由原生基底约束，可能PC增益不如A，但更适合先验证“正确内容是否被执行”，而不是再增加一个可独立造错的FFN。
+
+完整交互块有真实机制：私有self-attn Q/K改变视频token间读谁，V/O冻结，可能补回阶段/对象交互；但它的conditioned与reference都跑私有FFN，仍在A的“第二视觉基底差分”类里，只是多了私有Q/K和全局视频注意力。当前40没有把“缺Q/K交互”与“私有FFN写错形状”分开；IT2的PC3.725也不是干净证据（配置不同，SA/Joint未改善）。FlashAttention若把Q/K转BF16，小\(a_r-a_0\)可能在attention前被量化；必须FP32 SDPA并显式算权重差，成本约0.94B。没有足够新依据，不作为本版主线。
+
+caption Q/K-only r16、30层、V/O冻结、零初始化可作为同一版本可关闭的语义共同适配，但不计入主线必需；旧r11a_v2无SA净收益，当前VP011/012在native也错，不能凭它担保。若加，必须有caption-off同版对照。
+
+## ② 公共R的实际应对
+
+结构上：R只被逐词query读，视频不写回R；每词保留native锚点；E_content唯一零入口；C只走同一原生FFN，没有独立视觉值；caption不从Qwen取routing bias。公共R仍可能让所有\(r_n\)近似，经LN差分和原生FFN形成全局偏置，这不是结构能证明解决的。C的单基底只能让这种全局改动更容易从native-off/mean中暴露，不是免疫。
+
+必须由真实控制裁决：同一checkpoint、固定caption/time/noise、只换完整R及对应native词值；normal必须优于off/mean的可见过程与Joint，而不只是swapped变差；mean仍高PC但主体/脚/球消失即失败；caption Q/K需caption-off；检查\(r_n\)和\(du_n\)的token间方差，但只作诊断。最强反例是：R逐词query塌成公共总结，C把原生FFN整体推离工作点，PC升但VP003仍手撑倒立、VP004尺子仍直、VP002仍一木片变两木片。此时拒绝，不靠门控/限幅/更强CFG补救。未过完整40的PC≥3.9、SA≥3.25、Joint≥13及画面/过程审查，不跑600/HARD180。

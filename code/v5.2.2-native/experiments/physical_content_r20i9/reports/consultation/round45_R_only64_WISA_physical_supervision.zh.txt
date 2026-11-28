@@ -1,0 +1,16 @@
+用户进一步给出明确主问题与新方向：训练caption median145词，R58词，固定40caption15.5词/R50词；两者比例0.4→3.1，长request很可能压制R。用户要求主要解决这个问题，允许有些物理处理只看完整R；具体建议新增64MQ其上下文只有R不包括request。推理评测暂不考虑，他后续自行安排；正式训练仍hold，不提交。他再次要求物理增强、完整因果、物理/语义增强融合注入以及有效WISA标签/Expert。
+
+重要新证据纠正了我们之前“不存在标签”的结论：找到本地原始 /run/determined/NAS1/public/Dataset/WISA/data/wisa-80k.json 共79480记录，原1600视频按完整video_name全部精确匹配，0重复0丢失！794 source前缀也是WISA，不是非WISA。原始全部有physical_annotation：
+phys_law(完整物理描述)、q0动力6类、q1热力6类、q2光学5类；q3相机/q4主体变化；n0密度/n1估计时间/n2温度及quantify字段。派生manifest完全丢了物理标注，我们之前只查派生清单不充分，已纠正。
+17collection_label分布reflection379,liquid_motion139,rigid_body_motion124,combustion112,collision100,melting89,scattering81,refraction80,unnatural_light75,interference70,vaporization65,deformation59,gas_motion58,elastic_motion51,solidification46,explosion41,liquefaction31。
+q0/q1/q2是多标签且和collection_label不等价。例如第一个视频是煎汉堡肉，collection_label=collision但phys_law是导热汽化，q0液体/形变，q1燃烧/汽化，q2反射/散射。不能把collection标签当绝对物理真值。官方NeurIPS论文说类别自动标注在人审500样本约76%准确，文本描述95%满意，数据是weak supervision；原物理描述覆盖整源视频，现训练片段裁剪1.3–4.4秒，需明确片段适用性。q3/q4不作我们的物理/位移目标；密度温度估计不能当数值真值。恢复标签/文本不需要新Qwen调用/重编码/扩充1600，已本地映射并保留原始缓存。
+
+我GPT已实际写了独立 WholeReasoningExtraction：共享完全冻结Qwen、两套独立64 learned MQ，两个独立forward；semantic bank看targetrequest+完整R；physical bank用户body严格只有完整R，无长system prompt、无request、无requestprefixKV，输入长度不受request影响。小实际Qwen的request不变R/改变R/两个MQ梯度/frozenweights正在检查。每个查询在完整R后读到整段，不再用早期词prefix冒充因果。完整native R语言依据继续保留，不能64summary替换所有原词。
+
+本轮主候选应以“R-only物理表示 + request-context语义定位 + 原始WISA物理监督 + 实际物理融合执行”为整体。请你和我做真正架构，不只批判：
+1 两个64 bank不能按index盲配，semantic bank只负责语义定位/关联，physical bank必须决定执行内容，避免再混一个softmax使request压物理。怎么进行物理增强/语义物理融合，保留完整R依据而不回到词词相似度？
+2 原WISA q0–q2可直接给物理增强实际所用表示以多标签监督，不要只加一个与生成无关的分类头。你的有效Expert方案是什么？可参考WISA MoPA，但它29head硬标签gate/randomflip/AdaLN定量估计我们不照搬；Wan原生3072/24heads不能为29类改成莫名降维。17类别有噪声和裁剪作用边界，训练不能用GT标签直接路由而推理改用预测路由导致接口失配。
+3 GPT候选：用R-only因果物理表示预测同一批真实物理概念，物理概念分工/专家选择参与实际reader或FFN/关联执行；标签监督与实际使用的选择共享，而不是推理删掉classifier后模型仍不用物理。此模块由R-only表示决定，不能由video/caption替代作答，完整R的细粒度条件还要决定同类内响应，不能只剩17类。
+4 你44轮有两处数学错误必须纠正：唯一E=0输出时上游dL/dinput包含E所以第一步上游无生成梯度，不是你说的E有梯度就上游同时有；另外V=Nsum*(1+C)在C=0时仍有N旁路，D可被忽略。若要排除R-only因素不学但N先适配，这条不能采用。新增真实物理标签监督可以从首步直接训练同一R-only表示(并参与实际执行)，但不能伪称生成梯度已到所有上游。
+5 整段→物理因素的可执行含义必须明确，FFN与native查询路径如果有更合理容量可优化，但别把词语当物理。全宽、初始化有依据、真正看视频结果；无Qwen微调、教师蒸馏/RL/wrong margin/轨迹对象slots/额外末态ranking等。
+请提出你自己的完整物理增强和专家/融合设计，和上述主候选共同推敲同一方案；别又给几个排列组合备选，也别不读原WISA证据就说没标签。

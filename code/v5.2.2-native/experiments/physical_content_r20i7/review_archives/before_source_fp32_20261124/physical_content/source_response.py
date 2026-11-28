@@ -1,0 +1,148 @@
+"""Content-conditioned response in the current native FFN channel basis.
+
+Source values contribute with their signed content. There is no expectation of
+per-source GELU responses: that expectation can write from source variance even
+when the read content cancels. Attention may still learn an uninformative read;
+this algebraic change is not a guarantee of semantic or video-quality benefit.
+"""
+import copy
+import math
+
+import torch
+from torch import nn
+from torch.nn import functional as F
+from .lora import FrozenBaseLoRALinear
+
+
+def source_weight_copy(layer):
+    result = nn.Linear(layer.in_features, layer.out_features, bias=False,
+                       device=layer.weight.device, dtype=torch.float32)
+    with torch.no_grad():
+        result.weight.copy_(layer.weight)
+    return result.requires_grad_(False)
+
+
+def video_time_encoding(state, grid, times):
+    """IT6.4 seconds/progress/duration coordinates, separate from diffusion time."""
+    frames, height, width = grid
+    if tuple(times.shape) != (1, frames):
+        raise ValueError('Use actual latent presentation times')
+    times = times[0].to(device=state.device, dtype=torch.float32)
+    if not bool(torch.isfinite(times).all()) or bool((times[1:] < times[:-1]).any()):
+        raise ValueError('Presentation times must be finite and ordered')
+    seconds = times-times[0]
+    duration = seconds[-1]
+    progress = seconds/duration if float(duration) > 0 else torch.zeros_like(seconds)
+    coordinates = torch.stack((seconds, progress, torch.log1p(duration).expand_as(seconds)), -1)
+    count = math.ceil(state.shape[-1]/6)
+    frequency = torch.exp(torch.arange(count, device=state.device)*(-math.log(10000.)/max(1,count-1)))
+    phase = 2*math.pi*coordinates[...,None]*frequency
+    encoded = torch.cat((phase.sin(), phase.cos()), -1).flatten(1)[:, :state.shape[-1]]
+    return encoded.repeat_interleave(height*width, dim=0)[None]
+
+
+def native_linear_no_bias(value, operator):
+    if isinstance(operator, nn.Linear):
+        return F.linear(value, operator.weight, bias=None)
+    if isinstance(operator, FrozenBaseLoRALinear):
+        # Include the current effective LoRA on both FFN matrices. Reusing a
+        # source-independent affine bias would create an unrelated correction.
+        return operator(value, use_bias=False)
+    raise TypeError('Unsupported Wan FFN output operator')
+
+
+class SourceKV(nn.Module):
+    """Both updates preserve the same original source-word index."""
+    def __init__(self, qwen_width, width):
+        super().__init__()
+        self.key_update = nn.Linear(qwen_width, width, bias=False)
+        self.value_update = nn.Linear(qwen_width, width, bias=False)
+        nn.init.zeros_(self.key_update.weight)
+        nn.init.zeros_(self.value_update.weight)
+
+    def forward(self, enhanced_words, native_words):
+        if enhanced_words.shape[:2] != native_words.shape[:2]:
+            raise ValueError('Source words must correspond before K/V projection')
+        return (native_words + self.key_update(enhanced_words),
+                native_words + self.value_update(enhanced_words))
+
+
+class SourceFFNResponse(nn.Module):
+    def __init__(self, native_block):
+        super().__init__()
+        native = native_block.cross_attn
+        self.width = native_block.dim
+        self.hidden_width = native_block.ffn_dim
+        self.heads = native.num_heads
+        self.query_norm = copy.deepcopy(native_block.norm3).float().requires_grad_(True)
+        for name in ('q', 'k', 'norm_q', 'norm_k'):
+            setattr(self, name, copy.deepcopy(getattr(native, name)).float().requires_grad_(True))
+        self.v = source_weight_copy(native.v)
+        self.o = source_weight_copy(native.o)
+        # Full native FFN width; no independently invented channel basis,
+        # low-rank bottleneck, bounded strength, or additive appearance writer.
+        self.source_gain = nn.Parameter(torch.zeros(self.hidden_width))
+        self.time_query = nn.Linear(self.width, self.width, bias=False)
+        nn.init.zeros_(self.time_query.weight)
+
+    def read(self, semantic, memory, encoding=None):
+        keys, values = memory
+        if keys.shape != values.shape or keys.shape[1] == 0:
+            raise ValueError('Nonempty corresponding source keys and values required')
+        def split(x):
+            return x.unflatten(-1, (self.heads, self.width // self.heads)).transpose(1, 2)
+        normalized = self.query_norm(semantic)
+        query = self.q(normalized)
+        if encoding is not None:
+            query = query + self.time_query(normalized*encoding)
+        q = split(self.norm_q(query))
+        k = split(self.norm_k(self.k(keys)))
+        # .float() alone does not override matmul autocast. Keep normalized
+        # probabilities and the cross-head source masses in FP32.
+        with torch.autocast(semantic.device.type,enabled=False):
+            logp = (q.float() @ k.float().transpose(-1, -2)
+                    / math.sqrt(self.width // self.heads)).log_softmax(-1)
+        values = self.v(values).unflatten(-1, (self.heads, self.width // self.heads))
+        return logp, values
+
+    def read_content(self, logp, values):
+        # Each head keeps its own probabilities and values until concatenation.
+        # All source words participate; this is a state-dependent multihead read,
+        # not a single pooled reasoning vector broadcast to all video positions.
+        with torch.autocast(logp.device.type, enabled=False):
+            attended = logp.exp() @ values.float().transpose(1, 2)
+        return self.o(attended.transpose(1, 2).flatten(2))
+
+    def forward(self, semantic, ffn_input, memory, native_ffn, ffn_gate, grid,
+                video_times=None, preactivation=None):
+        if math.prod(grid) != semantic.shape[1]:
+            raise ValueError('Video geometry must match the actual token sequence')
+        encoding = video_time_encoding(semantic, grid, video_times) if video_times is not None else None
+        logp, values = self.read(semantic, memory, encoding)
+        up, activation, down = native_ffn
+        base = up(ffn_input) if preactivation is None else preactivation
+        read = self.read_content(logp, values)
+        content_channels = native_linear_no_bias(read, up).float()
+        response = activation(base).float() * content_channels * self.source_gain
+        # This is exactly the extra response of the native hidden channels under
+        # content-dependent amplitude modulation. Compute the extra response
+        # directly, avoiding BF16's loss of small changes in (1 + modulation).
+        return native_linear_no_bias(response, down).float() * ffn_gate
+
+
+def process_noise_levels(sigma, frames, context_frames):
+    """Full-video completion task with no clean-target term in later inputs.
+
+Earlier frames are lightly noised context. Later frames are pure noise. All
+frames are processed together by Wan; no temporal chunking or future rollout.
+The ordinary uniform-noise task remains the majority of training inputs.
+"""
+    if frames < 2 or not isinstance(context_frames, int) or not 1 <= context_frames < frames:
+        raise ValueError('Use a nonempty context and future interval')
+    levels = torch.ones(frames, device=sigma.device, dtype=sigma.dtype)
+    levels[:context_frames] = .25 * sigma
+    return levels
+
+
+def token_noise_levels(frame_sigma, height, width):
+    return frame_sigma.repeat_interleave(height * width)

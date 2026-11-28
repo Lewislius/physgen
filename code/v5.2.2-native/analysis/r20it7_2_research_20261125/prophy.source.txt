@@ -1,0 +1,728 @@
+URL: https://arxiv.org/html/2512.05564v2
+ProPhy: Progressive Physical Alignment for Dynamic World Simulation
+Report GitHub Issue
+×
+Title:
+Content selection saved. Describe the issue below:
+Description:
+Submit without GitHub
+Submit in GitHub
+arXiv is now an independent nonprofit!
+Learn more
+×
+Back to arXiv
+Why HTML?
+Report Issue
+Back to Abstract
+Download PDF
+Abstract
+1 Introduction
+2 Related Work
+2.1 Video Generation as World Simulator
+2.2 Physics-Aware Video Generation
+3 Method
+3.1 Overall Framework
+3.2 Progressive Physical Routing
+Semantic Expert Block
+Refinement Expert Block
+3.3 Physical Alignment Objectives
+Semantic Alignment
+Fine-grained Alignment
+4 Experiment
+4.1 Implementation Details
+Training
+Evaluation
+4.2 Quantitative Comparisons
+4.3 Qualitative comparison
+4.4 Ablation Study
+4.5 Physics Learned by Experts
+5 Conclusion
+Limitations
+References
+License: CC BY 4.0
+arXiv:2512.05564v2 [cs.CV] 12 Apr 2026
+ProPhy: Progressive Physical Alignment for Dynamic World Simulation
+Zijun Wang11
+1
+Equal contribution
+Affiliation: Shenzhen Campus of Sun Yat-sen University
+Affiliation: Peng Cheng Laboratory
+Panwen Hu11
+1
+Equal contribution
+Affiliation: Mohamed bin Zayed University of Artificial Intelligence
+Jing Wang
+Affiliation: Shenzhen Campus of Sun Yat-sen University
+Terry Jingchen Zhang
+Affiliation: ETH Zürich
+Yuhao Cheng
+Affiliation: Lenovo Research
+Long Chen
+Affiliation: Lenovo Research
+Yiqiang Yan
+Affiliation: Lenovo Research
+Zutao Jiang
+Affiliation: Peng Cheng Laboratory
+Hanhui Li22
+2
+Corresponding authors
+Affiliation: Shenzhen Campus of Sun Yat-sen University
+Xiaodan Liang22
+2
+Corresponding authors
+Affiliation: Shenzhen Campus of Sun Yat-sen University
+Affiliation: Peng Cheng Laboratory
+Affiliation: Mohamed bin Zayed University of Artificial Intelligence
+Abstract
+Recent advances in video generation have shown remarkable potential for constructing world simulators. However, current models still struggle to produce physically consistent results, particularly when handling large-scale or complex dynamics. This limitation arises primarily because existing approaches respond isotropically to physical prompts and neglect the fine-grained alignment between generated content and localized physical cues. To address these challenges, we propose ProPhy, a Progressive Physical Alignment Framework that enables explicit physics-aware conditioning and anisotropic generation. ProPhy employs a two-stage Mixture-of-Physics-Experts mechanism for discriminative physical prior extraction, where Semantic Experts infer semantic-level physical principles from textual descriptions, and Refinement Experts capture token-level physical dynamics. This mechanism allows the model to learn fine-grained, physics-aware video representations that better reflect underlying physical laws. Furthermore, we introduce a physical alignment strategy that transfers the physical reasoning capabilities of vision-language models into the Refinement Experts, facilitating a more accurate representation of dynamic physical phenomena. Extensive experiments on physics-aware video generation benchmarks demonstrate that ProPhy produces more realistic, dynamic, and physically coherent results than existing state-of-the-art methods. Project Page: https://zijunwa.github.io/prophy/
+Figure 1:
+Top-left: Prior work relies on implicit alignment without explicitly modeling physical priors, or adopts video-level routing that assigns whole videos to coarse experts without fine-grained physical reasoning.
+Top-right: Overview of ProPhy, a progressive physical alignment framework that explicitly injects learnable physics priors and progressively refines them via token-level expert routing, allowing different experts to specialize in distinct physical phenomena.
+Bottom: Qualitative comparison in complex scenarios. Red boxes and arrows highlight violations of physical laws in prior methods.
+1 Introduction
+Video generation [38, 33, 13] has recently emerged as a powerful paradigm for visual content synthesis, driving a wide range of applications such as creative media production [8, 34, 11] and robotic simulation [24, 4, 42]. Despite the rapid progress in visual realism, current video generation models still struggle to produce physically plausible results, which limits their ability to function as world simulators [3, 43] capable of reproducing realistic physical dynamics [17].
+Recently, several studies [35, 41, 10, 16, 5] have explored enhancing the physical plausibility of generated videos. For instance, VideoREPA [41] employs a distillation strategy to transfer physical knowledge from foundation models. Other researchers focus on alignment-based optimization; PhysMaster [10] and PISA [16] utilize reinforcement learning and reward modeling to induce physical behaviors, while PhysHPO [5] introduces a hierarchical preference alignment framework to optimize video consistency across multiple granularities. However, as shown in the top row of Figure 1, these approaches primarily rely on internalizing physical priors during training, lacking explicit physical guidance during inference. This often leads to generations that deviate from fundamental physical laws in complex scenarios. In contrast, WISA [35] introduces explicit guidance by identifying physical categories from prompts and employing a Mixture-of-Physics-Experts (MoPE) structure. Nevertheless, as illustrated in the bottom row of Figure 1, WISA’s guidance is largely global-level; it struggles to capture fine-grained processes when multiple physical phenomena coexist or occur within localized regions.
+To address the aforementioned limitations, we identify two key challenges that must be overcome: (a) Explicit physical guidance, which enables the representations of different physical laws to become more discriminative, thereby capturing distinct physical characteristics; and (b) Fine-grained physical alignment, which allows different spatial regions within a video to respond accurately to localized physical cues. To this end, we propose ProPhy, a Progressive Physical Alignment Framework that not only adaptively extracts physics-specific priors from textual descriptions but also refines and injects these priors into the spatial regions corresponding to particular physical phenomena, achieving physically consistent and spatially anisotropic video generation. Specifically, unlike previous methods that employ a uniform architecture or a single-level physical prior to model all physical laws (top-left of Figure 1), we introduce a two-stage MoPE mechanism in our framework, which mainly consists of a Semantic Expert Block and a Refinement Expert Block. These two modules progressively extract and refine hierarchical physical priors (top-right of Figure 1). The Semantic Expert Block first infers physics-specific priors directly from textual prompts, which are subsequently fused with visual features and further processed by the Refinement Expert Block to learn token-wise physical priors. This design facilitates the formation of more discriminative and physically expressive representations.
+Furthermore, to enhance the regional response to underlying physical laws, we propose an innovative physical alignment strategy that guides the refinement experts during training to generate spatially anisotropic representations. At the current stage, vision-language models (VLMs) [1] exhibit a more detailed and reliable localization of physical phenomena compared to generative models. Building on this observation, our strategy aligns the spatial distributions predicted by the physics experts with those inferred from the VLMs, thereby transferring its fine-grained physical localization into the generative process. By reinforcing the model’s sensitivity to localized physical priors, our method achieves more accurate and stable generation of dynamic physical processes, particularly in high-motion scenarios.
+We evaluate our approach on the physics-related video generation benchmark [2], and the experimental results demonstrate that ProPhy consistently outperforms state-of-the-art methods across both standard and challenging scenarios, particularly in maintaining dynamic physical consistency. Our main contributions can be summarized as follows: 1) we propose a two-stage MoPE design for physical prior extraction, enabling the model to capture physics-specific priors and learn discriminative physical representations more precisely; 2) Moreover, an innovative fine-grained physical alignment strategy is introduced to allow the Refinement Expert to learn fine-grained physical priors from VLMs, thereby improving the prediction of spatially physical distributions; 3) Finally, we conduct extensive experiments across multiple backbone architectures to validate the effectiveness and generality of our framework, as well as the importance of fine-grained physical modeling.
+2 Related Work
+2.1 Video Generation as World Simulator
+The advent of diffusion models [7, 30, 18] has significantly advanced the field of visual generation, enabling generators to produce highly realistic images [27, 6, 15]. In particular, Diffusion Transformers [25, 21] (DiT) leverage the scaling capabilities of transformers within diffusion models, and when combined with large model and dataset scales, have led to a series of impressive video generation models [33, 14, 38, 13, 3, 24] capable of producing realistic videos. Among these, Sora [3] explores the use of extensive video data to develop a general-purpose world simulator.
+Despite these advances, current video generation models still struggle to fully capture the underlying physical principles of the real world, focusing primarily on the appearance of scenes and objects [12, 19, 23]. Increasing model size or dataset scale alone does not enable generators to learn the physical laws embedded in scenes and textual descriptions. This gap between video generators and true world simulators results in videos that are visually convincing but often logically inconsistent, limiting their potential for accurate physics-aware generation.
+2.2 Physics-Aware Video Generation
+Recent research has explored enhancing the physical awareness of video generation models through various approaches. 1) Physics simulation methods [36, 22, 40] first predict object dynamics from images and then render them into videos. PhysGen [20] simulates rigid-body dynamics to estimate how objects respond to external forces, generating keyframes that are subsequently rendered into videos. Similarly, PhysMotion [32] animates static scenes into dynamic videos using the Material Point Method [31] (MPM) and refines details with a diffusion model. However, these methods require predefined dynamics parameters and explicit physical rules, limiting their generalization to diverse, unconstrained scenarios for true world simulation. 2) Learning-based approaches extract physical laws directly from video by leveraging temporal relationships. VideoREPA [41], for example, utilizes inter-frame visual feature relations extracted by a visual encoder to guide the diffusion model, producing videos that more closely reflect real-world dynamics. 3) Methods incorporating external physics priors extract structured physical information using large vision-language or language models to guide generation. PhysT2V [37] iteratively adjusts textual instructions with LLMs to correct physical violations in generated videos, while WISA [35] constructs structured physical representations—including descriptions, categories, and attributes—and integrates them into the generation process. NewtonGen [39] predicts physical states using Neural Newtonian Dynamics (NND), enabling physics-controllable video synthesis.
+Despite these advances, existing methods for extracting and leveraging physical information in general scenarios largely operate at the sample level. However, different physical phenomena within a scene often appear at distinct spatial locations. Sample-level guidance therefore lacks fine-grained alignment with localized physical cues, dispersing physical awareness and failing to focus on critical areas. In this work, we propose a framework that integrates spatially-specific physics priors, enabling enhanced physical perception while maintaining realistic motion dynamics.
+3 Method
+Figure 2: Overview of our proposed ProPhy framework. ProPhy uses a progressive physical alignment design, consisting of the Semantic Expert Block and the Refinement Expert Block. During inference, the model runs end-to-end and aligns physics categories through our proposed blocks.
+3.1 Overall Framework
+Our framework follows the paradigm of mainstream video diffusion models (VDMs) [38, 33] and aims to generate physically plausible videos from text. Given a text prompt II, our end-to-end inference pipeline first analyzes the input and extracts the underlying physical priors. It then denoises an initial noise sample 𝑿T\boldsymbol{X}_{T} into a clean video 𝑿0\boldsymbol{X}_{0}. Unlike prior methods [41, 10, 35] that rely solely on coarse, video-level physical constraints, our framework adopts a progressive physical alignment strategy. As shown in Figure 2, ProPhy is built upon latent video diffusion backbones such as WAN [33] and CogVideoX [38]. We further introduce a dedicated Physical Branch, which consists of a Semantic Expert Block (SEB), multiple Physical Blocks (PB), and a Refinement Expert Block (REB) attached to the final PB.
+The SEB activates the relevant semantic physics experts based on the implicit physical cues in the text prompt, producing video-level physical priors. These priors are progressively refined by the PBs and further processed by the REB to obtain fine-grained, token-level physical priors. The refined priors are then injected into the backbone video representations, enabling spatially anisotropic responses to physical phenomena. To preserve the pretrained backbone’s semantic understanding and rendering ability, each PB adopts the same architecture as its corresponding transformer block and is initialized with its weights. The PB outputs are sequentially injected into the video latent, allowing the model to accumulate physical information in a progressive manner. The number of PBs is adapted to the depth of each backbone model and the available GPU memory during training. Detailed configurations are provided in the Supplementary Material.
+3.2 Progressive Physical Routing
+Semantic Expert Block
+The SEB operates at the video level. It contains a set of learnable physical basis maps, each representing a distinct aspect of physical knowledge, which together serve as physical experts to provide physics-aware priors for video representation. The contribution of each expert is determined by a semantic router, which identifies the underlying physical semantics from the input text prompt and dynamically selects the most relevant experts for activation.
+Formally, we define EsE_{s} learnable physical basis maps 𝑩e∈ℝN×C\boldsymbol{B}_{e}\in\mathbb{R}^{N\times C} for e=1,…,Ese=1,\dots,E_{s}. Each 𝑩e\boldsymbol{B}_{e} shares the same shape as the backbone’s visual latent 𝑿t∈ℝN×C\boldsymbol{X}_{t}\in\mathbb{R}^{N\times C}. Here N=(F/rf)×(H/rs)×(W/rs)N=(F/r_{f})\times(H/r_{s})\times(W/r_{s}) is the number of latent tokens. (F,H,W)(F,H,W) are the video length, height, and width. (rf,rs)(r_{f},r_{s}) are temporal and spatial downsampling ratios. CC is the latent dimension. For a sample’s text embedding yy, the semantic router outputs normalized weights 𝝆p∈ℝEp\boldsymbol{\rho}_{p}\in\mathbb{R}^{E_{p}} to control the contribution of each physical basis map. Thus, the physics-enhanced latent is represented as
+𝑿~=𝑿+∑e=1Es𝝆pe​𝑩e.\tilde{\boldsymbol{X}}=\boldsymbol{X}+\sum_{e=1}^{E_{s}}\boldsymbol{\rho}_{p}^{e}\boldsymbol{B}_{e}.
+(1)
+During training, small batch sizes will make the standard top-kk MoE [28] prone to mode collapse [26], where only a few experts are repeatedly activated. To address this, we adopt the continuous weighted formulation described above. The resulting feature 𝑿~\tilde{\boldsymbol{X}}, serves as the global physical prior for subsequent refinement.
+Refinement Expert Block
+Unlike the SEB, the REB operates at the token level. It also contains a set of experts, each implemented by a linear layer, together with a refinement router that predicts the underlying physical law associated with each token and selects the most relevant top-kk experts to provide physics-aware priors for that token. Specifically, for each token 𝒙~∈ℝC\tilde{\boldsymbol{x}}\in\mathbb{R}^{C} in the physics-enhanced latent, the refinement router outputs a weight vector 𝝆r∈ℝEr\boldsymbol{\rho}_{r}\in\mathbb{R}^{E_{r}} representing the probability distribution over the physical laws associated with this token, where ErE_{r} is the number of the refinement experts. Because the number of tokens is large and the proposed fine-grained alignment strategy (discussed in the next section) is applied, the risk of mode collapse is considerably reduced in this stage. We therefore adopt a standard MoE strategy:
+𝒙~′=∑i∈argtopk​𝝆r𝝆ri​𝒆θi​(𝒙~),\tilde{\boldsymbol{x}}^{\prime}=\sum_{i\in\text{argtop}_{k}\boldsymbol{\rho}_{r}}\boldsymbol{\rho}_{r}^{i}\,\boldsymbol{e}_{\theta}^{i}(\tilde{\boldsymbol{x}}),
+(2)
+where 𝒆θi\boldsymbol{e}_{\theta}^{i} denotes the forward function of the ii-th expert.
+3.3 Physical Alignment Objectives
+During training, each expert learns its physical knowledge under the guidance of its router. Our framework introduces two separate alignment objectives for the two routers. Experts at different levels therefore learn complementary aspects of physical reasoning. For example, in the SEB, some experts focus on combustion phenomena, and others capture reflection behaviors. We also apply a load-balancing loss to encourage fair expert activation. These components together yield a diverse pool of physics-aware experts and support the refinement process that follows.
+Semantic Alignment
+At this stage, we align the semantic experts’ routing weights 𝝆p\boldsymbol{\rho}_{p} with global physical semantics. We use WISA-80K [35] and its per-video physical category vector 𝒒s∈ℝEwisa\boldsymbol{q}_{s}\in\mathbb{R}^{E_{\text{wisa}}}, where EwisaE_{\text{wisa}} is the number of annotated categories. A linear layer maps 𝝆s\boldsymbol{\rho}_{s} to the same dimension as 𝒒s\boldsymbol{q}_{s}. For each batch of size BB, we compute a cosine-similarity-based pairwise matrix:
+𝑷si,j=𝝆s(i)⋅𝝆s(j)‖𝝆s(i)‖​‖𝝆s(j)‖,\boldsymbol{P}_{s}^{i,j}=\frac{\boldsymbol{\rho}_{s}^{(i)}\cdot\boldsymbol{\rho}_{s}^{(j)}}{\|\boldsymbol{\rho}_{s}^{(i)}\|\,\|\boldsymbol{\rho}_{s}^{(j)}\|},
+(3)
+where 𝝆s(i)\boldsymbol{\rho}_{s}^{(i)} is the vector for the ii-th sample in the batch. Using the same procedure as Equation 3, we compute the label matrix 𝑸s∈ℝB×B\boldsymbol{Q}_{s}\in\mathbb{R}^{B\times B}. The semantic alignment objective is formulated as
+ℒcoarse=∑1≤i<j≤B‖𝑷si,j−𝑸si,j‖2.\mathcal{L}_{\text{coarse}}=\sum_{1\leq i<j\leq B}\|\boldsymbol{P}_{s}^{i,j}-\boldsymbol{Q}_{s}^{i,j}\|_{2}.
+(4)
+With this objective, samples within a batch that belong to the same physical category tend to share similar routing weights, whereas samples from different categories exhibit more divergent routing distributions.
+Fine-grained Alignment
+Figure 3: Pipeline for annotating token-level physical attributes using a VLM.
+Figure 4: Study of the attention localization capabilities of VDM and VLM. The VDM cross-attention maps are obtained by adding 10% noise and then denoising. As shown, despite minor imperfections, the VLM-based approach more accurately identifies the locations of the corresponding physical phenomena.
+To enable token-level physical priors to respond anisotropically to physical laws, the Refinement Router must infer the physical attributes of each token and activate the appropriate refinement experts. We find that VLMs exhibit stronger spatial understanding of physical dynamics than generative models, as shown in Figure 4. They can also perceive the physical properties of individual video tokens with higher accuracy. Based on this observation, we align the perception capability of the refinement router with the understanding provided by the VLM.
+To obtain the supervision signal, we feed a question about a target physical phenomenon into the VLM along with the video, as illustrated in Figure 3. The prompt asks the VLM to describe the phenomenon in the video. From the generated text, we extract the corresponding video tokens as key tokens and the relevant text tokens as query tokens. We then retrieve the attention scores between these query and key tokens, giving a preliminary localization of where the phenomenon occurs. To reduce labeling noise, we query the VLM again using a short, generic prompt that avoids specific objects or events. Using the same query–key selection process, we obtain a background attention map. Subtracting this background map from the phenomenon map yields the final token-level alignment targets 𝑸r∈ℝN×E​attn\boldsymbol{Q}_{r}\in\mathbb{R}^{N\times E{\text{attn}}}, where EattnE_{\text{attn}} is the number of physical laws used for refinement. This procedure improves both the accuracy and the sharpness of the high-attention regions.
+We define a mask 𝑴∈ℝN×Eattn\boldsymbol{M}\in\mathbb{R}^{N\times E_{\text{attn}}}. The mask is constructed as follows: (1) For efficiency, we annotate only the physical phenomena likely present in the video and set entries for annotated categories emarkede_{\text{marked}} to 1 and others to 0. (2) Some values in 𝑸r\boldsymbol{Q}_{r} are negative, indicating that the phenomenon is not prominent in those regions. We update the mask element-wise as 𝑴=𝑴∧sign​(𝑸r)\boldsymbol{M}=\boldsymbol{M}\wedge\text{sign}(\boldsymbol{Q}_{r}) to drop those regions. The resulting mask 𝑴\boldsymbol{M} highlights high-salience regions for the annotated phenomena. The fine-grained alignment loss is
+ℒfine-align=∑𝑴i,e=1‖𝑷′ri,e−𝑸ri,e‖2,\mathcal{L}_{\text{fine-align}}=\sum_{\boldsymbol{M}^{i,e}=1}\|{\boldsymbol{P}^{\prime}}_{r}^{i,e}-\boldsymbol{Q}_{r}^{i,e}\|_{2},
+(5)
+where 𝑷r′=[𝝆′r(1),𝝆′r(2),…,𝝆′r(N)]⊤\boldsymbol{P}^{\prime}_{r}=[{\boldsymbol{\rho}^{\prime}}_{r}^{(1)},{\boldsymbol{\rho}^{\prime}}_{r}^{(2)},\dots,{\boldsymbol{\rho}^{\prime}}_{r}^{(N)}]^{\top}. Here, 𝝆r′\boldsymbol{\rho}^{\prime}_{r} is obtained by passing the refinement router output 𝝆​r\boldsymbol{\rho}r through an MLP that expands the dimension from ErE_{r} to E​attnE{\text{attn}}. Beyond dimension matching, this MLP also reduces the training conflict [41] that arises when alignment signals are applied directly. To further stabilize training and encourage specialization in the refinement experts, we introduce a standard load-balancing auxiliary loss [29] ℒfine-balance\mathcal{L}_{\text{fine-balance}} on the refinement router’s outputs.
+As a result, the final training objective combines the three proposed losses with the standard diffusion loss, formulated as follows:
+ℒ=ℒdiffusion+λ1​ℒcoarse+λ2​ℒfine-align+λ3​ℒfine-balance,\mathcal{L}=\mathcal{L}_{\text{diffusion}}+\lambda_{1}\mathcal{L}_{\text{coarse}}+\lambda_{2}\mathcal{L}_{\text{fine-align}}+\lambda_{3}\mathcal{L}_{\text{fine-balance}},
+(6)
+where λ1,λ2\lambda_{1},\lambda_{2} and λ3\lambda_{3} represent the weights, respectively.
+4 Experiment
+Table 1: Results on VideoPhy2 benchmark. The best results are highlighted in bold, and the second-best results are underlined.
+Method
+ALL
+HARD
+PC
+SA
+Joint
+PC
+SA
+Joint
+HunyuanVideo [13]
+64.2
+19.2
+24.7
+52.2
+7.2
+5.0
+Cosmos [24]
+54.6
+26.2
+22.6
+40.0
+5.1
+4.0
+Cosmos-Predict2.5
+61.3
+27.7
+23.1
+50.6
+8.3
+5.6
+Wan2.1-14B [33]
+60.5
+29.0
+24.7
+45.6
+8.3
+3.9
+Wan2.1-1.3B
+57.8
+30.0
+24.8
+36.7
+11.7
+5.6
++ ProPhy
+65.0
+32.0
+26.5
+48.9
+12.2
+7.2
+CogVideoX-5B [38]
+67.2
+29.0
+22.3
+51.1
+9.6
+5.0
++ WISA [35]
+69.1
+31.5
+25.8
+51.7
+11.1
+5.0
++ VideoREPA [41]
+72.5
+24.2
+22.0
+52.2
+7.8
+5.6
++ ProPhy
+72.5
+32.2
+26.7
+52.8
+11.7
+6.1
+Table 2: Results on VBench quality score. For each method, the best performance relative to its base model is highlighted in bold.
+Method
+Subject
+Background
+Temporal
+Motion
+Dynamic
+Aesthetic
+Imaging
+Quality
+Consistency
+Consistency
+flickering
+Smoothness
+Degree
+Quality
+Quality
+Score
+CogVideoX-5B [38]
+92.9
+95.6
+97.9
+98.7
+46.8
+48.2
+51.1
+76.8
++ WISA [35]
+91.7
+94.9
+98.1
+98.3
+49.7
+49.4
+54.4
+78.8
++ VideoREPA [41]
+91.3
+94.5
+98.3
+99.0
+38.7
+47.7
+48.5
+77.0
++ ProPhy
+93.2
+95.1
+98.3
+98.7
+72.0
+47.6
+66.0
+81.0
+Wan2.1-1.3B [33]
+88.8
+92.8
+96.7
+97.9
+71.3
+47.7
+57.3
+77.3
++ ProPhy
+89.7
+93.1
+97.1
+99.0
+78.8
+47.8
+58.4
+79.0
+4.1 Implementation Details
+Training
+We build ProPhy upon two open-source video diffusion models, Wan2.1-1.3B [33] and CogVideoX-5B [38]. These models are fine-tuned with our ProPhy framework to validate its effectiveness. We randomly sample 20K videos from the WISA-80K dataset [35] as the training data, and employ Qwen2.5-VL-32B [1] to obtain token-level physical annotations. For the hybrid loss in Equation 6, we use fixed coefficients λ1=0.1\lambda_{1}=0.1, λ2=0.02\lambda_{2}=0.02, and λ3=0.01\lambda_{3}=0.01. This configuration works reliably across both backbones without additional tuning. Further implementation details are provided in the Supplementary Material.
+Evaluation
+We evaluate our generated videos using the VideoPhy2 benchmark [2]. VideoPhy2 is an action-centric evaluation suite that measures video quality through physical commonsense (PC) and semantic adherence (SA), together with their joint pass rate (Joint). The benchmark includes 600 carefully curated prompts, along with a subset of 180 more challenging ones. For both PC and SA, VideoPhy2 assigns integer scores from 1 to 5. Following the official definition, we treat scores of 4 or higher as PC = 1 or SA = 1. A joint pass (Joint = 1) is achieved only when both PC = 1 and SA = 1. This joint rate is the primary metric for assessing the physical plausibility of generated videos. To show that ProPhy improves physical reasoning without sacrificing visual quality, we also assess our method on the quality‐oriented dimensions of VBench [9], using the identical set of 600 prompts for consistency.
+4.2 Quantitative Comparisons
+To validate the effectiveness of ProPhy, we compare it against its base models, Wan2.1 [33] and CogVideoX [38]. We further include several strong open-source T2V models (HunyuanVideo [13], Cosmos [24], Cosmos-Predict2.5 [24]) as well as physics-enhanced approaches WISA [35] and VideoREPA [41]. As shown in Table 1, applying ProPhy to CogVideoX yields either the best or the second-best results across all metrics. On the entire VideoPhy2 [2] benchmark (ALL), especially in terms of the Joint metric, ProPhy delivers a substantial +19.7% improvement on the CogVideoX, with consistent gains in PC and SA. On the more challenging HARD subset, our progressive alignment framework also produces videos that exhibit stronger semantic consistency and more faithful physical behaviors.
+As presented in Table 2, ProPhy also maintains strong generation capability on VBench metrics. Our improvements are most notable in the Dynamic Degree dimension, confirming that our progressive physical alignment framework enhances the model’s ability to capture highly dynamic physical behaviors. In addition, the aggregated Quality Score, computed as a weighted combination of the seven VBench dimensions [9], shows that ProPhy produces videos of overall higher quality.
+4.3 Qualitative comparison
+Figure 5: Qualitative comparison among ProPhy, CogVideoX, Wan2.1, and existing physics-aware methods.
+As shown in Figure 5, we present a qualitative comparison between ProPhy, the base video generators (CogVideoX [38] and Wan2.1 [33]), and state-of-the-art physics-aware approaches (VideoREPA [41] and WISA [35]). In the discus-throw scenario, existing models lack fine-grained physical alignment, often coupling the dust plume with the discus trajectory. In contrast, ProPhy correctly triggers dust emission only when the discus contacts the ground. In the iron-ball collision scenario, prior methods violate momentum conservation, exhibiting penetration artifacts and incorrect spatial reasoning. ProPhy, however, produces collisions that obey momentum conservation: after the larger ball strikes the smaller one, kinetic energy is transferred, causing the smaller ball to start moving from rest.
+4.4 Ablation Study
+Table 3: Ablation study results on ProPhy with Wan2.1-1.3B as the base model. LoRA indicates that the Physical Branch is removed, and LoRA is applied to the backbone.
+Settings
+PC
+SA
+Joint
+PB
+SEB
+REB
+Baseline
+57.8
+30.0
+24.8
+LoRA
+-
+-
+58.2
+30.8
+24.8
+LoRA
+-
+✓
+62.7
+31.2
+25.5
+LoRA
+✓
+-
+62.2
+30.8
+25.2
+LoRA
+✓
+✓
+64.0
+31.2
+26.0
+✓
+-
+-
+58.7
+30.0
+25.7
+✓
+-
+✓
+63.7
+32.2
+26.2
+✓
+✓
+-
+63.5
+31.5
+26.0
+✓
+✓
+✓
+65.0
+32.0
+26.5
+Table 4: Ablation study on the roles of relative loss and absolute loss during training.
+Settings
+PC
+SA
+Joint
+baseline
+57.8
+30.0
+24.8
+BCE loss in SEB
+64.3
+32.0
+26.3
+only align loss in REB
+58.3
+26.5
+21.6
+only load balance loss in REB
+64.0
+31.7
+26.3
+ProPhy
+65.0
+32.0
+26.5
+To validate the effectiveness of our progressive alignment framework, we use Wan2.1-1.3B as the baseline model. We conduct extensive ablation studies on this backbone and evaluate all variants on the VideoPhy2 [2] benchmark. As shown in Table 3, we compare a LoRA fine-tuning of the backbone (without the Physical Branch) with our Physics-Branch conditioning. Under the same number of training steps, the Physical Branch provides larger gains than plain LoRA. In addition, incorporating both the SEB and the REB further improves physical commonsense and semantic adherence.
+As shown in Table 4, we ablate the relative loss in the SEB and the two losses in the REB. In the SEB, replacing our relative-distance loss with BCE improves SA but weakens PC and Joint, indicating that the relative formulation provides more effective guidance. In the REB, using only the absolute alignment loss causes clear degradation, while using only the load-balance loss improves SA but reduces PC due to missing fine-grained cues. The full combination in ProPhy achieves the best performance across all metrics, confirming the effectiveness of our alignment design. Additional ablation studies are provided in the Supplementary Material.
+4.5 Physics Learned by Experts
+Figure 6: Analysis of the semantic router. rr represents the Pearson correlation coefficient calculated between different distributions.
+Figure 7: Refinement router expert maps. High-activation regions accurately localize where corresponding physical events occur, demonstrating the REB’s fine-grained physical alignment.
+Figure 8: Physical attribute transfer via expert inversion. Flipping semantic-router logits injects incorrect physical cues, causing implausible behaviors (e.g., a rigid car door fluttering), revealing that different experts encode distinct physical priors.
+To analyze how physical knowledge is captured in both the SEB and REB, we design the following experiments.
+For the SEB, we use WISA [35] labels to group prompts by physical category and randomly sample 100 prompts per category. These prompts are fed into the semantic router, and we examine the resulting logits. As shown in Figure 6, the router exhibits meaningful structure: physically related categories (e.g., combustion and explosion) show high Pearson correlation, whereas unrelated ones (e.g., explosion vs. refraction) show low similarity. This indicates that the SEB learns coherent physical semantics.
+For the REB, we visualize the projected logits of the refinement router. Figure 7 shows that regions with high activation reliably align with where corresponding physical events occur in the video, showing that the REB performs fine-grained physical alignment that guides the generator.
+Finally, we examine the attribution of physical priors within ProPhy’s MoE [28] structure. During inference, we manually manipulate the refinement router’s logits to assign “incorrect” physical experts to specific objects. As shown in Figure 8, this leads to counter-intuitive physical behaviors, such as a rigid car door exhibiting cloth-like deformation. These results demonstrate that individual experts indeed capture distinct physical priors, suggesting that ProPhy’s internal representations are physically-grounded and possess the potential for more explicit attribute control in future work.
+5 Conclusion
+In this paper, we presented ProPhy, a Progressive Physical Alignment Framework for physics-aware video generation. We first identified the limitations of existing models in maintaining physical consistency, particularly their implicit physical guidance and lack of fine-grained spatial alignment. To address these issues, we introduced a two-stage MoPE mechanism to extract hierarchical physical priors, along with a physical alignment strategy that transfers physical reasoning capabilities from VLMs into the generation process. Together, these designs enable the model to capture fine-grained, anisotropic physical dynamics and produce physically coherent videos. Extensive experiments demonstrate that ProPhy achieves state-of-the-art performance, while also validating the importance of fine-grained alignment in producing physically plausible video content.
+Limitations
+The regions annotated for physical phenomena inevitably contain noise, and simple region-level physical categorization captures only coarse surface patterns. Future work may integrate these aligned regions with the governing physical differential equations to inject more interpretable and principled physical knowledge into video generation models.
+Acknowledgement
+This work is supported by Scientific Research Innovation Capability Support Project for Young Faculty (No.ZYGXQNJSKYCXNLZCXM-I28), National Natural Science Foundation of China (NSFC) under Grants No.62476293 and No.62372482, Major Key Project of PCL (Grant No. PCL2025A17), and General Embodied AI Center of Sun Yat-sen University.
+References
+[1]
+S. Bai, K. Chen, X. Liu, J. Wang, W. Ge, S. Song, K. Dang, P. Wang, S. Wang, J. Tang, et al. (2025)
+Qwen2. 5-vl technical report.
+arXiv preprint arXiv:2502.13923.
+Cited by: §1,
+§4.1.
+[2]
+H. Bansal, C. Peng, Y. Bitton, R. Goldenberg, A. Grover, and K. Chang (2025)
+VideoPhy-2: A Challenging Action-Centric Physical Commonsense Evaluation in Video Generation.
+arXiv preprint arXiv:2503.06800.
+External Links: 2503.06800,
+Document
+Cited by: §1,
+§4.1,
+§4.2,
+§4.4.
+[3]
+T. Brooks, B. Peebles, C. Holmes, W. DePue, Y. Guo, L. Jing, D. Schnurr, J. Taylor, T. Luhman, E. Luhman, et al. (2024)
+Video generation models as world simulators.
+OpenAI Blog 1 (8), pp. 1.
+Cited by: §1,
+§2.1.
+[4]
+J. Bruce, M. D. Dennis, A. Edwards, J. Parker-Holder, Y. Shi, E. Hughes, M. Lai, A. Mavalankar, R. Steigerwald, C. Apps, Y. Aytar, S. M. E. Bechtle, F. Behbahani, S. C. Y. Chan, N. Heess, L. Gonzalez, S. Osindero, S. Ozair, S. Reed, J. Zhang, K. Zolna, J. Clune, N. de Freitas, S. Singh, and T. Rocktäschel (2024)
+Genie: Generative Interactive Environments.
+In icml,
+Cited by: §1.
+[5]
+H. H. Chen, H. Huang, Q. Chen, H. Yang, and S. Lim (2025)
+Hierarchical fine-grained preference optimization for physically plausible video generation.
+In NeurIPS,
+External Links: Link
+Cited by: §1.
+[6]
+P. Esser, S. Kulal, A. Blattmann, R. Entezari, J. Müller, H. Saini, Y. Levi, D. Lorenz, A. Sauer, F. Boesel, et al. (2024)
+Scaling rectified flow transformers for high-resolution image synthesis.
+In icml,
+Cited by: §2.1.
+[7]
+J. Ho, A. Jain, and P. Abbeel (2020)
+Denoising diffusion probabilistic models.
+NeurIPS 33, pp. 6840–6851.
+Cited by: §2.1.
+[8]
+P. Hu, J. Jiang, J. Chen, M. Han, S. Liao, X. Chang, and X. Liang (2024)
+Storyagent: customized storytelling video generation via multi-agent collaboration.
+arXiv preprint arXiv:2411.04925.
+Cited by: §1.
+[9]
+Z. Huang, Y. He, J. Yu, F. Zhang, C. Si, Y. Jiang, Y. Zhang, T. Wu, Q. Jin, N. Chanpaisit, Y. Wang, X. Chen, L. Wang, D. Lin, Y. Qiao, and Z. Liu (2024)
+VBench: Comprehensive Benchmark Suite for Video Generative Models.
+In CVPR,
+pp. 21807–21818.
+Cited by: §4.1,
+§4.2.
+[10]
+S. Ji, X. Chen, X. Tao, P. Wan, and H. Zhao (2025)
+PhysMaster: mastering physical representation for video generation via reinforcement learning.
+arXiv preprint arXiv:2510.13809.
+Cited by: §1,
+§3.1.
+[11]
+Z. Jiang, Z. Han, C. Mao, J. Zhang, Y. Pan, and Y. Liu (2025)
+VACE: All-in-One Video Creation and Editing.
+arXiv preprint arXiv:2503.07598.
+External Links: 2503.07598,
+Document
+Cited by: §1.
+[12]
+B. Kang, Y. Yue, R. Lu, Z. Lin, Y. Zhao, K. Wang, G. Huang, and J. Feng (2024)
+How far is video generation from world model: a physical law perspective.
+arXiv preprint arXiv:2411.02385.
+Cited by: §2.1.
+[13]
+W. Kong, Q. Tian, Z. Zhang, R. Min, Z. Dai, J. Zhou, J. Xiong, X. Li, B. Wu, J. Zhang, K. Wu, Q. Lin, J. Yuan, Y. Long, A. Wang, A. Wang, C. Li, D. Huang, F. Yang, H. Tan, H. Wang, J. Song, J. Bai, J. Wu, J. Xue, J. Wang, K. Wang, M. Liu, P. Li, S. Li, W. Wang, W. Yu, X. Deng, Y. Li, Y. Chen, Y. Cui, Y. Peng, Z. Yu, Z. He, Z. Xu, Z. Zhou, Z. Xu, Y. Tao, Q. Lu, S. Liu, D. Zhou, H. Wang, Y. Yang, D. Wang, Y. Liu, J. Jiang, and C. Zhong (2025)
+HunyuanVideo: A Systematic Framework For Large Video Generative Models.
+arXiv preprint arXiv:2412.03603.
+External Links: 2412.03603,
+Document
+Cited by: §1,
+§2.1,
+§4.2,
+Table 1.
+[14]
+Kuaishou (2024)
+Kling.
+Note: https://klingai.kuaishou.com/
+Cited by: §2.1.
+[15]
+B. F. Labs (2024)
+FLUX.
+Note: https://github.com/black-forest-labs/flux
+Cited by: §2.1.
+[16]
+C. Li, O. Michel, X. Pan, S. Liu, M. Roberts, and S. Xie (2025)
+PISA experiments: exploring physics post-training for video diffusion models by watching stuff drop.
+In icml,
+External Links: Link
+Cited by: §1.
+[17]
+M. Lin, X. Wang, Y. Wang, S. Wang, F. Dai, P. Ding, C. Wang, Z. Zuo, N. Sang, S. Huang, and D. Wang (2025)
+Exploring the evolution of physics cognition in video generation: a survey.
+External Links: 2503.21765,
+Link
+Cited by: §1.
+[18]
+Y. Lipman, R. T. Q. Chen, H. Ben-Hamu, M. Nickel, and M. Le (2022)
+Flow Matching for Generative Modeling.
+In ICLR,
+Cited by: §2.1.
+[19]
+D. Liu, J. Zhang, A. Dinh, E. Park, S. Zhang, A. Mian, M. Shah, and C. Xu (2025)
+Generative physical ai in vision: a survey.
+arXiv preprint arXiv:2501.10928.
+Cited by: §2.1.
+[20]
+S. Liu, Z. Ren, S. Gupta, and S. Wang (2024)
+Physgen: rigid-body physics-grounded image-to-video generation.
+In ECCV,
+pp. 360–378.
+Cited by: §2.2.
+[21]
+X. Ma, Y. Wang, X. Chen, G. Jia, Z. Liu, Y. Li, C. Chen, and Y. Qiao (2025)
+Latte: Latent Diffusion Transformer for Video Generation.
+Transactions on Machine Learning Research.
+External Links: ISSN 2835-8856
+Cited by: §2.1.
+[22]
+A. Montanaro, L. Savant Aira, E. Aiello, D. Valsesia, and E. Magli (2024)
+Motioncraft: physics-based zero-shot video generation.
+In NeurIPS,
+Vol. 37, pp. 123155–123181.
+Cited by: §2.2.
+[23]
+S. Motamed, L. Culp, K. Swersky, P. Jaini, and R. Geirhos (2025)
+Do generative video models understand physical principles?.
+arXiv preprint arXiv:2501.09038.
+Cited by: §2.1.
+[24]
+NVIDIA, N. Agarwal, A. Ali, M. Bala, Y. Balaji, E. Barker, T. Cai, P. Chattopadhyay, Y. Chen, Y. Cui, Y. Ding, D. Dworakowski, J. Fan, M. Fenzi, F. Ferroni, S. Fidler, D. Fox, S. Ge, Y. Ge, J. Gu, S. Gururani, E. He, J. Huang, J. Huffman, P. Jannaty, J. Jin, S. W. Kim, G. Klár, G. Lam, S. Lan, L. Leal-Taixe, A. Li, Z. Li, C. Lin, T. Lin, H. Ling, M. Liu, X. Liu, A. Luo, Q. Ma, H. Mao, K. Mo, A. Mousavian, S. Nah, S. Niverty, D. Page, D. Paschalidou, Z. Patel, L. Pavao, M. Ramezanali, F. Reda, X. Ren, V. R. N. Sabavat, E. Schmerling, S. Shi, B. Stefaniak, S. Tang, L. Tchapmi, P. Tredak, W. Tseng, J. Varghese, H. Wang, H. Wang, H. Wang, T. Wang, F. Wei, X. Wei, J. Z. Wu, J. Xu, W. Yang, L. Yen-Chen, X. Zeng, Y. Zeng, J. Zhang, Q. Zhang, Y. Zhang, Q. Zhao, and A. Zolkowski (2025)
+Cosmos World Foundation Model Platform for Physical AI.
+arXiv preprint arXiv:2501.03575.
+External Links: 2501.03575,
+Document
+Cited by: §1,
+§2.1,
+§4.2,
+Table 1.
+[25]
+W. Peebles and S. Xie (2023)
+Scalable diffusion models with transformers.
+In ICCV,
+pp. 4195–4205.
+Cited by: §2.1.
+[26]
+Z. Qiu, Z. Huang, B. Zheng, K. Wen, Z. Wang, R. Men, I. Titov, D. Liu, J. Zhou, and J. Lin (2025)
+Demons in the Detail: On Implementing Load Balancing Loss for Training Specialized Mixture-of-Expert Models.
+arXiv preprint arXiv:2501.11873.
+External Links: 2501.11873,
+Document
+Cited by: §3.2.
+[27]
+R. Rombach, A. Blattmann, D. Lorenz, P. Esser, and B. Ommer (2022)
+High-Resolution Image Synthesis With Latent Diffusion Models.
+In CVPR,
+pp. 10684–10695.
+Cited by: §2.1.
+[28]
+C. R. Ruiz, J. Puigcerver, B. Mustafa, M. Neumann, R. Jenatton, A. S. Pinto, D. Keysers, and N. Houlsby (2021)
+Scaling Vision with Sparse Mixture of Experts.
+In NeurIPS,
+Cited by: §3.2,
+§4.5.
+[29]
+N. Shazeer, *. Mirhoseini, *. Maziarz, A. Davis, Q. Le, G. Hinton, and J. Dean (2017)
+Outrageously Large Neural Networks: The Sparsely-Gated Mixture-of-Experts Layer.
+In ICLR,
+Cited by: §3.3.
+[30]
+J. Song, C. Meng, and S. Ermon (2020)
+Denoising Diffusion Implicit Models.
+In ICLR,
+Cited by: §2.1.
+[31]
+A. Stomakhin, C. Schroeder, L. Chai, J. Teran, and A. Selle (2013)
+A material point method for snow simulation.
+ACM TOG 32 (4), pp. 1–10.
+Cited by: §2.2.
+[32]
+X. Tan, Y. Jiang, X. Li, Z. Zong, T. Xie, Y. Yang, and C. Jiang (2024)
+Physmotion: physics-grounded dynamics from a single image.
+arXiv preprint arXiv:2411.17189.
+Cited by: §2.2.
+[33]
+T. Wan, A. Wang, B. Ai, B. Wen, C. Mao, C. Xie, D. Chen, F. Yu, H. Zhao, J. Yang, J. Zeng, J. Wang, J. Zhang, J. Zhou, J. Wang, J. Chen, K. Zhu, K. Zhao, K. Yan, L. Huang, M. Feng, N. Zhang, P. Li, P. Wu, R. Chu, R. Feng, S. Zhang, S. Sun, T. Fang, T. Wang, T. Gui, T. Weng, T. Shen, W. Lin, W. Wang, W. Wang, W. Zhou, W. Wang, W. Shen, W. Yu, X. Shi, X. Huang, X. Xu, Y. Kou, Y. Lv, Y. Li, Y. Liu, Y. Wang, Y. Zhang, Y. Huang, Y. Li, Y. Wu, Y. Liu, Y. Pan, Y. Zheng, Y. Hong, Y. Shi, Y. Feng, Z. Jiang, Z. Han, Z. Wu, and Z. Liu (2025)
+Wan: Open and Advanced Large-Scale Video Generative Models.
+arXiv preprint arXiv:2503.20314.
+External Links: 2503.20314,
+Document
+Cited by: §1,
+§2.1,
+§3.1,
+§4.1,
+§4.2,
+§4.3,
+Table 1,
+Table 2.
+[34]
+C. Wang, J. Gu, P. Hu, Y. Guo, X. Dong, H. Xu, and X. Liang (2025)
+Dreamvideo: high-fidelity image-to-video generation with image retention and text guidance.
+In ICASSP,
+pp. 1–5.
+Cited by: §1.
+[35]
+J. Wang, A. Ma, K. Cao, J. Zheng, J. Feng, Z. Zhang, W. Pang, and X. Liang (2025)
+WISA: World simulator assistant for physics-aware text-to-video generation.
+In NeurIPS,
+Cited by: §1,
+§2.2,
+§3.1,
+§3.3,
+§4.1,
+§4.2,
+§4.3,
+§4.5,
+Table 1,
+Table 2.
+[36]
+T. Xie, Y. Zhao, Y. Jiang, and C. Jiang (2025)
+Physanimator: physics-guided generative cartoon animation.
+In CVPR,
+pp. 10793–10804.
+Cited by: §2.2.
+[37]
+Q. Xue, X. Yin, B. Yang, and W. Gao (2025)
+Phyt2v: llm-guided iterative self-refinement for physics-grounded text-to-video generation.
+In CVPR,
+pp. 18826–18836.
+Cited by: §2.2.
+[38]
+Z. Yang, J. Teng, W. Zheng, M. Ding, S. Huang, J. Xu, Y. Yang, W. Hong, X. Zhang, G. Feng, D. Yin, Yuxuan.Zhang, W. Wang, Y. Cheng, B. Xu, X. Gu, Y. Dong, and J. Tang (2024)
+CogVideoX: Text-to-Video Diffusion Models with An Expert Transformer.
+In ICLR,
+Cited by: §1,
+§2.1,
+§3.1,
+§4.1,
+§4.2,
+§4.3,
+Table 1,
+Table 2.
+[39]
+Y. Yuan, X. Wang, T. Wickremasinghe, Z. Nadir, B. Ma, and S. H. Chan (2025)
+NewtonGen: physics-consistent and controllable text-to-video generation via neural newtonian dynamics.
+arXiv preprint arXiv:2509.21309.
+Cited by: §2.2.
+[40]
+T. Zhang, H. Yu, R. Wu, B. Y. Feng, C. Zheng, N. Snavely, J. Wu, and W. T. Freeman (2024)
+Physdreamer: physics-based interaction with 3d objects via video generation.
+In ECCV,
+pp. 388–406.
+Cited by: §2.2.
+[41]
+X. Zhang, J. Liao, S. Zhang, F. Meng, X. Wan, J. Yan, and Y. Cheng (2025)
+VideoREPA: Learning Physics for Video Generation through Relational Alignment with Foundation Models.
+In NeurIPS,
+Cited by: §1,
+§2.2,
+§3.1,
+§3.3,
+§4.2,
+§4.3,
+Table 1,
+Table 2.
+[42]
+S. Zhou, Y. Du, J. Chen, Y. Li, D. Yeung, and C. Gan (2024)
+RoboDreamer: Learning Compositional World Models for Robot Imagination.
+arXiv preprint arXiv:2404.12377.
+External Links: 2404.12377,
+Document
+Cited by: §1.
+[43]
+Z. Zhu, X. Wang, W. Zhao, C. Min, N. Deng, M. Dou, Y. Wang, B. Shi, K. Wang, C. Zhang, et al. (2024)
+Is sora a world simulator? a comprehensive survey on general world models and beyond.
+arXiv preprint arXiv:2405.03520.
+Cited by: §1.
+Experimental support, please
+view the build logs
+for errors. Generated by
+L
+A
+T
+E
+xml
+.
+Instructions for reporting errors
+We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile
+support. To report errors in the HTML that will help us improve conversion and rendering, choose any of the
+methods listed below:
+Click the "Report Issue" (
+) button, located in the page header.
+Tip: You can select the relevant text first, to include it in your report.
+Our team has already identified the following issues. We appreciate your time reviewing and reporting rendering errors we
+may not have found yet. Your efforts will help us improve the HTML versions for all readers, because disability
+should not be a barrier to accessing research. Thank you for your continued support in championing open access for
+all.
+Have a free development cycle? Help support accessibility at arXiv! Our collaborators at LaTeXML maintain a list of packages that need conversion, and welcome developer contributions.
+We gratefully acknowledge support from
+our major funders,
+member institutions, ,
+and all contributors.
+About
+·
+Help
+·
+Contact
+·
+Subscribe
+·
+Copyright
+·
+Privacy
+·
+Accessibility
+·
+Operational Status (opens in new tab)
+Major funding support from

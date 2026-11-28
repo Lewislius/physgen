@@ -1,0 +1,810 @@
+URL: https://arxiv.org/html/2610.16482
+MiMaAlign: Hierarchical Micro-Macro Alignment for Physically Plausible Video Generation
+Report GitHub Issue
+×
+Title:
+Content selection saved. Describe the issue below:
+Description:
+Submit without GitHub
+Submit in GitHub
+arXiv is now an independent nonprofit!
+Learn more
+×
+Back to arXiv
+Why HTML?
+Report Issue
+Back to Abstract
+Download PDF
+Abstract
+Introduction
+Related Work
+Method
+Preliminaries
+Hierarchical Micro-Macro Alignment Framework
+Stage 1: Learning Micro-Level Continuous Dynamics with a Neural ODE.
+Experiments
+Experimental Setup
+Evaluation
+Qualitative Comparisons
+Ablation Study
+Conclusion
+References
+Appendix
+Additional ablation study
+Physion evaluation setting
+Stage 1 Training Details
+Stage 2 Training Details
+User Study
+More qualitative results
+Text prompts used for generation
+License: arXiv.org perpetual non-exclusive license
+arXiv:2610.16482v1 [cs.CV] 12 Oct 2026
+MiMaAlign: Hierarchical Micro-Macro Alignment for Physically Plausible Video Generation
+Yansong Liu
+††thanks: Work done when Yansong Liu was an intern at Taobao & Tmall Group of Alibaba.
+Litong Gong
+Weijie Li
+Tiezheng Ge
+Ming Zeng
+Abstract
+Text-to-video (T2V) diffusion models have made remarkable progress in generating high-fidelity visuals, yet their outputs still often exhibit physically implausible phenomena, including discontinuous dynamics and implausible event interactions. Existing representation alignment methods mainly transfer generic video features or short-range motion cues, treating physical plausibility as a single-level representation problem. To address this issue, we propose MiMaAlign, a hierarchical micro-macro alignment framework that transfers complementary dynamics-oriented and event-oriented knowledge into different abstraction depths of a pretrained video diffusion model. Specifically, micro-level continuous dynamics alignment imposes constraints by aligning diffusion features with a continuous-time motion representation learned by a Neural Ordinary Differential Equation (Neural ODE), while macro-level event-commonsense alignment provides representations of object interactions and event semantics through an instruction-prompted vision-language model (VLM). With training-only auxiliary objectives, we align the complementary supervision from the two teachers with shallower and deeper generator features, respectively, enabling the generator to internalize the corresponding physical priors. Empirical evaluations show that, on CogVideoX-2B, MiMaAlign achieves a relative improvement of up to 21.0% in the Physical Commonsense (PC) score on the VideoPhy benchmark over the baseline, and also delivers substantial gains on the highly challenging VideoPhy2 benchmark, while maintaining general video quality on VBench and being supported by blind user comparisons.
+1 Xiamen University, Xiamen, China
+2 Alibaba Group, Beijing, China
+{liuyansong@stu., zengming@}xmu.edu.cn, {gonglitong.glt, weijie.lwj0, tiezheng.gtz}@alibaba-inc.com
+Introduction
+Figure 1: A comparison of alignment frameworks. (a) VideoREPA uses a single teacher with entangled features. (b) MoAlign disentangles short-term motion for alignment. (c) Our MiMaAlign employs hierarchical micro-macro alignment to synergistically enhance physical plausibility.
+In recent years, Video Diffusion Models (VDMs) have made substantial progress, synthesizing dynamic content with high visual fidelity and showing strong potential in applications such as content creation, virtual reality, and digital storytelling. Representative systems like LongCat-Video (Team et al. 2025), Wan2.1 (Wan et al. 2025), CogVideoX (Yang et al. 2025), HunyuanVideo (Kong et al. 2024), Cosmos (Ali et al. 2025), and Open-Sora Plan (Lin et al. 2024a), which are based on Diffusion Transformers (DiTs) and trained on large-scale video-text data, have achieved impressive levels of visual quality and model scalability. However, despite near-photorealistic single-frame appearance and local details (Huang et al. 2024; Zheng et al. 2025), recent physics benchmarks show that current mainstream Text-to-Video (T2V) models still exhibit a clear gap in simulating the physical laws of the real world (Bansal et al. 2025a; Bansal et al. 2025b; Yuan et al. 2025; Kang et al. 2024). A key reason is that physical plausibility in video is not a single-level problem, but manifests simultaneously at two complementary levels. At the microscopic level, object motion trajectories in generated videos are often discontinuous and non-smooth, frequently violating gravity or the conservation of momentum, and lacking the intrinsic continuity of physical dynamics (Bear et al. 2021). At the macroscopic level, models struggle to accurately understand and reproduce complex physical events, exhibiting erroneous interaction logic between objects, confused causal relationships, or events that as a whole defy physical common sense (Schmidt et al. 2025; Komanduri et al. 2025). These deficiencies in microscopic dynamics and macroscopic event logic jointly undermine the realism and credibility of the generated content, severely limiting its value in advanced applications that demand high reliability.
+Recent works have begun to explore transferring knowledge from external encoders through representation alignment (REPA (Yu et al. 2025)), offering a lightweight way to improve pretrained generators. VideoREPA (Zhang et al. 2025) applies this idea to video generation through token relation distillation from video foundation models, while MoAlign (Bhowmik et al. 2025) further separates motion-oriented features using optical flow supervision. These methods demonstrate the value of representation transfer, but they still address physical realism mainly through a single teacher space. Generic video features may retain substantial appearance information, whereas flow-supervised features emphasize local displacement. Neither representation explicitly complements motion evolution with event-level information about object interactions, causal dependencies, and plausible outcomes.
+We therefore formulate physical plausibility in video generation as a hierarchical micro-macro representation problem. The micro level concerns how the visual state evolves over time, for which the teacher should be aware of multi-step dynamics rather than merely adjacent-frame displacements. The macro level concerns whether an interaction forms a coherent physical event, for which the teacher should capture objects, relations, and event semantics. Prior studies have shown that representations at different layers of deep visual models exhibit different abstraction preferences: shallower layers tend to capture local details, while deeper layers tend to encode coarse-grained global structures (Wang et al. 2025a; Szegedy et al. 2016; Sohl-Dickstein et al. 2015). Motivated by this, we propose our central hypothesis: these two kinds of knowledge are complementary and should supervise different abstraction depths of the generator—dynamics-oriented representations correspond to local, fine-grained motion evolution and should act on shallower layers, while event-oriented representations correspond to global, coarse-grained event structures and should act on deeper layers. Based on this hypothesis, we propose MiMaAlign, a hierarchical micro-macro representation alignment framework for physically plausible video generation. At the micro level, we leverage a Neural ODE (Chen et al. 2018) to learn continuous-time motion representations, capturing dynamic priors that better conform to real physical evolution. Unlike discrete short-term motion modeling based on optical flow, this approach is better suited to describing the frame-to-frame continuous, fine-grained motion evolution governed by dynamical laws (Park et al. 2020). Our evaluation on Physion (as shown in Table 1) shows that the motion representations learned via the Neural ODE significantly outperform baselines supervised by optical flow on the OCP task. At the macro level, we capture object, interaction, and event semantics from an instruction-prompted Vision-Language Model (VLM) (Schmidt et al. 2025). By hierarchically integrating these two complementary sources of physical knowledge within a unified framework, MiMaAlign synergistically improves the realism of generated videos in both micro-level dynamics and macro-level event logic, producing videos that better conform to the physical world. Figure 1 contrasts existing single-teacher alignment paradigms with our approach.
+Methods
+link
+roll
+contain
+dominoes
+VideoMAEv2 (Optical Flow)
+59.9%
+51.6%
+60.8%
+69.2%
+VideoMAEv2 (Neural ODE)
+65.0%
+59.2%
+64.1%
+71.7%
+Table 1: Physics understanding evaluation on Physion (Bear et al. 2021). Our proposed Neural-ODE-based continuous dynamics modeling significantly outperforms optical-flow-based short-term motion modeling on the Object Contact Prediction (OCP) task.
+Our contributions are summarized as follows:
+•
+We formulate physically plausible video generation as a two-level micro-macro representation problem that distinguishes continuous dynamics from event-level coherence, offering a more targeted alternative perspective to previous single-teacher alignment.
+•
+We propose MiMaAlign, a hierarchical dual-teacher representation alignment framework that learns micro-level motion representations via Neural-ODE-based continuous-time feature prediction and extracts macro-level event representations from an instruction-prompted vision-language model, aligning their complementary supervision with shallower and deeper layers of the generator through training-only auxiliary objectives.
+•
+We evaluate this design on VideoPhy, VideoPhy2, VBench, and blind human comparisons. MiMaAlign shows clear advantages over comparable fine-tuning and representation-alignment baselines, and the gains transfer across the evaluated T2V backbones.
+Related Work
+Video Diffusion Models
+Video Diffusion Models (VDMs) have advanced quickly and now achieve strong results in video synthesis. Early approaches extended U-Net with temporal attention to handle video sequences (Ho et al. 2022; Blattmann et al. 2023), but they often had difficulty maintaining long-range temporal coherence. More recent work has therefore moved to Transformer-based backbones. Current models, including LongCat-Video (Team et al. 2025), CogVideoX (Yang et al. 2025), Wan2.1 (Wan et al. 2025), HunyuanVideo (Kong et al. 2024), and Open-Sora Plan (Lin et al. 2024a), are largely built on the Diffusion Transformer (DiT) architecture and trained on large-scale video-text datasets, leading to substantial gains in visual fidelity and generation diversity. Beyond content creation, recent systems such as Cosmos (Ali et al. 2025) further position VDMs as world simulators for Physical AI. However, despite the near-photorealistic quality of individual frames, these models still frequently produce dynamics that violate physical laws, such as discontinuous motion trajectories, failed object interactions, and outcomes that defy basic physical commonsense, which limits their reliability in applications that demand faithful physical behavior.
+Physically Plausible Video Generation
+Recent benchmarks show that state-of-the-art text-to-video models still struggle to respect real-world physics (Bansal et al. 2025a; Bansal et al. 2025b; Huang et al. 2024). Prior studies either inject explicit physical priors through simulation or 3D/4D representations (Liu et al. 2024; Xie et al. 2024; Zhang et al. 2024; Montanaro et al. 2024; Lin et al. 2024b; Lin et al. 2024c; Xie et al. 2025), which rely on explicit 3D assets or scene-specific simulators, or guide generation via LLM-based prompt refinement and physics-oriented rewards (Xue et al. 2025; Wang et al. 2025b; Lin et al. 2025), which act only on the text or reward level without directly constraining the generator’s internal spatiotemporal dynamics. A more lightweight and model-agnostic route is representation alignment (REPA) (Yu et al. 2025; Leng et al. 2025; Tian et al. 2026; Wu et al. 2025; Wang et al. 2025c; Wang and He 2025; Yang et al. 2026; Chefer et al. 2026; Wang et al. 2025a), which matches intermediate diffusion features to representations from a pre-trained encoder to distill useful knowledge. In video generation, VideoREPA (Zhang et al. 2025) transfers spatiotemporal and physical cues from video foundation models (Wang et al. 2023; Bardes et al. 2023; Girdhar et al. 2023; Tong et al. 2022) through token-relation distillation, and MoAlign (Bhowmik et al. 2025) learns a disentangled motion subspace via optical flow prediction. However, these methods all rely on single-level cues from a single teacher space, such as entangled appearance features or short-term pixel displacements, and fail to jointly model continuous-time dynamical evolution and macro-level event-level physical commonsense. MiMaAlign builds on this line of work; its distinction lies in decomposing physical plausibility into two complementary failure modes, micro-level dynamics and macro-level event logic, constructing a dedicated teacher for each—a Neural-ODE-based continuous-time dynamics teacher and an instruction-prompted VLM event-semantics teacher—and aligning the two complementary supervisions with the shallower and deeper layers of the video generator through a hierarchical alignment strategy.
+Figure 2: Overview of the proposed MiMaAlign framework. Stage 1: A Neural-ODE-based micro-dynamics teacher is trained to model continuous-time motion dynamics. Stage 2: The complementary supervision from the micro-dynamics teacher and the VLM-based macro-event teacher is aligned with shallower and deeper layers, respectively, to improve physical plausibility.
+Method
+Preliminaries
+Video diffusion models. Video Diffusion Models (VDMs) are commonly trained in the latent space of a pre-trained video autoencoder (e.g., a 3D-VAE), which reduces the cost of diffusion in pixel space and often improves training stability. Given a video clip x0∈ℝF×H×W×3x_{0}\in\mathbb{R}^{F\times H\times W\times 3} with FF frames, the encoder maps it to a latent tensor z0=ℰ⁡(x0)∈ℝf×h×w×Cz_{0}=\mathcal{E}(x_{0})\in\mathbb{R}^{f\times h\times w\times C}. The forward diffusion process then adds Gaussian noise to this latent in a sequence of steps. At timestep tt, the noisy latent is
+zt=αt​z0+σt​ϵ,ϵ∼𝒩⁡(0,I),z_{t}=\alpha_{t}z_{0}+\sigma_{t}\epsilon,\quad\epsilon\sim\mathcal{N}(0,I),
+(1)
+where (αt,σt)(\alpha_{t},\sigma_{t}) are set by a noise schedule. Training fits a conditional denoiser ϵθ​(⋅)\epsilon_{\theta}(\cdot), typically implemented as a Diffusion Transformer (DiT), to predict the injected noise ϵ\epsilon from ztz_{t}, tt, and the text condition cc. The standard objective is the mean squared error (MSE):
+ℒdiff=𝔼z0,t,ϵ​[‖ϵ−ϵθ​(zt,t,c)‖22].\mathcal{L}_{\text{diff}}=\mathbb{E}_{z_{0},t,\epsilon}\big[\|\epsilon-\epsilon_{\theta}(z_{t},t,c)\|_{2}^{2}\big].
+(2)
+At inference time, the model starts from Gaussian noise zT∼𝒩⁡(0,I)z_{T}\sim\mathcal{N}(0,I) and iteratively denoises to recover z0z_{0}, which is decoded into a video x^0=𝒟⁡(z0)\hat{x}_{0}=\mathcal{D}(z_{0}) by the decoder 𝒟\mathcal{D}. Because video has higher spatiotemporal dimensionality than images, VDMs often add spatiotemporal attention, factorized spatiotemporal modules, or multi-scale designs to better model inter-frame dependencies and long-range consistency while preserving visual quality.
+Representation Alignment (REPA).
+Representation alignment (REPA) is a regularization technique that aligns the hidden states of a diffusion model with features from a pre-trained visual encoder, such as DINOv2 (Oquab et al. 2023). This process can accelerate convergence and improve the quality and controllability of the generated output.
+REPA (Yu et al. 2025) was first proposed for image diffusion models. Given an input image xx, an encoder f⁡(⋅)f(\cdot) produces token features Y∗=f⁡(x)∈ℝN×DY^{\ast}=f(x)\in\mathbb{R}^{N\times D}. The diffusion model’s intermediate hidden representation hth_{t} is mapped by a lightweight projection head Pϕ​(⋅)P_{\phi}(\cdot) into the teacher’s feature space, yielding H~=Pϕ​(ht)\tilde{H}=P_{\phi}(h_{t}). The alignment loss then maximizes the token-wise cosine similarity:
+ℒREPA=−𝔼⁡[1N​∑n=1Nsim⁡(Yn∗,H~n)],\mathcal{L}_{\text{REPA}}=-\mathbb{E}\left[\frac{1}{N}\sum_{n=1}^{N}\mathrm{sim}(Y_{n}^{\ast},\tilde{H}_{n})\right],
+(3)
+where sim⁡(⋅,⋅)\mathrm{sim}(\cdot,\cdot) denotes the cosine similarity. The total loss combines this term with the standard diffusion objective:
+ℒtotal=ℒdiff+λ​ℒREPA,\mathcal{L}_{\text{total}}=\mathcal{L}_{\text{diff}}+\lambda\,\mathcal{L}_{\text{REPA}},
+(4)
+where λ\lambda is a weighting hyperparameter. While the original REPA focuses on spatial semantics in images, later works like VideoREPA (Zhang et al. 2025) and MoAlign (Bhowmik et al. 2025) have extended it to video by aligning spatiotemporal token relations or features from a dedicated motion subspace. This improves temporal consistency and physical plausibility without relying on an explicit physics engine.
+Neural Ordinary Differential Equations.
+Conventional sequence models, such as recurrent neural networks, process data through discrete state transitions and thus struggle to accurately model dynamical systems that evolve in continuous time. Neural ODEs (Chen et al. 2018) offer an alternative by framing the evolution of a system’s hidden state as a continuous transformation. They learn an ordinary differential equation parameterized by a neural network to describe the system’s dynamics.
+A Neural ODE defines the time derivative of a hidden state z⁡(t)z(t) using a neural network fθf_{\theta}:
+d​z​(t)d​t=fθ​(z⁡(t),t).\frac{dz(t)}{dt}=f_{\theta}(z(t),t).
+(5)
+Given an initial state z⁡(t0)z(t_{0}), the state at a future time t1t_{1} is found by integrating this equation:
+z⁡(t1)=z⁡(t0)+∫t0t1fθ​(z⁡(t),t)​𝑑t.z(t_{1})=z(t_{0})+\int_{t_{0}}^{t_{1}}f_{\theta}(z(t),t)\,dt.
+(6)
+In practice, this integral is approximated using a black-box numerical ODE solver, denoted as ODESolve​(⋅)\text{ODESolve}(\cdot). Since physical dynamics in videos are continuous processes observed at discrete time steps (frames), Neural ODEs are well-suited for modeling and disentangling continuous, fine-grained motion dynamics from video data.
+Hierarchical Micro-Macro Alignment Framework
+To improve the physical plausibility of video diffusion models (VDMs), we propose MiMaAlign, a two-stage hierarchical physical alignment framework, as illustrated in Figure 2. First, we train a micro-level motion teacher with a Neural ODE to capture continuous dynamics. Second, we adopt a vision-language model (VLM) as a macro-level event teacher to distill high-level physical reasoning and interaction commonsense. Finally, a hierarchical alignment strategy is employed to distill their complementary knowledge into the VDM.
+Methods
+VideoPhy
+VideoPhy2
+Solid–Solid
+Solid–Fluid
+Fluid–Fluid
+Overall
+SA
+PC
+SA
+PC
+SA
+PC
+SA
+PC
+SA
+PC
+HunyuanVideo
+55.2
+16.1
+70.5
+32.2
+63.6
+54.5
+63.1
+29.1
+26.8
+66.8
+LongCat-Video
+50.4
+16.1
+73.3
+30.1
+69.1
+40.0
+63.1
+25.9
+26.6
+67.0
+Cosmos-Predict2.5-2B
+32.2
+4.2
+54.1
+15.8
+41.8
+23.6
+43.0
+12.2
+21.4
+56.1
+Wan2.1-14B
+49.7
+15.4
+71.2
+27.4
+72.7
+43.6
+62.5
+25.0
+27.5
+59.2
+CogVideoX-2B
+46.9
+13.3
+70.5
+30.1
+65.5
+49.1
+59.9
+26.2
+27.0
+64.2
++ Finetune
+49.7
+15.4
+71.9
+29.5
+65.5
+47.3
+61.6
+26.5
+27.0
+62.7
++ VideoREPA
+51.0
+16.1
+75.3
+31.5
+67.3
+47.3
+64.0
+27.6
+27.0
+64.8
++ MoAlign
+51.0
+13.3
+75.3
+30.8
+69.1
+50.9
+64.2
+26.7
+26.3
+67.5
++ MiMaAlign (ours)
+53.1
+18.9
+76.7
+35.6
+63.6
+54.5
+64.8
+31.7
+27.6
+70.0
+Table 2: Quantitative comparison on VideoPhy and VideoPhy2 benchmarks. SA denotes Semantic Adherence and PC denotes Physical Commonsense. Best results are in bold, and second best are underlined.
+Stage 1: Learning Micro-Level Continuous Dynamics with a Neural ODE.
+The goal of this stage is to learn a feature representation that encodes continuous-time, fine-grained motion dynamics. This is challenging because features from pre-trained video encoders typically entangle motion with static appearance. Furthermore, discrete signals such as optical flow used in prior work (Bhowmik et al. 2025) cannot capture the smooth, continuous trajectories characteristic of real-world physical motion.
+To address this, we adopt a self-supervised framework based on a Neural ODE to distill continuous motion dynamics from these entangled features. Given a video clip x0∈ℝF×H×W×3x_{0}\in\mathbb{R}^{F\times H\times W\times 3}, a frozen video encoder 𝒱\mathcal{V} (e.g., VideoMAEv2 (Wang et al. 2023)) extracts spatiotemporal features S=𝒱⁡(x0)∈ℝF′×H′×W′×DvS=\mathcal{V}(x_{0})\in\mathbb{R}^{F^{\prime}\times H^{\prime}\times W^{\prime}\times D_{v}}. A learnable projection head Φψ\Phi_{\psi} maps these into a latent motion space:
+fmicro=Φψ​(S)∈ℝF′×H′×W′×Dm,Dm≪Dv.f_{\text{micro}}=\Phi_{\psi}(S)\in\mathbb{R}^{F^{\prime}\times H^{\prime}\times W^{\prime}\times D_{m}},\quad D_{m}\ll D_{v}.
+(7)
+We model the evolution of fmicrof_{\text{micro}} with a Neural ODE, where a network ℱθ\mathcal{F}_{\theta} parameterizes the dynamics. Using a numerical integrator, we predict the state at a future offset τ\tau from time tt:
+f^micro(t+τ)=ODESolve(ℱθ,fmicro(t),τ),τ=1,…,N.\hat{f}_{\text{micro}}^{(t+\tau)}=\text{ODESolve}\big(\mathcal{F}_{\theta},f_{\text{micro}}^{(t)},\tau\big),\quad\tau=1,\dots,N.
+(8)
+The model is trained with a self-supervised objective that minimizes the error between predicted and observed features:
+ℒphys=∑t=NF′−N∑τ=1N‖fmicro(t+τ)−f^micro(t+τ)‖22.\mathcal{L}_{\text{phys}}=\sum_{t=N}^{F^{\prime}-N}\sum_{\tau=1}^{N}\big\|f_{\text{micro}}^{(t+\tau)}-\hat{f}_{\text{micro}}^{(t+\tau)}\big\|_{2}^{2}.
+(9)
+Minimizing ℒphys\mathcal{L}_{\text{phys}} forces the model to learn the underlying continuous dynamics (Zhan et al. 2025), yielding a micro-level motion feature sequence FMicro=fmicroF_{\text{Micro}}=f_{\text{micro}}.
+Stage 2: Hierarchical Micro-Macro Alignment.
+While the micro-level motion teacher constrains continuous dynamics, it cannot characterize object interactions or event-level physical logic. Motivated by this, we further introduce a macro-level physical event teacher built upon a VLM, and jointly inject the complementary micro- and macro-level physical knowledge into the VDM via token relation distillation.
+We use a large, frozen vision-language model 𝒱VLM\mathcal{V}_{\text{VLM}} (e.g., Qwen2.5-VL (Bai et al. 2025)) as the macro-level physical event teacher. Given a video clip x0x_{0} and a text prompt II, we obtain the final-layer hidden states of the VLM and select only the tokens corresponding to the visual input patches to form the macro-level target FMacro=Vis​(𝒱VLM​(x0,I))∈ℝF′′×H′′×W′′×DsF_{\text{Macro}}=\text{Vis}(\mathcal{V}_{\text{VLM}}(x_{0},I))\in\mathbb{R}^{F^{\prime\prime}\times H^{\prime\prime}\times W^{\prime\prime}\times D_{s}}, where Vis​(⋅)\text{Vis}(\cdot) denotes selecting and reshaping the visual tokens. Next, we take the hidden representations H(i)H^{(i)} and H(j)H^{(j)} from a shallow layer ii and a deep layer jj of the VDM, and employ two lightweight projection networks PiP_{i} and PjP_{j} to map them into spaces compatible with the teacher feature dimensions: ZMicro=Pi​(H(i))∈ℝF′×H′×W′×DmZ_{\text{Micro}}=P_{i}(H^{(i)})\in\mathbb{R}^{F^{\prime}\times H^{\prime}\times W^{\prime}\times D_{m}} and ZMacro=Pj​(H(j))∈ℝF′′×H′′×W′′×DsZ_{\text{Macro}}=P_{j}(H^{(j)})\in\mathbb{R}^{F^{\prime\prime}\times H^{\prime\prime}\times W^{\prime\prime}\times D_{s}}.
+Subsequently, we employ token relation distillation (TRD) to transfer the relational structure information within the features. For any feature tensor FF, we define a unified token relation matrix over spatiotemporal token indices p=(d,u)p=(d,u) and q=(e,v)q=(e,v) as Sp,q​(F)=sim⁡(F(p),F(q))S^{p,q}(F)=\mathrm{sim}\big(F^{(p)},F^{(q)}\big), where sim⁡(⋅,⋅)\mathrm{sim}(\cdot,\cdot) denotes the cosine similarity: when d=ed=e, the entry captures the spatial relation between tokens uu and vv within frame dd; when d≠ed\neq e, it captures the temporal relation between tokens across frames. The TRD loss achieves alignment by minimizing the L1 distance between the relation matrices of the student features ZZ and the teacher features FF:
+ℒTRD​(Z,F)=∑p,q‖Sp,q​(Z)−Sp,q​(F)‖1.\mathcal{L}_{\text{TRD}}(Z,F)=\sum_{p,q}\big\|S^{p,q}(Z)-S^{p,q}(F)\big\|_{1}.
+(10)
+Building on this, we define the micro-level alignment loss ℒTRDMicro=ℒTRD​(ZMicro,FMicro)\mathcal{L}_{\text{TRD}}^{\text{Micro}}=\mathcal{L}_{\text{TRD}}(Z_{\text{Micro}},F_{\text{Micro}}) and the macro-level alignment loss ℒTRDMacro=ℒTRD​(ZMacro,FMacro)\mathcal{L}_{\text{TRD}}^{\text{Macro}}=\mathcal{L}_{\text{TRD}}(Z_{\text{Macro}},F_{\text{Macro}}), and impose them at different levels of the VDM, forming a hierarchical supervision strategy that promotes the injection of complementary knowledge.
+Finally, our overall training objective is formulated as a weighted sum of the standard diffusion loss and the two TRD alignment losses:
+ℒMiMaAlign=ℒdiff+λMicro​ℒTRDMicro+λMacro​ℒTRDMacro,\mathcal{L}_{\text{MiMaAlign}}=\mathcal{L}_{\text{diff}}+\lambda_{\text{Micro}}\mathcal{L}_{\text{TRD}}^{\text{Micro}}+\lambda_{\text{Macro}}\mathcal{L}_{\text{TRD}}^{\text{Macro}},
+(11)
+where λMicro\lambda_{\text{Micro}} and λMacro\lambda_{\text{Macro}} are hyperparameters controlling the intensity of the respective knowledge alignment.
+Figure 3: Qualitative comparison of CogVideoX, VideoREPA, MoAlign, and MiMaAlign (Ours).
+Methods
+Aesthetic
+Background
+Imaging
+Motion
+Dynamic
+Subject
+Temporal
+Quality
+Quality
+Consistency
+Quality
+Smoothness
+Degree
+Consistency
+Flickering
+Score
+CogVideoX-2B
+60.7
+95.0
+60.5
+97.9
+63.9
+92.0
+97.6
+80.6
++VideoREPA
+59.7
+95.4
+59.3
+98.5
+63.9
+93.0
+98.2
+81.1
++MoAlign
+60.7
+95.5
+59.6
+98.4
+59.7
+93.6
+98.2
+81.1
++MiMaAlign (ours)
+61.0
+95.6
+61.1
+98.3
+63.9
+93.6
+98.0
+81.6
+Table 3: Results on VBench quality score. For each method, the best performance relative to its base model is highlighted in bold.
+Experiments
+Experimental Setup
+Model Setup. Our method is built upon the CogVideoX-2B (Yang et al. 2025) text-to-video diffusion model, on top of which we incorporate the proposed MiMaAlign. Except for the newly introduced alignment modules, we keep the original diffusion process and video autoencoder unchanged, and impose auxiliary constraints only in the feature space. This design ensures that our method remains compatible with existing large-scale video generation systems in both architecture and training pipeline.
+Stage 1: Learning Micro-Level Continuous Dynamics with a Neural ODE. We use a pre-trained and frozen VideoMAEv2 as the video encoder to extract spatiotemporal features. A Neural ODE is then employed to model the continuous-time dynamics of these features, with Dormand–Prince (Dopri5) adopted as the numerical solver for the ordinary differential equations. This stage is optimized using AdamW with a learning rate of 1×10−41\times 10^{-4} and a batch size of 32.
+Stage 2: Hierarchical Micro-Macro Alignment. We fine-tune CogVideoX-2B with hierarchical alignment. The macro-level event teacher is a frozen Qwen2.5-VL 7B model, while the micro-level dynamics teacher is obtained from Stage 1. We insert two lightweight projection heads at different depths of the MM-DiT backbone, applying micro-level dynamics alignment at the 8th layer and macro-level event alignment at the 18th layer. The loss weights are set to λMicro=λMacro=0.5\lambda_{\mathrm{Micro}}=\lambda_{\mathrm{Macro}}=0.5, and the model is trained with AdamW using a learning rate of 2×10−62\times 10^{-6} and a batch size of 32.
+Dataset. We use the same 32K subset of OpenVid (Nan et al. 2024) in both training stages. The data split follows the publicly used configuration of VideoREPA to ensure fair comparison under comparable experimental settings.
+Implementation Details. All experiments are conducted on four NVIDIA H20 GPUs. More detailed training configurations are provided in the supplementary material.
+Evaluation
+We conduct a systematic evaluation of the effectiveness of MiMaAlign in improving physical plausibility using two state-of-the-art benchmarks, VideoPhy (Bansal et al. 2025a) and VideoPhy2 (Bansal et al. 2025b). For general generation quality, we use VBench (Huang et al. 2024) for evaluation. We further perform a blind user study to assess the physical plausibility of the generated videos from a human perspective, providing qualitative complementary evidence to the automatic metrics.
+To demonstrate its advantages, we compare MiMaAlign against the CogVideoX-2B baseline, other leading open-source text-to-video generation models (HunyuanVideo (Kong et al. 2024), LongCat-Video (Team et al. 2025), Cosmos-Predict2.5-2B (Ali et al. 2025), and Wan2.1-14B (Wan et al. 2025)), CogVideoX-2B (Finetune) obtained via full-model fine-tuning under the same data and training budget, as well as the recent methods VideoREPA (Zhang et al. 2025) and MoAlign (Bhowmik et al. 2025), both of which are designed to improve physical plausibility.
+VideoPhy. This benchmark focuses on three material-centric interaction categories: solid–solid, solid–liquid, and liquid–liquid. It uses 344 prompts to evaluate Physical Commonsense (PC) and Semantic Adherence (SA), where PC measures physical plausibility and SA measures alignment with the input prompt. We use VideoConPhysics as the automatic scorer and follow the evaluation setup of VideoREPA, testing with augmented prompts. The scoring rule follows WISA (Wang et al. 2025b) by binarizing the raw score, where scores ≥0.5\geq 0.5 are mapped to 1 and otherwise to 0. As shown in Table 2, applying MiMaAlign to CogVideoX-2B yields substantial improvements in physical plausibility across all categories. Notably, our method achieves the best overall PC score, with a relative improvement of 21.0% over the CogVideoX-2B baseline. This result highlights the effectiveness of our hierarchical micro-macro alignment framework in capturing complex physical phenomena.
+Comparison
+MiMaAlign Wins
+Baseline Wins
+Tie
+CogVideoX-2B
+SA
+57.1%
+18.9%
+24.0%
+PC
+66.9%
+20.6%
+12.6%
+VideoREPA
+SA
+54.3%
+20.6%
+25.1%
+PC
+59.4%
+26.9%
+13.7%
+MoAlign
+SA
+35.4%
+22.3%
+42.3%
+PC
+42.3%
+30.3%
+27.4%
+Table 4: Blind user study with pairwise Good–Same–Bad (GSB) comparisons. We report the fraction of pairs where MiMaAlign is preferred (Wins), the baseline is preferred, or the two are judged similar (Tie), under Semantic Adherence (SA) and Physical Commonsense (PC) criteria.
+Methods
+SA
+PC
+Wan2.1-1.3B
+64.8
+17.4
++MiMaAlign
+65.7
+22.1
+CogVideoX-5B
+67.7
+31.4
++MiMaAlign
+68.3
+38.1
+Table 5: Ablation Study on Different Diffusion Models. Results of VideoPhy.
+Figure 4: Ablation on teacher usage and alignment depth in terms of PC score on VideoPhy.
+VideoPhy2. We further evaluate our model on the more challenging VideoPhy2 benchmark. This benchmark contains 590 detailed prompts describing human–object interactions, covering 200 diverse actions, and uses VideoPhy2-AutoEval as the automatic evaluator. The evaluator reports two metrics: Physical Commonsense (PC) and Semantic Adherence (SA), with each score ranging from 1 to 5. Following the VideoPhy2 protocol, we binarize the raw scores by mapping scores ≥4\geq 4 to 1 and all others to 0. We use the upsampled prompts provided by the VideoPhy2 benchmark. As shown in Table 2, our MiMaAlign demonstrates a substantial improvement over the baseline, gaining 5.8 points. We observe that simply adding our training data to CogVideoX-2B does not lead to performance improvements; instead, Physical Commonsense (PC) shows a declining trend. These results indicate that the superior performance of our method does not stem from the training data alone.
+VBench. To further verify whether MiMaAlign can improve physical plausibility while maintaining general video generation quality, we report the VBench evaluation results in Table 3. The results show that MiMaAlign maintains highly competitive performance across all dimensions and achieves the highest overall quality score. This demonstrates that our method improves physical plausibility without sacrificing the general video generation quality.
+User study. To complement automatic metrics, we conduct a blind user study to evaluate physical plausibility from a human perspective. For each model, we generate 25 videos using augmented prompts sampled from a mixture of VideoPhy and VideoPhy2, and adopt the Good-Same-Bad (GSB) (Gao et al. 2025) pairwise comparison protocol, which measures relative quality through paired comparisons. As shown in Table 4, participants consistently prefer videos generated by MiMaAlign across all criteria. We provide example videos used in the user study in the supplementary material.
+Qualitative Comparisons
+Figure 3 presents qualitative comparisons across models. Compared with CogVideoX-2B, VideoREPA, and MoAlign, MiMaAlign performs best in terms of physical plausibility. Specifically, in the swinging scene, the CogVideoX-2B baseline misses the supporting ropes, which yields an unstable structure. VideoREPA attempts to complete the structure but introduces redundant ropes, and MoAlign produces discontinuous geometry such as broken ropes. In contrast, MiMaAlign generates a complete swing structure with more natural motion. In the spray-painting scene, the paint generated by CogVideoX-2B fails to be properly ejected from the nozzle, violating basic causal and physical processes, while VideoREPA and MoAlign produce anatomically implausible hand distortions when generating humans. MiMaAlign, in contrast, generates videos that better conform to physical commonsense, rendering the spraying action and the material motion process more plausible. For clarity, the figures show shortened versions of the prompts, while the models receive more detailed descriptions during generation. Additional qualitative results are provided in the supplementary material.
+Ablation Study
+To systematically validate the effectiveness of each core component in the MiMaAlign framework, we conduct a series of ablation studies. All experiments are evaluated on the VideoPhy benchmark, and the results are shown in Figure 4. We find that aligning micro-level motion features at layer 8 and macro-level physical event features at layer 18 yields the best overall physical performance. In comparison, when only micro-level dynamics alignment is applied, the best PC is achieved at layer 10, while when only macro-level physical event alignment is applied, the best PC is obtained at layer 18. These results provide strong empirical evidence for our central claims: 1) micro-level dynamics and macro-level event knowledge are complementary; and 2) each has its own preferred alignment depth within the generator, and accordingly injecting them into shallower and deeper layers, respectively, leads to better physical performance.
+To validate the generalization capability and model-agnostic nature of MiMaAlign, we further apply it to two open-source T2V backbones of different scales and architectures: Wan2.1-1.3B and CogVideoX-5B. As shown in Table 5, MiMaAlign delivers consistent physical performance gains on both backbones, indicating that our method does not depend on a specific model implementation and generalizes well across models.
+Conclusion
+In this work, we propose MiMaAlign, a novel hierarchical micro-macro alignment framework designed to systematically improve the physical plausibility of text-to-video diffusion models. We observe that existing methods either rely on discrete motion cues that struggle to capture continuous dynamics, or lack an understanding of high-level physical events. MiMaAlign addresses this issue by introducing two complementary teacher signals that provide supervision at the levels of micro-level motion dynamics and macro-level physical event logic, respectively. The micro-level motion teacher, built on a Neural ODE, captures continuous, fine-grained temporal dynamics, while the macro-level physical event teacher, built on a vision-language model, distills physical commonsense and interaction logic. MiMaAlign aligns these two complementary forms of physical supervision with the shallower and deeper layers of the diffusion backbone, respectively. Extensive experiments show that MiMaAlign achieves significant improvements on multiple physics benchmarks, producing videos with stronger physical plausibility while maintaining general generation quality.
+Limitations. Although our method has proven effective, introducing a hierarchical micro-macro alignment framework incurs additional preprocessing and storage overhead, particularly for the macro-level physical event teacher. Nevertheless, this cost is a one-time investment, as the extracted macro-level physical features are stable and reusable for each training sample, making the additional overhead predictable and controllable. Future work could explore more efficient knowledge distillation techniques or adopt smaller, more specialized teacher models to reduce these costs.
+References
+Ali et al. (2025)
+A. Ali, J. Bai, M. Bala, Y. Balaji, A. Blakeman, T. Cai, J. Cao, T. Cao, E. Cha, Y. Chao, et al.
+World simulation with video foundation models for physical ai.
+arXiv preprint arXiv:2511.00062.
+Cited by: Introduction,
+Related Work,
+Evaluation.
+Bai et al. (2025)
+S. Bai, K. Chen, X. Liu, J. Wang, W. Ge, S. Song, K. Dang, P. Wang, S. Wang, J. Tang, et al.
+Qwen2.5-vl technical report.
+arXiv preprint arXiv:2502.13923.
+External Links: 2502.13923
+Cited by: Stage 1: Learning Micro-Level Continuous Dynamics with a Neural ODE..
+Bansal et al. (2025a)
+H. Bansal, Z. Lin, T. Xie, Z. Zong, M. Yarom, Y. Bitton, C. Jiang, Y. Sun, K. Chang, and A. Grover
+Videophy: evaluating physical commonsense for video generation.
+In The Thirteenth International Conference on Learning Representations,
+Note: URL: https://openreview.net/forum?id=9D2QvO1uWj
+Cited by: Introduction,
+Related Work,
+Evaluation,
+User Study.
+Bansal et al. (2025b)
+H. Bansal, C. Peng, Y. Bitton, R. Goldenberg, A. Grover, and K. Chang
+Videophy-2: a challenging action-centric physical commonsense evaluation in video generation.
+Note: arXiv preprint arXiv:2503.06800
+Cited by: Introduction,
+Related Work,
+Evaluation,
+User Study.
+Bardes et al. (2023)
+A. Bardes, Q. Garrido, J. Ponce, X. Chen, M. Rabbat, Y. LeCun, M. Assran, and N. Ballas
+V-jepa: latent video prediction for visual representation learning.
+Cited by: Related Work.
+Bear et al. (2021)
+D. M. Bear, E. Wang, D. Mrowca, F. J. Binder, H.-Y. F. Tung, R. Pramod, C. Holdaway, S. Tao, K. Smith, F.-Y. Sun, et al.
+Physion: evaluating physical prediction from vision in humans and machines.
+Note: arXiv preprint arXiv:2106.08261
+Cited by: Table 1,
+Introduction,
+Physion evaluation setting.
+Bhowmik et al. (2025)
+A. Bhowmik, D. Korzhenkov, C. G. M. Snoek, A. Habibian, and M. Ghafoorian
+MOALIGN: MOTION-CENTRIC REPRESENTATION ALIGNMENT FOR VIDEO DIFFUSION MODELS.
+Note: arXiv preprint arXiv:2510.19022
+Cited by: Introduction,
+Related Work,
+Preliminaries,
+Stage 1: Learning Micro-Level Continuous Dynamics with a Neural ODE.,
+Evaluation,
+Physion evaluation setting,
+User Study.
+Blattmann et al. (2023)
+A. Blattmann, R. Rombach, H. Ling, T. Dockhorn, S. W. Kim, S. Fidler, and K. Kreis
+Align your latents: high-resolution video synthesis with latent diffusion models.
+In Proceedings of the IEEE/CVF conference on computer vision and pattern recognition,
+pp. 22563–22575.
+Cited by: Related Work.
+Chefer et al. (2026)
+H. Chefer, P. Esser, D. Lorenz, D. Podell, V. Raja, V. Tong, A. Torralba, and R. Rombach
+Self-supervised flow matching for scalable multi-modal synthesis.
+arXiv preprint arXiv:2603.06507.
+Cited by: Related Work.
+Chen et al. (2018)
+R. T. Q. Chen, Y. Rubanova, J. Bettencourt, and D. K. Duvenaud
+Neural ordinary differential equations.
+In Advances in Neural Information Processing Systems,
+Vol. 31.
+Cited by: Introduction,
+Preliminaries.
+Gao et al. (2025)
+Y. Gao, H. Guo, T. Hoang, et al.
+Seedance 1.0: exploring the boundaries of video generation models.
+Note: arXiv preprint arXiv:2506.09113
+Cited by: Evaluation,
+User Study.
+Girdhar et al. (2023)
+R. Girdhar, A. El-Nouby, M. Singh, K. V. Alwala, A. Joulin, and I. Misra
+Omnimae: single model masked pretraining on images and videos.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition,
+pp. 10406–10417.
+Cited by: Related Work.
+Ho et al. (2022)
+J. Ho, T. Salimans, A. Gritsenko, W. Chan, M. Norouzi, and D. J. Fleet
+Video diffusion models.
+Advances in neural information processing systems 35, pp. 8633–8646.
+Cited by: Related Work.
+Huang et al. (2024)
+Z. Huang, Y. He, J. Yu, F. Zhang, C. Si, Y. Jiang, Y. Zhang, T. Wu, Q. Jin, N. Chanpaisit, and et al.
+Vbench: comprehensive benchmark suite for video generative models.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition,
+pp. 21807–21818.
+Cited by: Introduction,
+Related Work,
+Evaluation.
+Kang et al. (2024)
+B. Kang, Y. Yue, R. Lu, Z. Lin, Y. Zhao, K. Wang, G. Huang, and J. Feng
+How far is video generation from world model: a physical law perspective.
+arXiv preprint arXiv:2411.02385.
+Cited by: Introduction.
+Komanduri et al. (2025)
+A. Komanduri, K. Bhaila, and X. Wu
+Causalvlbench: benchmarking visual causal reasoning in large vision-language models.
+In Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing,
+pp. 30648–30668.
+Cited by: Introduction.
+Kong et al. (2024)
+W. Kong, Q. Tian, Z. Zhang, R. Min, Z. Dai, J. Zhou, J. Xiong, X. Li, B. Wu, J. Zhang, et al.
+Hunyuanvideo: a systematic framework for large video generative models.
+arXiv preprint arXiv:2412.03603.
+Cited by: Introduction,
+Related Work,
+Evaluation.
+Leng et al. (2025)
+X. Leng, J. Singh, Y. Hou, Z. Xing, S. Xie, and L. Zheng
+Repa-e: unlocking vae for end-to-end tuning with latent diffusion transformers.
+In ICCV,
+Cited by: Related Work.
+Lin et al. (2024a)
+B. Lin, Y. Ge, X. Cheng, Z. Li, B. Zhu, S. Wang, X. He, Y. Ye, S. Yuan, L. Chen, et al.
+Open-sora plan: open-source large video generation model.
+arXiv preprint arXiv:2412.00131.
+Cited by: Introduction,
+Related Work.
+Lin et al. (2024b)
+J. Lin, Z. Wang, Y. Hou, Y. Tang, and M. Jiang
+Phy124: fast physics-driven 4d content generation from a single image.
+Note: arXiv preprint arXiv:2409.07179
+Cited by: Related Work.
+Lin et al. (2024c)
+J. Lin, Z. Wang, S. Jiang, Y. Hou, and M. Jiang
+Phys4dgen: a physics-driven framework for controllable and efficient 4d content generation from a single image.
+Note: arXiv preprint arXiv:2411.11183
+Cited by: Related Work.
+Lin et al. (2025)
+W. Lin, L. Jia, W. Hu, K. Pan, Z. Yue, W. Zhao, J. Chen, F. Wu, and H. Zhang
+Reasoning physical video generation with diffusion timestep tokens via reinforcement learning.
+Note: arXiv preprint arXiv:2504.15932
+Cited by: Related Work.
+Liu et al. (2024)
+S. Liu, Z. Ren, S. Gupta, and S. Wang
+Physgen: rigid-body physics-grounded image-to-video generation.
+In European Conference on Computer Vision,
+pp. 360–378.
+Cited by: Related Work.
+Montanaro et al. (2024)
+A. Montanaro, L. S. Aira, E. Aiello, D. Valsesia, and E. Magli
+Motioncraft: physics-based zero-shot video generation.
+Advances in Neural Information Processing Systems 37, pp. 123155–123181.
+Cited by: Related Work.
+Nan et al. (2024)
+K. Nan, R. Xie, P. Zhou, T. Fan, Z. Yang, Z. Chen, X. Li, J. Yang, and Y. Tai
+Openvid-1m: a large-scale high-quality dataset for text-to-video generation.
+arXiv preprint arXiv:2407.02371.
+Cited by: Experimental Setup.
+Oquab et al. (2023)
+M. Oquab, T. Darcet, T. Moutakanni, H. Vo, M. Szafraniec, V. Khalidov, P. Fernandez, D. Haziza, F. Massa, A. El-Nouby, et al.
+DINOv2: learning robust visual features without supervision.
+Note: arXiv preprint arXiv:2304.07193
+Cited by: Preliminaries.
+Park et al. (2020)
+S. Park, K. Kim, J. Lee, J. Choo, J. Lee, S. Kim, and E. Choi
+Vid-ode: continuous-time video generation with neural ordinary differential equation.
+arXiv preprint arXiv:2010.08188.
+Cited by: Introduction.
+Schmidt et al. (2025)
+K. Schmidt, C. Wang, J. Park, L. Wang, S. Munoz, et al.
+Video event reasoning and prediction by fusing world knowledge from llms with vision foundation models.
+arXiv preprint arXiv:2507.05822.
+Cited by: Introduction,
+Introduction.
+Sohl-Dickstein et al. (2015)
+J. Sohl-Dickstein, E. Weiss, N. Maheswaranathan, and S. Ganguli
+Deep unsupervised learning using nonequilibrium thermodynamics.
+In International conference on machine learning,
+pp. 2256–2265.
+Cited by: Introduction.
+Szegedy et al. (2016)
+C. Szegedy, V. Vanhoucke, S. Ioffe, J. Shlens, and Z. Wojna
+Rethinking the inception architecture for computer vision.
+In Proceedings of the IEEE conference on computer vision and pattern recognition,
+pp. 2818–2826.
+Cited by: Introduction.
+Team et al. (2025)
+M. L. Team, X. Cai, Q. Huang, Z. Kang, H. Li, S. Liang, L. Ma, S. Ren, X. Wei, R. Xie, et al.
+Longcat-video technical report.
+arXiv preprint arXiv:2510.22200.
+Cited by: Introduction,
+Related Work,
+Evaluation.
+Tian et al. (2026)
+Y. Tian, H. Chen, M. Zheng, Y. Liang, C. Xu, and Y. Wang
+U-repa: aligning diffusion u-nets to vits.
+Note: arXiv preprint arXiv:2503.18414v3
+Cited by: Related Work.
+Tong et al. (2022)
+Z. Tong, Y. Song, J. Wang, and L. Wang
+Videomae: masked autoencoders are data-efficient learners for self-supervised video pre-training.
+Advances in neural information processing systems 35, pp. 10078–10093.
+Cited by: Related Work.
+Wan et al. (2025)
+T. Wan, A. Wang, B. Ai, B. Wen, C. Mao, C. Xie, D. Chen, F. Yu, H. Zhao, J. Yang, et al.
+Wan: open and advanced large-scale video generative models.
+arXiv preprint arXiv:2503.20314.
+Cited by: Introduction,
+Related Work,
+Evaluation.
+Wang et al. (2025a)
+C. Wang, C. Zhou, S. Gupta, Z. Lin, S. Jegelka, S. Bates, and T. Jaakkola
+Learning Diffusion Models with Flexible Representation Guidance.
+Note: arXiv preprint arXiv:2507.08980
+Cited by: Introduction,
+Related Work.
+Wang et al. (2025b)
+J. Wang, A. Ma, K. Cao, J. Zheng, Z. Zhang, J. Feng, S. Liu, Y. Ma, B. Cheng, D. Leng, and et al.
+Wisa: world simulator assistant for physics-aware text-to-video generation.
+Note: arXiv preprint arXiv:2503.08153
+Cited by: Related Work,
+Evaluation.
+Wang et al. (2023)
+L. Wang, B. Huang, Z. Zhao, Z. Tong, Y. He, Y. Wang, Y. Wang, and Y. Qiao
+Videomae v2: scaling video masked autoencoders with dual masking.
+In Proceedings of the IEEE/CVF conference on computer vision and pattern recognition,
+pp. 14549–14560.
+Cited by: Related Work,
+Stage 1: Learning Micro-Level Continuous Dynamics with a Neural ODE.,
+Physion evaluation setting.
+Wang and He (2025)
+R. Wang and K. He
+Diffuse and disperse: image generation with representation regularization.
+Note: arXiv preprint arXiv:2506.09027
+Cited by: Related Work.
+Wang et al. (2025c)
+Z. Wang, W. Zhao, Y. Zhou, Z. Li, Z. Liang, M. Shi, X. Zhao, P. Zhou, K. Zhang, Z. Wang, K. Wang, and Y. You
+REPA works until it doesn’t: early-stopped, holistic alignment supercharges diffusion training.
+arXiv preprint arXiv:2505.16792v1 [cs.CV].
+Cited by: Related Work.
+Wu et al. (2025)
+G. Wu, S. Zhang, R. Shi, S. Gao, Z. Chen, L. Wang, Z. Chen, H. Gao, Y. Tang, J. Yang, M. Cheng, and X. Li
+Representation entanglement for generation: training diffusion transformers is much easier than you think.
+Note: arXiv preprint arXiv:2507.01467
+Cited by: Related Work.
+Xie et al. (2025)
+T. Xie, Y. Zhao, Y. Jiang, and C. Jiang
+Physanimator: physics-guided generative cartoon animation.
+In Proceedings of the Computer Vision and Pattern Recognition Conference,
+pp. 10793–10804.
+Cited by: Related Work.
+Xie et al. (2024)
+T. Xie, Z. Zong, Y. Qiu, X. Li, Y. Feng, Y. Yang, and C. Jiang
+Physgaussian: physics-integrated 3d gaussians for generative dynamics.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition,
+pp. 4389–4398.
+Cited by: Related Work.
+Xue et al. (2025)
+Q. Xue, X. Yin, B. Yang, and W. Gao
+Phyt2v: llm-guided iterative self-refinement for physics-grounded text-to-video generation.
+In Proceedings of the Computer Vision and Pattern Recognition Conference,
+pp. 18826–18836.
+Cited by: Related Work.
+Yang et al. (2026)
+M. Yang, Z. Tan, B. Li, X. Yang, H. Chen, and H. Li
+DiverseDiT: towards diverse representation learning in diffusion transformers.
+arXiv preprint arXiv:2603.04239.
+Cited by: Related Work.
+Yang et al. (2025)
+Z. Yang, J. Teng, W. Zheng, M. Ding, S. Huang, J. Xu, Y. Yang, W. Hong, X. Zhang, G. Feng, D. Yin, Yuxuan.Zhang, W. Wang, Y. Cheng, B. Xu, X. Gu, Y. Dong, and J. Tang
+CogvideoX: text-to-video diffusion models with an expert transformer.
+In The Thirteenth International Conference on Learning Representations,
+Note: URL: https://openreview.net/forum?id=LQzN6TRFg9
+Cited by: Introduction,
+Related Work,
+Experimental Setup,
+User Study.
+Yu et al. (2025)
+S. Yu, S. Kwak, H. Jang, J. Jeong, J. Huang, J. Shin, and S. Xie
+Representation alignment for generation: training diffusion transformers is easier than you think.
+In The Thirteenth International Conference on Learning Representations,
+Note: URL: https://openreview.net/forum?id=DJSZGGZYVi
+Cited by: Introduction,
+Related Work,
+Preliminaries.
+Yuan et al. (2025)
+J. Yuan, F. Pizzati, F. Pinto, L. Kunze, I. Laptev, P. Newman, P. Torr, and D. De Martini
+Likephys: evaluating intuitive physics understanding in video diffusion models via likelihood preference.
+arXiv preprint arXiv:2510.11512.
+Cited by: Introduction.
+Zhan et al. (2025)
+Y. Zhan, X. Wang, H. Chen, T. Feng, W. Feng, R. Wang, G. Li, Q. Li, and W. Zhu
+PhyVLLM: physics-guided video language model with motion-appearance disentanglement.
+Note: arXiv preprint arXiv:2512.04532
+Cited by: Stage 1: Learning Micro-Level Continuous Dynamics with a Neural ODE..
+Zhang et al. (2024)
+T. Zhang, H. Yu, R. Wu, B. Y. Feng, C. Zheng, N. Snavely, J. Wu, and W. T. Freeman
+Physdreamer: physics-based interaction with 3d objects via video generation.
+In European Conference on Computer Vision,
+pp. 388–406.
+Cited by: Related Work.
+Zhang et al. (2025)
+X. Zhang, J. Liao, S. Zhang, F. Meng, X. Wan, J. Yan, and Y. Cheng
+Videorepa: learning physics for video generation through relational alignment with foundation models.
+In NeurIPS,
+Cited by: Introduction,
+Related Work,
+Preliminaries,
+Evaluation,
+User Study.
+Zheng et al. (2025)
+D. Zheng, Z. Huang, H. Liu, K. Zou, Y. He, F. Zhang, Y. Zhang, J. He, W. Zheng, Y. Qiao, and et al.
+Vbench-2.0: advancing video generation benchmark suite for intrinsic faithfulness.
+Note: arXiv preprint arXiv:2503.21755
+Cited by: Introduction.
+Appendix
+Mi@
+Ma@
+Ma Source
+VLM Embedding Layer
+SA
+PC
+8
+18
+Vision Encoder
+–
+64.2
+26.7
+8
+18
+LM Decoder
+0
+63.4
+27.3
+8
+18
+LM Decoder
+1
+63.1
+27.6
+8
+18
+LM Decoder
+15
+63.4
+28.2
+8
+18
+LM Decoder
+Final
+64.8
+31.7
+Table 6: Ablation study comparing VLM visual encoders and language decoders on VideoPhy. The results demonstrate that the hidden states of the language decoder, particularly those from the final layer, provide superior guidance, significantly outperforming representations derived solely from visual features.
+Figure 5: Ablation on the alignment weight λ\lambda in terms of the PC score on VideoPhy. Left: fixing λMacro=0.5\lambda_{\text{Macro}}=0.5 and varying λMicro\lambda_{\text{Micro}}; right: fixing λMicro=0.5\lambda_{\text{Micro}}=0.5 and varying λMacro\lambda_{\text{Macro}}.
+Additional ablation study
+To further analyze where the gains brought by the macro-level physical event teacher come from, we perform a finer-grained ablation on the source of its internal representations (Table 6). With the micro-level alignment layer fixed at layer 8 (Mi@=8=8) and the macro-level alignment layer fixed at layer 18 (Ma@=18=18), using only the output of the VLM vision encoder as macro-level supervision (Vision Encoder) yields a considerable improvement, but it is consistently weaker than aligning to the hidden states of the VLM language decoder (LM Decoder). As the selected decoder layer becomes deeper, the PC score generally increases, and the final-layer representation achieves the best results, which is consistent with the design in the main paper that adopts the visual tokens of the VLM’s final-layer hidden states as the macro-level alignment target. This pattern indicates that, compared with purely visual representations, higher-level decoder states, refined through instruction-guided multimodal reasoning, better encode object interactions, causal dependencies, and event-level physical commonsense. They therefore provide a stronger macro-level event supervision signal for the diffusion model, further promoting physical plausibility while improving semantic consistency.
+Effect of the alignment weight λ\lambda. We further examine the effect of the alignment weights on performance by separately varying the weights of the micro- and macro-level losses, λMicro\lambda_{\text{Micro}} and λMacro\lambda_{\text{Macro}}. As shown in Figure 5, λMicro=λMacro=0.5\lambda_{\text{Micro}}=\lambda_{\text{Macro}}=0.5 achieves the best balance between the original diffusion loss and the micro- and macro-level losses.
+Physion evaluation setting
+In this paper, in order to evaluate and validate the effectiveness of the features extracted by our Neural-ODE-based micro-level motion teacher for physical understanding, we use the Physion benchmark (Bear et al. 2021). The Physion benchmark provides realistic simulations of diverse physical scenes, in which objects are manipulated under different configurations to assess the ability of a model to perform various types of physical reasoning such as stability, rolling, and linking. We adopt its latest version, Physion v1.5 (Bear et al. 2021). Since Physion contains diverse physical phenomena, complex object dynamics, and realistic 3D simulations, it serves as a highly challenging benchmark.
+Our main goal is to show that the motion features learned under Neural ODE supervision have a stronger ability to understand the physical world than those learned with conventional optical flow supervision. To this end, we design a comparative experiment. Specifically, we first use a pretrained and frozen VideoMAEv2 (Wang et al. 2023) as the base video encoder, and then train a motion projection head under two different supervision schemes to disentangle dedicated motion representations from the mixed features of VideoMAEv2. The first scheme is our proposed Neural ODE based method, which performs self-supervised learning by predicting the continuous-time evolution of features. The second scheme follows the approach in MoAlign (Bhowmik et al. 2025) and uses optical flow prediction as the supervision signal. After feature extraction, we evaluate these motion features on the Object Contact Prediction (OCP) task in Physion. The OCP task requires the model to predict, given an initial context video, whether two objects will make contact in the future, which demands a strong implicit understanding of physical dynamics.
+We first use the two motion feature extractors trained with the above methods to extract motion features from the Physion test videos. From the twenty-four temporal dimensions available in each type of motion feature, we uniformly sample six temporal dimensions and use all spatial tokens within these temporal slices. The extracted motion features are then used to train a logistic regression classifier to perform the OCP task. We evaluate on four Physion subsets, link, roll, contain, and dominoes, and we report the prediction accuracy in Table 1 of the main text.
+Stage 1 Training Details
+To learn a micro-level motion representation that captures fine-grained, continuous-time dynamics, we build a self-supervised learning framework based on Neural Ordinary Differential Equations (Neural ODEs), corresponding to Stage 1 in the main paper. The input video is first resized to a resolution of 160×240160\times 240 and truncated to 4949 frames. Then, we use a pretrained and frozen VideoMAEv2 encoder 𝒱\mathcal{V} to extract spatiotemporal token-level features with dimension Dv=768D_{v}=768 from the input video, and we reshape them into a feature sequence of shape [B,768,24,H′,W′][B,768,24,H^{\prime},W^{\prime}]. After that, we compress the features with a lightweight temporal projection head Φψ\Phi_{\psi}. Specifically, the module consists of two causal Conv1D layers along the temporal axis, with kernel size 33 and padding only on the left to preserve temporal causality. The first layer compresses the channel dimension from 768768 to 256256 and applies a GELU activation; the second layer further compresses the channel dimension to Dm=128D_{m}=128, thereby mapping the encoder output into a 128128-dimensional motion subspace and producing features fmicrof_{\text{micro}} of shape [B,128,24,H′,W′][B,128,24,H^{\prime},W^{\prime}].
+Based on this, we use a Neural ODE module to characterize the continuous evolution of the motion features over time within the motion subspace. Specifically, we take the temporal axis as the integration axis and treat the feature vectors in the motion subspace as states evolving over time, whose variation is described by a feedforward network parameterizing the dynamics equation d​z/d​t=ℱθ​(z,t)\mathrm{d}z/\mathrm{d}t=\mathcal{F}_{\theta}(z,t), implemented as an MLP with two linear layers and a GELU activation in between. We use the Dormand–Prince (Dopri5) numerical solver ODESolve⁡(⋅)\mathrm{ODESolve}(\cdot) to integrate the resulting differential equation. During training, we adopt a self-supervised sliding-window prediction strategy: at each time step tt, we take the current motion features fmicro(t)f_{\text{micro}}^{(t)} as the initial state and solve the Neural ODE to predict the features f^micro(t+τ)\hat{f}_{\text{micro}}^{(t+\tau)} at the next N=4N=4 temporal offsets τ=1,…,N\tau=1,\dots,N, and match them with the ground-truth motion features extracted from the same video at the corresponding future times, forming the self-supervised feature prediction objective ℒphys\mathcal{L}_{\text{phys}}. Minimizing this objective forces the projection head and the dynamics network to jointly learn the underlying continuous dynamics in videos, yielding the motion representation FMicroF_{\text{Micro}} used for micro-level alignment in Stage 2. This stage is trained with the AdamW optimizer using a learning rate of 1×10−41\times 10^{-4} and a batch size of 3232, and it runs for 11 epoch. Training is performed on four NVIDIA H20 GPUs, each with 9696GB of memory. In Stage 2, both the VideoMAEv2 encoder and this motion projection head are frozen and serve only as the micro-level dynamics teacher to provide supervision targets.
+Stage 2 Training Details
+In the second stage, we fully fine-tune the pretrained CogVideoX-2B model and inject the complementary knowledge of the micro-level dynamics teacher and the macro-level physical event teacher into different depths of the diffusion backbone through hierarchical alignment. The micro-level dynamics teacher comes from Stage 1, while the macro-level physical event teacher is a pretrained, frozen, and instruction-prompted Qwen2.5-VL 7B model; we use a system prompt to guide it to focus on object interactions, causal dependencies, and event-level physical commonsense, and the complete prompt is provided in Figure 6. Following the design in the main paper, we attach two independent lightweight MLP projection heads to the MM-DiT backbone (corresponding to PiP_{i} and PjP_{j} in the main paper). The micro-level alignment head is connected to the 88th MM-DiT layer and maps the 19201920-dimensional features into the Dm=128D_{m}=128-dimensional motion subspace; the macro-level alignment head is connected to the 1818th MM-DiT layer and maps the features into a Ds=3584D_{s}=3584-dimensional event representation space aligned with the hidden states of Qwen2.5-VL.
+Since the student and teacher features differ in spatiotemporal resolution, we apply a unified resolution alignment procedure to the student features before computing the alignment losses. Along the temporal dimension, we upsample the student features with trilinear interpolation so that they match the frame rate of the teacher features. Along the spatial dimensions, we downsample the student features with a 3×33\times 3 convolution of stride 33 to match the spatial resolution of the teacher features.
+During training, we freeze the Qwen2.5-VL 7B macro-level physical event teacher, the VideoMAEv2 encoder, and the motion projection head Φψ\Phi_{\psi} learned in Stage 1, and optimize only the CogVideoX backbone transformer and the two alignment projection heads. Both alignment projection heads are implemented as single-layer MLPs with SiLU activation. The loss weights are set to λMicro=λMacro=0.5\lambda_{\mathrm{Micro}}=\lambda_{\mathrm{Macro}}=0.5, consistent with the main paper. In the TRD loss, we use a margin parameter m=0.1m=0.1 and clamp loss values below this margin to 00. The fine-tuning stage uses the AdamW optimizer with a learning rate of 2×10−62\times 10^{-6} and a batch size of 3232. Training is conducted on four NVIDIA H20 GPUs.
+Figure 6: System prompt used to guide the macro-level physical event teacher (Qwen2.5-VL) during alignment.
+Transfer to other backbone models. To verify the generalization ability and model-agnostic nature of MiMaAlign, we further transfer it to two open-source T2V backbones with different scales and architectures, namely CogVideoX-5B and Wan2.1-1.3B. For both models, we use LoRA for efficient fine-tuning over 10001000 steps on 3232K OpenVid videos. Unless otherwise specified, the teacher settings, alignment losses, data split, and most training hyperparameters remain the same as those used for CogVideoX-2B.
+By default, micro-level dynamics alignment is applied at the 88th layer and macro-level event alignment at the 1818th layer. For LoRA fine-tuning on CogVideoX-5B, we set the learning rate to 1×10−41\times 10^{-4}, the LoRA rank to 128128, and alpha to 6464. For Wan2.1-1.3B, we set the learning rate to 2×10−62\times 10^{-6}, the LoRA rank to 44, and alpha to 44. All experiments are conducted on four NVIDIA H20 GPUs with a total batch size of 3232.
+User Study
+To complement the automatic metrics from a human perspective, we conduct a blind user study. Participants watch 2525 videos generated by four models from augmented prompts sampled from a mixed set of VideoPhy (Bansal et al. 2025a) and VideoPhy2 (Bansal et al. 2025b). We conduct pairwise comparisons between MiMaAlign and CogVideoX-2B (Yang et al. 2025), VideoREPA (Zhang et al. 2025), and MoAlign (Bhowmik et al. 2025), where all compared methods are built on the CogVideoX-2B backbone. We adopt the Good–Same–Bad (GSB) (Gao et al. 2025) protocol: for each video pair, participants, without knowing which model each video comes from, judge which video is better according to the following two criteria, or declare the two similar (Tie).
+•
+Semantic Adherence (SA): Which video better aligns with the text prompt?
+•
+Physical Commonsense (PC): Which video appears more physically realistic (e.g., regarding causality, object motion, fluid dynamics)?
+More qualitative results
+In this section, we present more video generation results of MiMaAlign. Figure 7 directly compares MiMaAlign with the CogVideoX-2B baseline, VideoREPA, and MoAlign on the CogVideoX-2B backbone, while Figures 8 and 9 show the improvements of MiMaAlign over the CogVideoX-5B and Wan2.1-1.3B baselines, respectively. These comparisons further demonstrate that our method enhances the physical commonsense of generated videos across backbones of different scales and architectures. In addition, to further showcase its capability, we present in Figures 10, 11, and 12 more videos generated by MiMaAlign based on CogVideoX-2B, CogVideoX-5B, and Wan2.1-1.3B, respectively, which exhibit strong physical plausibility. Red rectangles in the figures mark phenomena that violate physical commonsense for easier identification.
+Figure 7: Qualitative comparison of MiMaAlign against the CogVideoX-2B baseline, VideoREPA, and MoAlign, all built on the CogVideoX-2B backbone.
+Figure 8: Qualitative comparison. The first row shows the outputs of CogVideoX-5B, and the second row presents the results of our MiMaAlign.
+Figure 9: Qualitative comparison. The first row shows the outputs of Wan2.1-1.3B, and the second row presents the results of our MiMaAlign.
+Figure 10: Qualitative generation results of MiMaAlign based on CogVideoX-2B.
+Figure 11: Qualitative generation results of MiMaAlign based on CogVideoX-5B.
+Figure 12: Qualitative generation results of MiMaAlign based on Wan2.1-1.3B.
+Text prompts used for generation
+In this section, Figures 13 and 14 provide the complete text prompts used to generate the videos for the qualitative comparisons.
+Figure 13: Upsampled Detailed Prompts for Video Data Generation.
+Figure 14: Upsampled Detailed Prompts for Video Data Generation.
+Experimental support, please
+view the build logs
+for errors. Generated by
+L
+A
+T
+E
+xml
+.
+Instructions for reporting errors
+We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile
+support. To report errors in the HTML that will help us improve conversion and rendering, choose any of the
+methods listed below:
+Click the "Report Issue" (
+) button, located in the page header.
+Tip: You can select the relevant text first, to include it in your report.
+Our team has already identified the following issues. We appreciate your time reviewing and reporting rendering errors we
+may not have found yet. Your efforts will help us improve the HTML versions for all readers, because disability
+should not be a barrier to accessing research. Thank you for your continued support in championing open access for
+all.
+Have a free development cycle? Help support accessibility at arXiv! Our collaborators at LaTeXML maintain a list of packages that need conversion, and welcome developer contributions.
+We gratefully acknowledge support from
+our major funders,
+member institutions, ,
+and all contributors.
+About
+·
+Help
+·
+Contact
+·
+Subscribe
+·
+Copyright
+·
+Privacy
+·
+Accessibility
+·
+Operational Status (opens in new tab)
+Major funding support from

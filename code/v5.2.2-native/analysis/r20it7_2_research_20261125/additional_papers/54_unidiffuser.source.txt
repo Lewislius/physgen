@@ -1,0 +1,811 @@
+Source: https://arxiv.org/html/2303.06555
+
+One Transformer Fits All Distributions in Multi-Modal Diffusion at Scale
+Report GitHub Issue
+×
+Title:
+Content selection saved. Describe the issue below:
+Description:
+Submit without GitHub
+Submit in GitHub
+arXiv is now an independent nonprofit!
+Learn more
+×
+Back to arXiv
+Why HTML?
+Report Issue
+Back to Abstract
+Download PDF
+Abstract
+1 Introduction
+2 Background
+3 Method
+3.1 UniDiffuser: One Diffusion Fits All Distributions
+3.2 Classifier-Free Guidance for Free
+4 UniDiffuser on Images and Texts
+4.1 Encoding Images and Texts into Latent Space
+4.2 Transformer as Joint Noise Prediction Network
+5 Related Work
+6 Experiments
+6.1 Setup
+6.2 Main Results
+6.3 Data Variation and Gibbs Sampling
+6.4 Interpolation between Two Images in the Wild
+7 Conclusion
+References
+A More Examples
+B The Training and Sampling Algorithms
+C Summary of Classifier-Free Guidance Models
+D Details of the U-ViT
+E Details of the GPT-2 Text Decoders
+F The Interpolation Algorithm
+G Comparison of Examples
+H Efficiency Comparison
+I Licences
+License: arXiv.org perpetual non-exclusive license
+arXiv:2303.06555v2 [cs.LG] 30 May 2023
+One Transformer Fits All Distributions in Multi-Modal Diffusion at Scale
+Fan Bao
+Affiliation: Dept. of Comp. Sci. & Tech., Institute for AI, Tsinghua-Huawei Joint Center for AI, BNRist Center, State Key Lab for Intell. Tech. & Sys., Tsinghua University
+Affiliation: ShengShu, Beijing, China
+Shen Nie
+Affiliation: Gaoling School of AI, Renmin University of China; Beijing Key Lab of Big Data Management and Analysis Methods, Beijing, China
+Affiliation: ShengShu, Beijing, China
+Kaiwen Xue
+Affiliation: Gaoling School of AI, Renmin University of China; Beijing Key Lab of Big Data Management and Analysis Methods, Beijing, China
+Affiliation: ShengShu, Beijing, China
+Chongxuan Li
+Affiliation: Gaoling School of AI, Renmin University of China; Beijing Key Lab of Big Data Management and Analysis Methods, Beijing, China
+Shi Pu
+Affiliation: Dept. of Comp. Sci. & Tech., Institute for AI, Tsinghua-Huawei Joint Center for AI, BNRist Center, State Key Lab for Intell. Tech. & Sys., Tsinghua University
+Affiliation: ShengShu, Beijing, China
+Yaole Wang
+Affiliation: Dept. of Comp. Sci. & Tech., Institute for AI, Tsinghua-Huawei Joint Center for AI, BNRist Center, State Key Lab for Intell. Tech. & Sys., Tsinghua University
+Gang Yue
+Affiliation: Dept. of Comp. Sci. & Tech., Institute for AI, Tsinghua-Huawei Joint Center for AI, BNRist Center, State Key Lab for Intell. Tech. & Sys., Tsinghua University
+Affiliation: ShengShu, Beijing, China
+Yue Cao
+Affiliation: Beijing Academy of Artificial Intelligence
+Hang Su
+Affiliation: Dept. of Comp. Sci. & Tech., Institute for AI, Tsinghua-Huawei Joint Center for AI, BNRist Center, State Key Lab for Intell. Tech. & Sys., Tsinghua University
+Affiliation: Pazhou Laboratory (Huangpu), Guangzhou, China
+Jun Zhu
+Affiliation: Dept. of Comp. Sci. & Tech., Institute for AI, Tsinghua-Huawei Joint Center for AI, BNRist Center, State Key Lab for Intell. Tech. & Sys., Tsinghua University
+Affiliation: ShengShu, Beijing, China
+Affiliation: Pazhou Laboratory (Huangpu), Guangzhou, China
+Correspondence to: dcszj@tsinghua.edu.cn
+Abstract
+This paper proposes a unified diffusion framework (dubbed UniDiffuser) to fit all distributions
+relevant to a set of multi-modal data in one model.
+Our key insight is – learning diffusion models for marginal, conditional, and joint distributions can be unified as predicting the noise in the perturbed data, where the perturbation levels (i.e. timesteps) can be different for different modalities. Inspired by the unified view, UniDiffuser learns all distributions simultaneously with a minimal modification to the original diffusion model – perturbs data in all modalities instead of a single modality, inputs individual timesteps in different modalities, and predicts the noise of all modalities instead of a single modality. UniDiffuser is parameterized by a transformer for diffusion models to handle input types of different modalities.
+Implemented on large-scale paired image-text data,
+UniDiffuser is able to perform image, text, text-to-image, image-to-text, and image-text pair generation by setting proper timesteps without additional overhead. In particular, UniDiffuser is able to produce perceptually realistic samples in all tasks and its quantitative results (e.g., the FID and CLIP score) are not only superior to existing general-purpose models but also comparable to the bespoken models (e.g., Stable Diffusion and DALL⋅\cdotE 2) in representative tasks (e.g., text-to-image generation). Our code is available at https://github.com/thu-ml/unidiffuser.
+Keywords: Machine Learning, ICML
+1 Introduction
+Recently, we are witnessing a content-creation revolution driven by the rapid advances of generative modeling on multi-modal data.
+In particular, diffusion models (Sohl-Dickstein et al., 2015; Ho et al., 2020; Song et al., 2021c) have shown an incredible ability to create high-fidelity and diverse data (Ramesh et al., 2022; Saharia et al., 2022; Rombach et al., 2022; Ho et al., 2022a; Popov et al., 2021),
+whose content aligns well with the input text condition.
+However, these generative models are designed as bespoke systems, which only allow a single task.
+Actually, humans can generate various multi-modal content simultaneously, with arbitrary conditioning types.
+For example, artists can create paintings conditioned on texts, scenes, or just imagination and employ language ability to generate the caption of a photo.
+Toward a general generative system on multi-modal data, a unified training framework that can cover all types of multi-modal generative tasks (see Figure 1)
+is one of the fundamental components.
+Figure 1: UniDiffuser handles various tasks by fitting all distributions with one transformer. (a-e) UniDiffuser can directly perform joint generation, conditional generation, and unconditional generation. (f-g) Image variation and text variation are direct applications by leveraging two conditional distributions modeled by UniDiffuser. (h) Furthermore, UniDiffuser can perform blocked Gibbs sampling to see how images and texts are translated to each other. (i) UniDiffuser can also perform interpolation between two images in the wild.
+The task is solved by fitting a corresponding distribution in the view of probabilistic modeling. For instance, text-to-image generation can be formulated as learning the conditional distribution p⁡(Image|Text)p(\textrm{Image}|\textrm{Text}).
+A classical way to fit all relevant distributions is implicit – it first learns the joint distribution and then infers the marginal and conditional distributions by additional procedures (e.g., Markov Chain Monte Carlo (Srivastava & Salakhutdinov, 2012)), which is unaffordable on large-scale multi-modal data (Schuhmann et al., 2022).
+In contrast, this paper presents a diffusion-based framework (dubbed UniDiffuser) that explicitly fits all relevant distributions in one model without introducing additional training or inference overhead.
+Our key insight is – learning diffusion models for all distributions can be unified as predicting the noise in the perturbed data, where the perturbation levels (i.e. timesteps) can be different for different modalities. For instance, a zero level indicates conditional generation given the corresponding modality, and a maximum level indicates unconditional generation of other modalities by ignoring the corresponding modality. Inspired by the unified view, UniDiffuser learns all distributions simultaneously with a minimal modification to the original diffusion model (Ho et al., 2020) (see Figure 2) – perturbs data in all modalities instead of a single modality, inputs individual timesteps in different modalities, and predicts the noise of all modalities instead of a single modality.
+Naturally, UniDiffuser is able to perform all kinds of generation (see Figure 1) in the same way as bespoken diffusion models.
+Moreover, UniDiffuser can perform the classifier-free guidance (Ho & Salimans, 2021) for free to improve the sample quality in both conditional and joint generation because UniDiffuser already models marginal distributions.
+Besides the probabilistic modeling framework, a unified architecture that can handle input types of different modalities is another fundamental component in a general generative system. Notably, the emergence of Transformer (Vaswani et al., 2017; Dosovitskiy et al., 2021) and its applications on generative modeling (Bao et al., 2023a) provide a promising solution to capture interactions between modalities. Naturally, UniDiffuser employs a transformer-based backbone.
+We implement UniDiffuser in the latent space (Rombach et al., 2022) with an additional CLIP encoder (Radford et al., 2021) for images and GPT-2 (Radford et al., 2019) decoder for texts on large-scale image-text data (Schuhmann et al., 2022).
+UniDiffuser is able to perform image, text, text-to-image, image-to-text, and image-text pair generation by setting proper timesteps without additional overhead. In particular, UniDiffuser is able to produce perceptually realistic samples in all tasks and its quantitative results (e.g., the FID and CLIP score) are not only superior to existing general-purpose models but also comparable to the corresponding bespoken models (e.g., Stable Diffusion and DALL⋅\cdotE 2) in representative tasks (e.g., text-to-image generation).
+Figure 2: Comparison with bespoken diffusers. UniDiffuser fits all distributions simultaneously with a minimal modification of Ho et al. (2020). In particular, it degenerates to bespoken diffusion models by setting the timesteps (or noise levels) properly.
+2 Background
+Diffusion models (Sohl-Dickstein et al., 2015; Ho et al., 2020) perturb the data by gradually injecting noise to data 𝒙0∼q⁡(𝒙0){\bm{x}}_{0}\sim q({\bm{x}}_{0}), which is formalized by a Markov chain:
+q(𝒙1:T|𝒙0)=∏t=1Tq(𝒙t|𝒙t−1),\displaystyle q({\bm{x}}_{1:T}|{\bm{x}}_{0})=\prod\limits_{t=1}^{T}q({\bm{x}}_{t}|{\bm{x}}_{t-1}),
+q⁡(𝒙t|𝒙t−1)=𝒩⁡(𝒙t|αt​𝒙t−1,βt​𝑰),\displaystyle q({\bm{x}}_{t}|{\bm{x}}_{t-1})={\mathcal{N}}({\bm{x}}_{t}|\sqrt{\alpha_{t}}{\bm{x}}_{t-1},\beta_{t}{\bm{I}}),
+where βt\beta_{t} is the noise schedule and αt=1−βt\alpha_{t}=1-\beta_{t}.
+The data can be generated by reversing this process, where the reverse transition q⁡(𝒙t−1|𝒙t)q({\bm{x}}_{t-1}|{\bm{x}}_{t}) is approximated by a Gaussian model p⁡(𝒙t−1|𝒙t)=𝒩⁡(𝒙t−1|𝝁t​(𝒙t),σt2​𝑰)p({\bm{x}}_{t-1}|{\bm{x}}_{t})={\mathcal{N}}({\bm{x}}_{t-1}|{\bm{\mu}}_{t}({\bm{x}}_{t}),\sigma_{t}^{2}{\bm{I}}). As shown by Bao et al. (2022b), the optimal mean under maximal likelihood estimation is
+𝝁t∗​(𝒙t)=1αt​(𝒙t−βt1−α¯t​𝔼​[ϵx|𝒙t]),\displaystyle{\bm{\mu}}_{t}^{*}({\bm{x}}_{t})=\frac{1}{\sqrt{\alpha_{t}}}\left({\bm{x}}_{t}-\frac{\beta_{t}}{\sqrt{1-\overline{\alpha}_{t}}}\mathbb{E}[{\bm{\epsilon}}^{x}|{\bm{x}}_{t}]\right),
+(1)
+where α¯t=∏i=1tαi\overline{\alpha}_{t}=\prod_{i=1}^{t}\alpha_{i} and ϵx{\bm{\epsilon}}^{x} is the standard Gaussian noise injected to 𝒙t{\bm{x}}_{t}. To estimate the conditional expectation 𝔼⁡[ϵx|𝒙t]\mathbb{E}[{\bm{\epsilon}}^{x}|{\bm{x}}_{t}], a noise prediction network ϵ𝜽​(𝒙t,t){\bm{\epsilon}}_{\bm{\theta}}({\bm{x}}_{t},t) is adopted to minimize the regression loss as follows:
+min𝜽⁡𝔼t,𝒙0,ϵx​‖ϵx−ϵ𝜽​(𝒙t,t)‖22,\displaystyle\min\limits_{\bm{\theta}}\mathbb{E}_{t,{\bm{x}}_{0},{\bm{\epsilon}}^{x}}\|{\bm{\epsilon}}^{x}-{\bm{\epsilon}}_{\bm{\theta}}({\bm{x}}_{t},t)\|_{2}^{2},
+(2)
+where tt is uniformly sampled from {1,2,…,T}\{1,2,\dots,T\} and 𝒙t=α¯t​𝒙0+1−α¯t​ϵx{\bm{x}}_{t}=\sqrt{\overline{\alpha}_{t}}{\bm{x}}_{0}+\sqrt{1-\overline{\alpha}_{t}}{\bm{\epsilon}}^{x}. According to the property of the l2l_{2} regression loss, the optimal noise prediction network satisfies ϵ𝜽∗​(𝒙t,t)=𝔼⁡[ϵx|𝒙t]{\bm{\epsilon}}_{{\bm{\theta}}^{*}}({\bm{x}}_{t},t)=\mathbb{E}[{\bm{\epsilon}}^{x}|{\bm{x}}_{t}]. Since Eq. (2) is also equivalent to the denoising score matching loss (Vincent, 2011), the optimal noise prediction network also satisfies ϵ𝜽∗(𝒙t,t)=−β¯t∇logq(𝒙t){\bm{\epsilon}}_{{\bm{\theta}}^{*}}({\bm{x}}_{t},t)=-\sqrt{\overline{\beta}_{t}}\nabla\log q({\bm{x}}_{t}), where q⁡(𝒙t)q({\bm{x}}_{t}) is the distribution of the perturbed data at timestep tt.
+Conditional generation with diffusion models. In the case of conditional generation, we have paired data (𝒙0,𝒚0)∼q⁡(𝒙0,𝒚0)({\bm{x}}_{0},{\bm{y}}_{0})\sim q({\bm{x}}_{0},{\bm{y}}_{0}), and we want to model the conditional data distribution q⁡(𝒙0|𝒚0)q({\bm{x}}_{0}|{\bm{y}}_{0}). The Gaussian model of the reverse process conditioned on 𝒚0{\bm{y}}_{0} is p⁡(𝒙t−1|𝒙t,𝒚0)=𝒩⁡(𝒙t−1|𝝁t​(𝒙t,𝒚0),σt2​𝑰)p({\bm{x}}_{t-1}|{\bm{x}}_{t},{\bm{y}}_{0})={\mathcal{N}}({\bm{x}}_{t-1}|{\bm{\mu}}_{t}({\bm{x}}_{t},{\bm{y}}_{0}),\sigma_{t}^{2}{\bm{I}}). Similarly to Eq. (1), the optimal mean under maximal likelihood estimation is
+𝝁t∗(𝒙t,𝒚0)=1αt(𝒙t−βt1−α¯t𝔼[ϵx|𝒙t,𝒚0]).\displaystyle{\bm{\mu}}_{t}^{*}({\bm{x}}_{t},{\bm{y}}_{0})=\frac{1}{\sqrt{\alpha_{t}}}\left({\bm{x}}_{t}-\frac{\beta_{t}}{\sqrt{1-\overline{\alpha}_{t}}}\mathbb{E}[{\bm{\epsilon}}^{x}|{\bm{x}}_{t},{\bm{y}}_{0}]\right).
+(3)
+To estimate 𝔼[ϵx|𝒙t,𝒚0]\mathbb{E}[{\bm{\epsilon}}^{x}|{\bm{x}}_{t},{\bm{y}}_{0}], a noise prediction network conditioned on 𝒚0{\bm{y}}_{0} is adopted to minimize the regression loss
+min𝜽⁡𝔼t,𝒙0,𝒚0,ϵx​‖ϵx−ϵ𝜽​(𝒙t,𝒚0,t)‖22.\displaystyle\min\limits_{\bm{\theta}}\mathbb{E}_{t,{\bm{x}}_{0},{\bm{y}}_{0},{\bm{\epsilon}}^{x}}\|{\bm{\epsilon}}^{x}-{\bm{\epsilon}}_{\bm{\theta}}({\bm{x}}_{t},{\bm{y}}_{0},t)\|_{2}^{2}.
+Classifier-free guidance (CFG) (Ho & Salimans, 2021) is proposed to improve the sample quality of a conditional diffusion model. Specifically, it samples by linearly combining a conditional model and an unconditional one:
+ϵ^𝜽​(𝒙t,𝒚0,t)=(1+s)​ϵ𝜽​(𝒙t,𝒚0,t)−s​ϵ𝜽​(𝒙t,t),\displaystyle\hat{{\bm{\epsilon}}}_{\bm{\theta}}({\bm{x}}_{t},{\bm{y}}_{0},t)=(1+s){\bm{\epsilon}}_{\bm{\theta}}({\bm{x}}_{t},{\bm{y}}_{0},t)-s{\bm{\epsilon}}_{\bm{\theta}}({\bm{x}}_{t},t),
+(4)
+where ss is the guidance scale.
+The conditional and unconditional models share parameters by introducing a null token ∅\varnothing, i.e., ϵ𝜽​(𝒙t,t)=ϵ𝜽​(𝒙t,𝒚0=∅,t){\bm{\epsilon}}_{\bm{\theta}}({\bm{x}}_{t},t)={\bm{\epsilon}}_{\bm{\theta}}({\bm{x}}_{t},{\bm{y}}_{0}=\varnothing,t).
+3 Method
+Section 3.1 presents UniDiffuser, a single diffusion model to capture the marginal, conditional, and joint distributions determined by multi-modal data simultaneously. Section 3.2 demonstrates how to perform classifier-free guidance (CFG) for free in conditional and joint sampling of UniDiffuser. For simplicity, we focus on two-modal data in this paper but UniDiffuser can be easily extended to more modalities.
+3.1 UniDiffuser: One Diffusion Fits All Distributions
+Formally, suppose we have two modalities of data sampled from distribution q⁡(𝒙0,𝒚0)q({\bm{x}}_{0},{\bm{y}}_{0}). We aim to design a diffusion-based model that is able to capture all relevant distributions determined by q⁡(𝒙0,𝒚0)q({\bm{x}}_{0},{\bm{y}}_{0}), i.e., the marginal distributions q⁡(𝒙0)q({\bm{x}}_{0}) and q⁡(𝒚0)q({\bm{y}}_{0}), the conditional distributions q⁡(𝒙0|𝒚0)q({\bm{x}}_{0}|{\bm{y}}_{0}) and q⁡(𝒚0|𝒙0)q({\bm{y}}_{0}|{\bm{x}}_{0}), and the joint distribution q⁡(𝒙0,𝒚0)q({\bm{x}}_{0},{\bm{y}}_{0}).
+We notice that learning a distribution with diffusion models is equivalent to estimating a conditional expectation over the noise. In particular, modeling the marginal distribution q⁡(𝒙0)q({\bm{x}}_{0}) is equivalent to estimating the conditional expectation of the noise injected to 𝒙t{\bm{x}}_{t}, i.e., 𝔼⁡[ϵx|𝒙t]\mathbb{E}[{\bm{\epsilon}}^{x}|{\bm{x}}_{t}], according to Eq. (1).
+Similarly, the key quantities to be estimated in modeling the conditional distribution q⁡(𝒙0|𝒚0)q({\bm{x}}_{0}|{\bm{y}}_{0}) and the joint distribution q⁡(𝒙0,𝒚0)q({\bm{x}}_{0},{\bm{y}}_{0}) are 𝔼[ϵx|𝒙t,𝒚0]\mathbb{E}[{\bm{\epsilon}}^{x}|{\bm{x}}_{t},{\bm{y}}_{0}] (see Eq. (3)) and 𝔼[ϵx,ϵy|𝒙t,𝒚t]\mathbb{E}[{\bm{\epsilon}}^{x},{\bm{\epsilon}}^{y}|{\bm{x}}_{t},{\bm{y}}_{t}] respectively.
+A key observation is that all above conditional expectations can be unified in the general form of 𝔼[ϵx,ϵy|𝒙tx,𝒚ty]\mathbb{E}[{\bm{\epsilon}}^{x},{\bm{\epsilon}}^{y}|{\bm{x}}_{t^{x}},{\bm{y}}_{t^{y}}], where txt^{x} and tyt^{y} are two timesteps that can be different,
+and 𝒙tx{\bm{x}}_{t^{x}} and 𝒚ty{\bm{y}}_{t^{y}} are the corresponding perturbed data.
+In particular, a maximum timestep TT means marginalizing it. Namely, by setting ty=Tt^{y}=T, we have 𝔼[ϵx|𝒙tx,𝒚T]≈𝔼[ϵx|𝒙tx]\mathbb{E}[{\bm{\epsilon}}^{x}|{\bm{x}}_{t^{x}},{\bm{y}}_{T}]\approx\mathbb{E}[{\bm{\epsilon}}^{x}|{\bm{x}}_{t^{x}}]11
+1
+There is a negligible gap between 𝒚T{\bm{y}}_{T} and the standard Gaussian noise ϵy{\bm{\epsilon}}^{y} for a large TT (e.g., 1000 by default (Ho et al., 2020))., which corresponds to the marginal distribution q⁡(𝒙0)q({\bm{x}}_{0}). Similarly, a zero timestep means conditioning on the corresponding modality and a tied timestep means sampling two modalities jointly. Formally, 𝔼[ϵx|𝒙tx,𝒚0]\mathbb{E}[{\bm{\epsilon}}^{x}|{\bm{x}}_{t^{x}},{\bm{y}}_{0}] corresponds to the conditional distribution q⁡(𝒙0|𝒚0)q({\bm{x}}_{0}|{\bm{y}}_{0}) by setting ty=0t^{y}=0 and 𝔼[ϵx,ϵy|𝒙t,𝒚t]\mathbb{E}[{\bm{\epsilon}}^{x},{\bm{\epsilon}}^{y}|{\bm{x}}_{t},{\bm{y}}_{t}] corresponds to the joint distribution q⁡(𝒙0,𝒚0)q({\bm{x}}_{0},{\bm{y}}_{0}) by setting tx=ty=tt^{x}=t^{y}=t.
+Moreover, we can characterize
+q⁡(𝒙0|𝒚ty)q({\bm{x}}_{0}|{\bm{y}}_{t^{y}}) and
+q⁡(𝒚0|𝒙tx)q({\bm{y}}_{0}|{\bm{x}}_{t^{x}}) for all tyt^{y} and txt^{x} and generate data conditioned on noisy input,
+by estimating 𝔼[ϵx,ϵy|𝒙tx,𝒚ty]\mathbb{E}[{\bm{\epsilon}}^{x},{\bm{\epsilon}}^{y}|{\bm{x}}_{t^{x}},{\bm{y}}_{t^{y}}] in general.
+Inspired by the unified view, we learn 𝔼[ϵx,ϵy|𝒙tx,𝒚ty]\mathbb{E}[{\bm{\epsilon}}^{x},{\bm{\epsilon}}^{y}|{\bm{x}}_{t^{x}},{\bm{y}}_{t^{y}}] for all 0≤tx,ty≤T0\leq t^{x},t^{y}\leq T to model all relevant distributions determined by q⁡(𝒙0,𝒚0)q({\bm{x}}_{0},{\bm{y}}_{0}). Specifically, we employ a joint noise prediction network22
+2
+UniDiffuser can be easily reparameterized to data prediction or velocity prediction (Salimans & Ho, 2022) as well. ϵ𝜽​(𝒙tx,𝒚ty,tx,ty){\bm{\epsilon}}_{\bm{\theta}}({\bm{x}}_{t^{x}},{\bm{y}}_{t^{y}},t^{x},t^{y}) to predict the noise injected to 𝒙tx{\bm{x}}_{t^{x}} and 𝒚ty{\bm{y}}_{t^{y}} together by minimizing the following regression loss similarly to Ho et al. (2020):
+𝔼𝒙0,𝒚0,ϵx,ϵy,tx,ty​‖ϵ𝜽​(𝒙tx,𝒚ty,tx,ty)−[ϵx,ϵy]‖22,\displaystyle\mathbb{E}_{{\bm{x}}_{0},{\bm{y}}_{0},{\bm{\epsilon}}^{x},{\bm{\epsilon}}^{y},t^{x},t^{y}}\|{\bm{\epsilon}}_{\bm{\theta}}({\bm{x}}_{t^{x}},{\bm{y}}_{t^{y}},t^{x},t^{y})-[{\bm{\epsilon}}^{x},{\bm{\epsilon}}^{y}]\|_{2}^{2},
+(5)
+where (𝒙0,𝒚0)({\bm{x}}_{0},{\bm{y}}_{0}) is a random data point, [,][,] denotes concatenation, ϵx{\bm{\epsilon}}^{x} and ϵy{\bm{\epsilon}}^{y} are sampled from standard Gaussian distributions, and txt^{x} and tyt^{y} are uniformly sampled from {1,2,…,T}\{1,2,\dots,T\} independently. We call our method UniDiffuser because it captures multiple distributions in a unified way.
+We present the training algorithm in Appendix B.
+The objective in Eq. (5) is as simple as the original DDPM in Eq. (2). Besides, for a single update of parameters, UniDiffuser only requires a single forward-backward calculation for multiple tasks (i.e., distributions), which is as efficient as the original DDPM. Although the gradient estimate of UniDiffuser has a slightly higher variance than the original DDPM due to two independent timesteps, we do not observe that UniDiffuser suffers from slower convergence.
+UniDiffuser attempts to fit all distributions by one joint noise prediction network, requiring that the backbone can handle the mutual interaction between modalities and is scalable for large-scale data and multiple tasks. Inspired by the excellent performance of transformers on multi-modal representation learning at scale (Kim et al., 2021; Wang et al., 2022), we employ a transformer-based network in UniDiffuser, as detailed in Section 4.2.
+Given a single joint noise prediction network, UniDiffuser can perform unconditional, conditional, and joint sampling according to a certain sampler (see Appendix B for the sampling algorithm). Notably, by setting the timesteps properly, the inference procedure of UniDiffuser is the same as the bespoken models. In comparison, learning a single joint distribution (Srivastava & Salakhutdinov, 2012; Hu et al., 2022) over multi-modal data requires additional procedures (e.g., Markov Chain Monte Carlo) to sample from the marginal or conditional distributions, which is unaffordable on large-scale multi-modal data (Schuhmann et al., 2022).
+3.2 Classifier-Free Guidance for Free
+Figure 3: Effects of CFG. UniDiffuser employs CFG for free in joint and conditional sampling, improving the sample quality and image-text alignment with a large scale of around 6.
+Classifier-free guidance (CFG) (Ho & Salimans, 2021) combines a conditional and an unconditional model linearly during sampling (see Eq. (4)). It is simple yet effective to improve the sample quality and image-text alignment in diffusion models. Notably, CFG is directly applicable to the conditional and joint sampling of UniDiffuser without modifying the training process (see Figure 3 for results).
+Formally, we denote the output of ϵ𝜽{\bm{\epsilon}}_{\bm{\theta}} as the concatenation of ϵ𝜽x{\bm{\epsilon}}_{\bm{\theta}}^{x} and ϵ𝜽y{\bm{\epsilon}}_{\bm{\theta}}^{y}, i.e. ϵ𝜽=[ϵ𝜽x,ϵ𝜽y]{\bm{\epsilon}}_{\bm{\theta}}=[{\bm{\epsilon}}_{\bm{\theta}}^{x},{\bm{\epsilon}}_{\bm{\theta}}^{y}], where we omit the input for simplicity. UniDiffuser can perform CFG for free in conditional sampling because it captures both the conditional and unconditional models. For example, we can generate 𝒙0{\bm{x}}_{0} conditioned on 𝒚0{\bm{y}}_{0} similarly to Eq. (4) as follows:
+ϵ^𝜽x​(𝒙t,𝒚0,t)=(1+s)​ϵ𝜽x​(𝒙t,𝒚0,t,0)−s​ϵ𝜽x​(𝒙t,ϵy,t,T),\displaystyle\hat{{\bm{\epsilon}}}_{\bm{\theta}}^{x}({\bm{x}}_{t},{\bm{y}}_{0},t)=(1+s){\bm{\epsilon}}_{\bm{\theta}}^{x}({\bm{x}}_{t},{\bm{y}}_{0},t,0)-s{\bm{\epsilon}}_{\bm{\theta}}^{x}({\bm{x}}_{t},{\bm{\epsilon}}^{y},t,T),
+where ϵ𝜽x​(𝒙t,𝒚0,t,0){\bm{\epsilon}}_{\bm{\theta}}^{x}({\bm{x}}_{t},{\bm{y}}_{0},t,0) and ϵ𝜽x​(𝒙t,ϵy,t,T){\bm{\epsilon}}_{\bm{\theta}}^{x}({\bm{x}}_{t},{\bm{\epsilon}}^{y},t,T) represent the conditional and unconditional models respectively, and ss is the guidance scale. In contrast to the original CFG, UniDiffuser does not need to specify a null token for parameter sharing.
+CFG is also applicable to joint sampling. By setting tx=ty=tt^{x}=t^{y}=t, note that the joint score model can be equivalently expressed in the form of conditional models as follows:
+ϵ𝜽​(𝒙t,𝒚t,t,t)≈\displaystyle{\bm{\epsilon}}_{\bm{\theta}}({\bm{x}}_{t},{\bm{y}}_{t},t,t)\!\approx\!
+−β¯t​[∇𝒙t​log​q​(𝒙t,𝒚t),∇𝒚t​log​q​(𝒙t,𝒚t)]\displaystyle-\!\sqrt{\overline{\beta}_{t}}[\nabla_{{\bm{x}}_{t}}\!\log q({\bm{x}}_{t},{\bm{y}}_{t}),\!\nabla_{{\bm{y}}_{t}}\!\log q({\bm{x}}_{t},{\bm{y}}_{t})]
+=\displaystyle\!=\!
+−β¯t​[∇𝒙t​log​q​(𝒙t|𝒚t),∇𝒚t​log​q​(𝒚t|𝒙t)],\displaystyle-\!\sqrt{\overline{\beta}_{t}}[\nabla_{{\bm{x}}_{t}}\!\log q({\bm{x}}_{t}|{\bm{y}}_{t}),\!\nabla_{{\bm{y}}_{t}}\!\log q({\bm{y}}_{t}|{\bm{x}}_{t})],
+where q⁡(𝒙t,𝒚t)q({\bm{x}}_{t},{\bm{y}}_{t}) is the joint distribution of perturbed data at the same noisy level tt.
+Inspired by the above relationship between score functions, ϵ𝜽​(𝒙t,𝒚t,t,t){\bm{\epsilon}}_{\bm{\theta}}({\bm{x}}_{t},{\bm{y}}_{t},t,t) can be viewed as approximating a pair conditional scores ∇𝒙t​log​q​(𝒙t|𝒚t)\nabla_{{\bm{x}}_{t}}\log q({\bm{x}}_{t}|{\bm{y}}_{t}) and ∇𝒚t​log​q​(𝒚t|𝒙t)\nabla_{{\bm{y}}_{t}}\log q({\bm{y}}_{t}|{\bm{x}}_{t}). In the same spirit of CFG, we can replace each conditional score by interpolating the joint model with the corresponding unconditional model as follows:
+ϵ^𝜽​(𝒙t,𝒚t,t)\displaystyle\hat{{\bm{\epsilon}}}_{\bm{\theta}}({\bm{x}}_{t},{\bm{y}}_{t},t)
+=\displaystyle=
+(+s)​ϵ𝜽​(𝒙t,𝒚t,t,t)−s⁡[ϵ𝜽x​(𝒙t,ϵy,t,T),ϵ𝜽y​(ϵx,𝒚t,T,t)]\displaystyle(1\!+\!s){\bm{\epsilon}}_{\bm{\theta}}({\bm{x}}_{t},{\bm{y}}_{t},t,t)\!-\!s[{\bm{\epsilon}}_{\bm{\theta}}^{x}({\bm{x}}_{t},{\bm{\epsilon}}^{y},t,T),\!{\bm{\epsilon}}_{\bm{\theta}}^{y}({\bm{\epsilon}}^{x},{\bm{y}}_{t},T,t)]
+≈\displaystyle\approx
+−β¯t[(1+s)∇𝒙tlogq(𝒙t|𝒚t)−s∇𝒙tlogq(𝒙t),\displaystyle-\sqrt{\overline{\beta}_{t}}[(1+s)\nabla_{{\bm{x}}_{t}}\log q({\bm{x}}_{t}|{\bm{y}}_{t})-s\nabla_{{\bm{x}}_{t}}\log q({\bm{x}}_{t}),
+(1+s)∇𝒚tlogq(𝒚t|𝒙t)−s∇𝒚tlogq(𝒚t)],\displaystyle\qquad\qquad(1+s)\nabla_{{\bm{y}}_{t}}\log q({\bm{y}}_{t}|{\bm{x}}_{t})-s\nabla_{{\bm{y}}_{t}}\log q({\bm{y}}_{t})],
+where ϵ𝜽x​(𝒙t,ϵy,t,T){\bm{\epsilon}}_{\bm{\theta}}^{x}({\bm{x}}_{t},{\bm{\epsilon}}^{y},t,T) and ϵ𝜽y​(ϵx,𝒚t,T,t){\bm{\epsilon}}_{\bm{\theta}}^{y}({\bm{\epsilon}}^{x},{\bm{y}}_{t},T,t) represent unconditional models. We summarize the formulation of CFG in UniDiffuser for all tasks in Appendix C.
+Figure 4: Implementation of UniDiffuser on image-text data. (a) First, we encode images and texts into latent space. (b) Second, we train UniDiffuser parameterized by a transformer (Bao et al., 2023a) in the way illustrated in Figure 2 on the latent embeddings.
+4 UniDiffuser on Images and Texts
+Images and texts are two of the most common modalities in daily life. Thus, it is representative to validate the effectiveness of UniDiffuser on the two modalities.
+Our implementation is two-staged following (Rombach et al., 2022) (see Figure 4). First, we convert images and texts to continuous latent embeddings 𝒙0{\bm{x}}_{0} and 𝒚0{\bm{y}}_{0} via image and text encoders and introduce two decoders for reconstruction, as presented in Section 4.1. Second, we train UniDiffuser parameterized by a transformer on the latent embeddings 𝒙0{\bm{x}}_{0} and 𝒚0{\bm{y}}_{0}, as presented in Section 4.2.
+4.1 Encoding Images and Texts into Latent Space
+The image and text encoder-decoders are illustrated in Figure 4 (a). Below we provide their details.
+Image encoder-decoder. The image encoder consists of two parts. The first part is the image autoencoder employed in Stable Diffusion (Rombach et al., 2022). We use its encoder ℰAE{\mathcal{E}}^{\mathrm{AE}} to obtain an embedding for image reconstruction 𝒙0AE{\bm{x}}_{0}^{\mathrm{AE}}. The second part is the image CLIP (Radford et al., 2021) (ViT-B/32). It extracts a semantic embedding 𝒙0CLIP{\bm{x}}_{0}^{\mathrm{CLIP}} of dimension 512. The final latent embedding for images is the concatenation of the outputs from two parts, i.e., 𝒙0=[𝒙0AE,𝒙0CLIP]{\bm{x}}_{0}=[{\bm{x}}_{0}^{\mathrm{AE}},{\bm{x}}_{0}^{\mathrm{CLIP}}]. Empirically, we found that 𝒙0AE{\bm{x}}_{0}^{\mathrm{AE}} is sufficient for image reconstruction via the image decoder 𝒟AE{\mathcal{D}}^{\mathrm{AE}} from Stable diffusion and the additional 𝒙0CLIP{\bm{x}}_{0}^{\mathrm{CLIP}} helps understand the semantics of images in image-to-text generation. We hypothesize that the different roles of the two embeddings are inherently caused by the original objectives, i.e. reconstruction versus semantics alignment with text.
+Text encoder-decoder. As for the text encoder, we employ the same text CLIP as Stable Diffusion (Rombach et al., 2022). The text CLIP outputs 77 vectors and each is 768-dimensional. To facilitate training, we add an extra linear layer, which reduces the dimension of each vector to 64 to obtain the final text embedding 𝒚0{\bm{y}}_{0}. We construct the text decoder 𝒟text{\mathcal{D}}^{\mathrm{text}} based on GPT-2 (Radford et al., 2019). Specifically, GPT-2 takes 𝒚0{\bm{y}}_{0} as a prefix embedding (Mokady et al., 2021) and reconstructs the text autoregressively. Freezing the parameters in CLIP, we train the linear layer and fine-tune GPT-2 to reconstruct the input texts, which performs well on reconstruction. We present more training details and the reconstruction results in Appendix E.
+Remark. We observe that the latent embeddings of both image and text already have similar and reasonable numerical ranges. Specifically, they are concentrated within the range of [−2,2][-2,2] and exhibit approximately normal distributions with comparable mean and variance values (image modality: mean = 0.02690.0269, standard deviation = 0.79190.7919; text modality: mean = 0.01270.0127, standard deviation = 0.59570.5957). As a result, we did not apply additional normalization to them.
+For more modalities, we can similarly convert them to continuous latent features through encoders that have regularization on the latent space. This makes it easy for all modalities to have similar ranges after normalization.
+Besides, obtaining high-quality encoders and decoders is relatively straightforward and can be achieved with a smaller amount of data. For example, the dataset size of the image encoder and decoder is less than 1% of UniDiffuser’s. Therefore, in practice, we can efficiently train high-quality encoders and decoders for each modality at a modest cost if needed.
+4.2 Transformer as Joint Noise Prediction Network
+We train a joint noise prediction network on the embeddings obtained in Section 4.1 according to Eq. (5).
+It is natural to employ a transformer-based backbone in UniDiffuser to handle inputs from different modalities. In particular, we adopt U-ViT (Bao et al., 2023a), a recently proposed transformer for conditional diffusion models. The original U-ViT is characterized by treating all inputs including the data, the condition, and the timestep as tokens, and employing long skip connections between shallow and deep layers. In UniDiffuser, we slightly modify U-ViT by treating the two modalities of data and their corresponding timesteps as tokens. Besides, we empirically find that the pre-layer normalization (Xiong et al., 2020) in the original U-ViT causes overflow easily when trained with mixed precision. A simple solution is to use the post-layer normalization (Vaswani et al., 2017) and add a layer normalization after concatenating a long skip connection, which stabilizes the training of UniDiffuser.
+We illustrate the backbone in Figure 4 (b) and present more details in Appendix D.
+5 Related Work
+Multi-modal generative modeling. Many prior work on multi-modal generative modeling can be formalized as learning a conditional distribution. Representative applications include text-to-image generation (Ramesh et al., 2021; Ding et al., 2021; Ramesh et al., 2022; Nichol et al., 2022; Saharia et al., 2022; Yu et al., 2022; Gu et al., 2022; Xu et al., 2018; Rombach et al., 2022), text-to-video generation (Ho et al., 2022a), text-to-speech generation (Chen et al., 2021; Popov et al., 2021) and image captioning (i.e., image-to-text generation) (Mokady et al., 2021; Chen et al., 2022). Such models are specially designed for a single task. In addition to learning a conditional distribution, Hu et al. (2022) aims to learn the joint distribution of image and text data via a discrete diffusion model (Gu et al., 2022). However, its scalability is unexplored.
+The most related prior work is Versatile Diffusion (VD) (Xu et al., 2022), which employs a multi-flow architecture and is trained for multiple generation tasks in the traditional multi-task framework, which requires multiple feed-forward to compute losses for all tasks and carefully tuned gradient multipliers for different layers during training. In contrast, UniDiffuser provides an elegant solution based on the insightful unified view of training diffusion models. As a result, UniDiffuser is simpler (with a single training loss), more efficient to train (with a single forward-backward per update), and can handle more tasks (able to perform joint sampling) without the need for complex tricks.
+Besides, UniDiffuser outperforms VD in both image-to-text and text-to-image generation tasks in terms of the FID and CLIP scores in our experiments (see Section 6), suggesting that the time-condition strategy in UniDiffuser is statistically more efficient than the multi-task one in VD.
+Multi-modal representation learning aims to learn features for different modalities that can be transferred to downstream tasks. Vision-and-language pretraining (VLP) is at the front. VLP can employ different strategies, such as contrastive learning (Radford et al., 2021), masked data modeling (Wang et al., 2022), and a combination of multiple losses (Kim et al., 2021; Li et al., 2022; Bao et al., 2022c). A transformer is often employed to fuse the two modalities. This work implies that a transformer is also effective for multi-modal generative modeling.
+Diffusion models are initially proposed by Sohl-Dickstein et al. (2015). Recently, Ho et al. (2020) introduce a noise prediction formulation, and Song et al. (2021c) introduce a stochastic differential equation formulation for learning diffusion models. Diffusion models are able to generate high-quality images (Dhariwal & Nichol, 2021),audios (Chen et al., 2021; Kong et al., 2021), videos (Ho et al., 2022b), point clouds (Luo & Hu, 2021) and molecular conformations (Hoogeboom et al., 2022; Bao et al., 2023b). Other improvements in diffusion models include fast sampling (Song et al., 2021a; Bao et al., 2022b; Salimans & Ho, 2022; Lu et al., 2022b; Lu et al., 2022c) and improved training and sampling techniques (Nichol & Dhariwal, 2021; Song et al., 2021b; Kingma et al., 2021; Vahdat et al., 2021; Zhao et al., 2022; Bao et al., 2022a; Lu et al., 2022a; Karras et al., 2022).
+6 Experiments
+We present the experimental setup in Section 6.1. We show the ability of UniDiffuser to perform multiple generation tasks and directly compare it with existing large models in Section 6.2. We further demonstrate that UniDiffuser naturally supports applications like data variation, blocked Gibbs sampling between modalities (see Section 6.3), and interpolation between images in the wild (see Section 6.4).
+Figure 5: Comparing UniDiffuser and VD in text-to-image generation. We connect the results with the same scale in CFG. UniDiffuser consistently outperforms VD in all settings w.r.t. both the CLIP score ↑\uparrow (horizontal axis) and FID ↓\downarrow (vertical axis).
+6.1 Setup
+Dataset. We use three subsets of LAION-5B (Schuhmann et al., 2022) following Stable Diffusion (Rombach et al., 2022). The first one is laion2B-en, which contains around 2B image-text pairs with English captions. The second one is laion-high-resolution, which contains around 170M image-text pairs with image resolution ≥\geq1024 and multilingual captions. The third one is laion-aesthetics v2 5+, which is a subset of laion2b-en containing around 600M image-text pairs with high visual quality. Following Stable Diffusion, we additionally filter laion-aesthetics v2 5+ to images with resolution ≥\geq512 and an estimated watermark probability <<0.5, leading to around 193M preserved pairs. For image normalization, we follow the standard practice in diffusion models by normalizing the image values from the range of [0,255][0,255] to [−1,1][-1,1]. Since the texts in LAION-5B are quite noisy, we further clean texts in the laion-aesthetics v2 5+ subset by removing URLs, HTML tags, emails, contents in brackets, quotes except ’s, and symbols except , . ? !. Before inputting the text into CLIP, we tokenize the preprocessed text using CLIP’s built-in tokenizer, which is based on byte-level Byte-Pair-Encoding (Radford et al., 2021).
+Training and Sampling. The training is multiple-staged following Stable Diffusion (Rombach et al., 2022). In the first stage, we train 250K steps at 256×\times256 resolution on laion2B-en with a batch size of 11264 and 5K warm-up steps.
+In the second stage, we fine-tune the model with 200K steps at 512×\times512 resolution on laion-high-resolution with a batch size of 2112 and 5K warm-up steps.
+In the last stage, we resume from the last checkpoint of the second stage (including both weights of the model and states of the optimizer), and train 220K steps at 512×\times512 resolution on laion-aesthetics v2 5+ with a batch size of 2112.
+Following Bao et al. (2023a), we use the AdamW optimizer (Loshchilov & Hutter, 2019) with a learning rate of 2e-4, a weight decay of 0.03 and running coefficients of (β1,β2)=(0.9,0.9)(\beta_{1},\beta_{2})=(0.9,0.9) in all stages.
+We reduce the learning rate by a factor of 10 and continue training whenever the validation loss does not decrease. We train with mixed precision for efficiency.
+When U-ViT is trained at 256×\times256 resolution, we interpolate the positional embeddings related to images via bilinear interpolation. The training takes around 28 days on 88 A100 (80GB) GPUs. We use DPM-Solver (Lu et al., 2022b; Lu et al., 2022c) with 50 steps in all experiments.
+Baseline. To our knowledge, Versatile Diffusion (VD) (Xu et al., 2022) is the most direct competitor for general-purpose multi-modal generation (see details in Section 5). We directly compare to VD in all experiments if possible. The results of VD are reproduced by us upon official code because there is no quantitative result in the original paper.
+Evaluation. For text-to-image generation, we report the FID (Heusel et al., 2017) and CLIP score (Radford et al., 2021) on the MS-COCO validation set (Lin et al., 2014) to measure the image fidelity and image-text alignment respectively. Following the literature, we randomly draw 10K and 30K prompts from the MS-COCO validation set to calculate FID and the CLIP score on generated images.
+For image-to-text generation, we report the CLIP score to measure the image-text alignment. Specifically, we randomly draw 10K images to calculate the score on generated texts.
+Figure 6: Comparing UniDiffuser and VD in image-to-text generation. UniDiffuser consistently outperforms VD with the same CFG scale (horizontal axis) w.r.t. the CLIP score ↑\uparrow (vertical axis).
+Figure 7: Random samples of UniDiffuser and VD on text-to-image generation. UniDiffuser produces semantically correct images given representative prompts while VD does not.
+Table 1: Zero-shot FID ↓\downarrow on the MS-COCO validation set. † marks results produced by us upon official implementation and other results are taken from the corresponding references. We report the results of UniDiffuser and VD with a scale of 3 in CFG, which is the best choice for both models according to Figure 5.
+Model
+FID ↓\downarrow
+Bespoken models
+GLIDE (Nichol et al., 2022)
+12.24
+Make-A-Scene (Gafni et al., 2022)
+11.84
+DALL⋅\cdotE 2 (Ramesh et al., 2022)
+10.39
+Stable Diffusion† (Rombach et al., 2022)
+8.59
+Imagen (Saharia et al., 2022)
+7.27
+Parti (Yu et al., 2022)
+7.23
+General-purpose models
+Versatile Diffusion† (Xu et al., 2022)
+10.09
+UniDiffuser (ours)
+9.71
+6.2 Main Results
+We first systematically compare with the most direct baseline Versatile Diffusion (VD), which is a general-purpose generative model, in both text-to-image and image-to-text generation. Quantitatively, UniDiffuser outperforms VD consistently in both tasks under all metrics and guidance CFG scales, as presented in Figure 5 and Figure 6. The empirical results demonstrate the effectiveness (in addition to the simplicity, efficiency, and generality) of UniDiffuser compared to VD (see details in Section 5). Qualitatively, Figure 7 presents samples in text-to-image generation, and UniDiffuser aligns image and text better than VD. See more results including image-to-text generation
+in Appendix G.
+We also compare with bespoken systems designed for text-to-image generation w.r.t. zero-shot FID on MS-COCO in Table 1. Although UniDiffuser is designed to handle multiple generation tasks, its performance on the single text-to-image generation task is comparable to bespoken diffusion models such as Stable Diffusion and outperforms famous diffusion models like DALL⋅\cdotE 2.
+Finally, we present examples of joint, conditional, and unconditional generation in Figure 1 (a-e) to show the generality of UniDiffuser. See more examples in Appendix A.
+6.3 Data Variation and Gibbs Sampling
+UniDiffuser naturally supports applications such as image variation and text variation. For example, given a source image, we can firstly perform image-to-text generation to obtain a description of the image, and then perform text-to-image generation with this description as input to obtain a new image with similar semantics but different contents.
+In Figure 1 (f-g), we present examples on image and text variation.
+Furthermore, we can perform blocked Gibbs sampling to see how images and texts are translated to each other by chaining conditional distributions modeled by UniDiffuser.
+We present examples in Figure 1 (h). More samples on data variation and blocked Gibbs can be found in Appendix A.
+6.4 Interpolation between Two Images in the Wild
+UniDiffuser can also perform interpolation between two images in the wild. Specifically, we firstly perform image-to-text generation to obtain the latent text embeddings of the two images via the deterministic DPM-Solver with the same Gaussian noise as the initial state for both images. Then we perform a noise injection process via DPM-Solver to get a noisy version of the latent image embeddings given the two latent text embeddings. We perform spherical linear interpolation between the latent text embeddings and the noisy version of the latent image embeddings to obtain intermediate states. Finally, with the text intermediate states as the condition and the image intermediate states as the initial state, we generate the final images by DPM-solver. See Appendix F for a formalized algorithm of the interpolation procedure. We present examples in Figure 1 (i) and more examples can be found in Appendix A.
+7 Conclusion
+We propose UniDiffuser, a general-purpose multi-modal probabilistic framework based on insights of unifying training of diffusion models for different distributions. UniDiffuser is able to perform various generation tasks via one model with minimal modification of the original diffusion models. Empirical results on image-text data show the effectiveness of UniDiffuser compared to large existing models. UniDiffuser also enables semi-supervised learning and learning on more modalities, which are left as future work. Currently, the text generated by our implementation is not that smooth, mainly because the text data is noisy.
+UniDiffuser has high potential to improve multiple tasks: by fitting multiple tasks with one single transformer network, UniDiffuser can be much easier to further improve all tasks simultaneously (e.g., by increasing parameter scale and data scale) and maintain under the large-scale pre-training regime. Any further improvement/optimization of the underlying single network can seamlessly benefit all tasks.
+Social Impact: We believe UniDiffuser can advance real-world applications with generated content due to its generality. However, it is worth noting that large-scale multi-modal generative models may have consequences like “deep-fakes”. We watermark all images sampled from the model and will provide a systematical protocol to relieve the problem before releasing the code and model.
+Acknowledgements
+This work was supported by NSF of China Projects (Nos. 62061136001, 61620106010, 62076145, U19B2034, U1811461, U19A2081, 6197222); Beijing Outstanding Young Scientist Program NO. BJJWZYJH012019100020098; a grant from Tsinghua Institute for Guo Qiang; the High Performance Computing Center, Tsinghua University; the Fundamental Research Funds for the Central Universities, and the Research Funds of Renmin University of China (22XNKJ13). C. Li was also sponsored by Beijing Nova Program. J.Z was also supported by the New Cornerstone Science Foundation through the XPLORER PRIZE.
+References
+Bao et al. (2022a)
+Bao, F., Li, C., Sun, J., Zhu, J., and Zhang, B.
+Estimating the optimal covariance with imperfect mean in diffusion
+probabilistic models.
+In ICML, 2022a.
+Bao et al. (2022b)
+Bao, F., Li, C., Zhu, J., and Zhang, B.
+Analytic-dpm: an analytic estimate of the optimal reverse variance in
+diffusion probabilistic models.
+In ICLR, 2022b.
+Bao et al. (2023a)
+Bao, F., Li, C., Cao, Y., and Zhu, J.
+All are worth words: a vit backbone for score-based diffusion models.
+In CVPR, 2023a.
+Bao et al. (2023b)
+Bao, F., Zhao, M., Hao, Z., Li, P., Li, C., and Zhu, J.
+Equivariant energy-guided sde for inverse molecular design.
+In ICLR, 2023b.
+Bao et al. (2022c)
+Bao, H., Wang, W., Dong, L., Liu, Q., Mohammed, O. K., Aggarwal, K., Som, S.,
+and Wei, F.
+Vlmo: Unified vision-language pre-training with
+mixture-of-modality-experts.
+In NeurIPS, 2022c.
+Chen et al. (2021)
+Chen, N., Zhang, Y., Zen, H., Weiss, R. J., Norouzi, M., and Chan, W.
+Wavegrad: Estimating gradients for waveform generation.
+In ICLR, 2021.
+Chen et al. (2022)
+Chen, T., Zhang, R., and Hinton, G.
+Analog bits: Generating discrete data using diffusion models with
+self-conditioning.
+ArXiv preprint, 2022.
+Dhariwal & Nichol (2021)
+Dhariwal, P. and Nichol, A.
+Diffusion models beat gans on image synthesis.
+ArXiv preprint, 2021.
+Ding et al. (2021)
+Ding, M., Yang, Z., Hong, W., Zheng, W., Zhou, C., Yin, D., Lin, J., Zou, X.,
+Shao, Z., Yang, H., et al.
+Cogview: Mastering text-to-image generation via transformers.
+In NeurIPS, 2021.
+Dosovitskiy et al. (2021)
+Dosovitskiy, A., Beyer, L., Kolesnikov, A., Weissenborn, D., Zhai, X.,
+Unterthiner, T., Dehghani, M., Minderer, M., Heigold, G., Gelly, S.,
+Uszkoreit, J., and Houlsby, N.
+An image is worth 16x16 words: Transformers for image recognition at
+scale.
+In ICLR, 2021.
+Gafni et al. (2022)
+Gafni, O., Polyak, A., Ashual, O., Sheynin, S., Parikh, D., and Taigman, Y.
+Make-a-scene: Scene-based text-to-image generation with human priors.
+In ECCV, 2022.
+Gu et al. (2022)
+Gu, S., Chen, D., Bao, J., Wen, F., Zhang, B., Chen, D., Yuan, L., and Guo, B.
+Vector quantized diffusion model for text-to-image synthesis.
+In CVPR, 2022.
+Heusel et al. (2017)
+Heusel, M., Ramsauer, H., Unterthiner, T., Nessler, B., and Hochreiter, S.
+Gans trained by a two time-scale update rule converge to a local nash
+equilibrium.
+In NeurIPS, 2017.
+Ho & Salimans (2021)
+Ho, J. and Salimans, T.
+Classifier-free diffusion guidance.
+In NeurIPS, 2021.
+Ho et al. (2020)
+Ho, J., Jain, A., and Abbeel, P.
+Denoising diffusion probabilistic models.
+In NeurIPS, 2020.
+Ho et al. (2022a)
+Ho, J., Chan, W., Saharia, C., Whang, J., Gao, R., Gritsenko, A., Kingma,
+D. P., Poole, B., Norouzi, M., Fleet, D. J., et al.
+Imagen video: High definition video generation with diffusion models.
+ArXiv preprint, 2022a.
+Ho et al. (2022b)
+Ho, J., Salimans, T., Gritsenko, A., Chan, W., Norouzi, M., and Fleet, D. J.
+Video diffusion models.
+In ICLR Workshop on Deep Generative Models for Highly
+Structured Data, 2022b.
+Hoogeboom et al. (2022)
+Hoogeboom, E., Satorras, V. G., Vignac, C., and Welling, M.
+Equivariant diffusion for molecule generation in 3d.
+In ICML, 2022.
+Hu et al. (2022)
+Hu, M., Zheng, C., Zheng, H., Cham, T.-J., Wang, C., Yang, Z., Tao, D., and
+Suganthan, P. N.
+Unified discrete diffusion for simultaneous vision-language
+generation.
+arXiv preprint arXiv:2211.14842, 2022.
+Karpathy & Fei-Fei (2015)
+Karpathy, A. and Fei-Fei, L.
+Deep visual-semantic alignments for generating image descriptions.
+In CVPR, 2015.
+Karras et al. (2022)
+Karras, T., Aittala, M., Aila, T., and Laine, S.
+Elucidating the design space of diffusion-based generative models.
+In NeurIPS, 2022.
+Kim et al. (2021)
+Kim, W., Son, B., and Kim, I.
+Vilt: Vision-and-language transformer without convolution or region
+supervision.
+In ICML, 2021.
+Kingma et al. (2021)
+Kingma, D. P., Salimans, T., Poole, B., and Ho, J.
+Variational diffusion models.
+In NeurIPS, 2021.
+Kong et al. (2021)
+Kong, Z., Ping, W., Huang, J., Zhao, K., and Catanzaro, B.
+Diffwave: A versatile diffusion model for audio synthesis.
+In ICLR, 2021.
+Li et al. (2022)
+Li, J., Li, D., Xiong, C., and Hoi, S.
+Blip: Bootstrapping language-image pre-training for unified
+vision-language understanding and generation.
+In ICML, 2022.
+Lin et al. (2014)
+Lin, T.-Y., Maire, M., Belongie, S., Hays, J., Perona, P., Ramanan, D.,
+Dollár, P., and Zitnick, C. L.
+Microsoft coco: Common objects in context.
+In ECCV, 2014.
+Loshchilov & Hutter (2019)
+Loshchilov, I. and Hutter, F.
+Decoupled weight decay regularization.
+In ICLR, 2019.
+Lu et al. (2022a)
+Lu, C., Zheng, K., Bao, F., Chen, J., Li, C., and Zhu, J.
+Maximum likelihood training for score-based diffusion odes by high
+order denoising score matching.
+In ICML, 2022a.
+Lu et al. (2022b)
+Lu, C., Zhou, Y., Bao, F., Chen, J., Li, C., and Zhu, J.
+Dpm-solver: A fast ode solver for diffusion probabilistic model
+sampling in around 10 steps.
+In NeurIPS, 2022b.
+Lu et al. (2022c)
+Lu, C., Zhou, Y., Bao, F., Chen, J., Li, C., and Zhu, J.
+Dpm-solver++: Fast solver for guided sampling of diffusion
+probabilistic models.
+arXiv preprint arXiv:2211.01095, 2022c.
+Luo & Hu (2021)
+Luo, S. and Hu, W.
+Diffusion probabilistic models for 3d point cloud generation.
+In CVPR, 2021.
+Mokady et al. (2021)
+Mokady, R., Hertz, A., and Bermano, A. H.
+Clipcap: Clip prefix for image captioning.
+arXiv preprint arXiv:2111.09734, 2021.
+Nichol et al. (2022)
+Nichol, A., Dhariwal, P., Ramesh, A., Shyam, P., Mishkin, P., McGrew, B.,
+Sutskever, I., and Chen, M.
+Glide: Towards photorealistic image generation and editing with
+text-guided diffusion models.
+In ICML, 2022.
+Nichol & Dhariwal (2021)
+Nichol, A. Q. and Dhariwal, P.
+Improved denoising diffusion probabilistic models.
+In ICML, 2021.
+Papineni et al. (2002)
+Papineni, K., Roukos, S., Ward, T., and Zhu, W.-J.
+Bleu: a method for automatic evaluation of machine translation.
+In ACL, 2002.
+Popov et al. (2021)
+Popov, V., Vovk, I., Gogoryan, V., Sadekova, T., and Kudinov, M. A.
+Grad-tts: A diffusion probabilistic model for text-to-speech.
+In ICML, 2021.
+Radford et al. (2019)
+Radford, A., Wu, J., Child, R., Luan, D., Amodei, D., Sutskever, I., et al.
+Language models are unsupervised multitask learners.
+OpenAI blog, 1(8):9, 2019.
+Radford et al. (2021)
+Radford, A., Kim, J. W., Hallacy, C., Ramesh, A., Goh, G., Agarwal, S., Sastry,
+G., Askell, A., Mishkin, P., Clark, J., et al.
+Learning transferable visual models from natural language
+supervision.
+In ICML, 2021.
+Ramesh et al. (2021)
+Ramesh, A., Pavlov, M., Goh, G., Gray, S., Voss, C., Radford, A., Chen, M., and
+Sutskever, I.
+Zero-shot text-to-image generation.
+In ICML, 2021.
+Ramesh et al. (2022)
+Ramesh, A., Dhariwal, P., Nichol, A., Chu, C., and Chen, M.
+Hierarchical text-conditional image generation with clip latents.
+ArXiv preprint, 2022.
+Rombach et al. (2022)
+Rombach, R., Blattmann, A., Lorenz, D., Esser, P., and Ommer, B.
+High-resolution image synthesis with latent diffusion models.
+In CVPR, 2022.
+Saharia et al. (2022)
+Saharia, C., Chan, W., Saxena, S., Li, L., Whang, J., Denton, E., Ghasemipour,
+S. K. S., Ayan, B. K., Mahdavi, S. S., Lopes, R. G., et al.
+Photorealistic text-to-image diffusion models with deep language
+understanding.
+In NeurIPS, 2022.
+Salimans & Ho (2022)
+Salimans, T. and Ho, J.
+Progressive distillation for fast sampling of diffusion models.
+In ICLR, 2022.
+Schuhmann et al. (2022)
+Schuhmann, C., Beaumont, R., Vencu, R., Gordon, C., Wightman, R., Cherti, M.,
+Coombes, T., Katta, A., Mullis, C., Wortsman, M., et al.
+Laion-5b: An open large-scale dataset for training next generation
+image-text models.
+In NeurIPS, 2022.
+Sohl-Dickstein et al. (2015)
+Sohl-Dickstein, J., Weiss, E. A., Maheswaranathan, N., and Ganguli, S.
+Deep unsupervised learning using nonequilibrium thermodynamics.
+In ICLR, 2015.
+Song et al. (2021a)
+Song, J., Meng, C., and Ermon, S.
+Denoising diffusion implicit models.
+In ICLR, 2021a.
+Song et al. (2021b)
+Song, Y., Durkan, C., Murray, I., and Ermon, S.
+Maximum likelihood training of score-based diffusion models.
+In NeurIPS, 2021b.
+Song et al. (2021c)
+Song, Y., Sohl-Dickstein, J., Kingma, D. P., Kumar, A., Ermon, S., and Poole,
+B.
+Score-based generative modeling through stochastic differential
+equations.
+In ICLR, 2021c.
+Srivastava & Salakhutdinov (2012)
+Srivastava, N. and Salakhutdinov, R. R.
+Multimodal learning with deep boltzmann machines.
+In NeurIPS, 2012.
+Vahdat et al. (2021)
+Vahdat, A., Kreis, K., and Kautz, J.
+Score-based generative modeling in latent space.
+ArXiv preprint, 2021.
+Vaswani et al. (2017)
+Vaswani, A., Shazeer, N., Parmar, N., Uszkoreit, J., Jones, L., Gomez, A. N.,
+Kaiser, L., and Polosukhin, I.
+Attention is all you need.
+In NeurIPS, 2017.
+Vincent (2011)
+Vincent, P.
+A connection between score matching and denoising autoencoders.
+Neural computation, 2011.
+Wang et al. (2022)
+Wang, W., Bao, H., Dong, L., Bjorck, J., Peng, Z., Liu, Q., Aggarwal, K.,
+Mohammed, O. K., Singhal, S., Som, S., et al.
+Image as a foreign language: Beit pretraining for all vision and
+vision-language tasks.
+ArXiv preprint, 2022.
+Xiong et al. (2020)
+Xiong, R., Yang, Y., He, D., Zheng, K., Zheng, S., Xing, C., Zhang, H., Lan,
+Y., Wang, L., and Liu, T.
+On layer normalization in the transformer architecture.
+In ICML, 2020.
+Xu et al. (2018)
+Xu, T., Zhang, P., Huang, Q., Zhang, H., Gan, Z., Huang, X., and He, X.
+Attngan: Fine-grained text to image generation with attentional
+generative adversarial networks.
+In CVPR, 2018.
+Xu et al. (2022)
+Xu, X., Wang, Z., Zhang, E., Wang, K., and Shi, H.
+Versatile diffusion: Text, images and variations all in one diffusion
+model.
+arXiv preprint arXiv:2211.08332, 2022.
+Yu et al. (2022)
+Yu, J., Xu, Y., Koh, J. Y., Luong, T., Baid, G., Wang, Z., Vasudevan, V., Ku,
+A., Yang, Y., Ayan, B. K., et al.
+Scaling autoregressive models for content-rich text-to-image
+generation.
+ArXiv preprint, 2022.
+Zhao et al. (2022)
+Zhao, M., Bao, F., Li, C., and Zhu, J.
+Egsde: Unpaired image-to-image translation via energy-guided
+stochastic differential equations.
+In NeurIPS, 2022.
+Appendix A More Examples
+Below we present more samples of UniDiffuser on joint generation (Figure 8), text-to-image generation (Figure 9), image-to-text generation (Figure 10), unconditional image generation (Figure 11), unconditional text generation (Figure 13), image variation (Figure 12), text variation (Figure 14), blocked Gibbs sampling (Figure 15) and interpolation (Figure 16).
+A dramatic sunset over rural fields
+with Icelandic hills Iceland
+An old red electric rail train
+in Durango, Colorado
+Colourful Rainbow Triangle Shoes
+Elephant Tapestry
+English Country Garden Design
+black and white photography
+of big tree
+Turquoise Vintage Style
+Handmade Statement Ring
+new balance 997 sneakers
+Teal Chenille Bedspread Sets
+Figure 8: Selected samples of UniDiffuser on joint generation of image and text.
+A painting of a squirrel
+eating a burger
+A cute cat made of sugar
+A sailboat is sailing
+the Atlantic Ocean
+Beautiful view of the Himalayas
+A colorful train
+passes through the flowers
+A boy is looking at the Milky Way
+A couple of glasses
+are sitting on a table
+A fire-breathing monster
+The beautiful scenery of
+the Eiffel Tower in Paris
+Figure 9: Selected samples of UniDiffuser on text-to-image generation.
+A herd of cows standing
+inside a shed
+A woman sits on a kayak of
+Patagonia Argentina sea
+with a sunset clouds
+in the air after the rain.
+Blue and orange boat
+at the port, Swansea.
+Blue and yellow macaws sitting
+in a tree precariously
+Cat resting on the rug
+Man sleeping on bed
+with his laptop
+Red London Bus
+Two Grizzly
+Train tracks with
+palm trees at night
+Figure 10: Selected samples of UniDiffuser on image-to-text generation.
+Figure 11: Selected samples of UniDiffuser on unconditional image generation.
+Input
+Output
+Input
+Output
+Figure 12: Selected samples of UniDiffuser on image variation.
+Figure 13: Selected samples of UniDiffuser on unconditional text generation.
+Figure 14: Selected samples of UniDiffuser on text variation.
+Figure 15: Selected samples of UniDiffuser on Blocked Gibbs sampling.
+Figure 16: Selected samples of UniDiffuser on interpolation of two images in the wild.
+Appendix B The Training and Sampling Algorithms
+In Algorithm 1, we present the training algorithm of UniDiffuser.
+In Algorithm 2,3,4, we present all sampling procedure of UniDiffuser by taking the DDPM sampler (Ho et al., 2020) as an example. Note that any other learning-free efficient sampler, such as DDIM (Song et al., 2021a), Analytic-DPM (Bao et al., 2022b) and DPM-Solver (Lu et al., 2022b; Lu et al., 2022c), is directly applicable.
+Algorithm 1 Training
+1:
+repeat
+2:
+𝒙0,𝒚0∼q⁡(𝒙0,𝒚0){\bm{x}}_{0},{\bm{y}}_{0}\sim q({\bm{x}}_{0},{\bm{y}}_{0})
+3:
+tx,ty∼Uniform⁡({1,2,…,T})t^{x},t^{y}\sim\mathrm{Uniform}(\{1,2,\dots,T\})
+4:
+ϵx,ϵy∼𝒩⁡(𝟎,𝑰){\bm{\epsilon}}^{x},{\bm{\epsilon}}^{y}\sim{\mathcal{N}}({\bm{0}},{\bm{I}})
+5:
+Let 𝒙tx=α¯tx​𝒙0+1−α¯tx​ϵx{\bm{x}}_{t^{x}}=\sqrt{\overline{\alpha}_{t^{x}}}{\bm{x}}_{0}+\sqrt{1-\overline{\alpha}_{t^{x}}}{\bm{\epsilon}}^{x}
+6:
+Let 𝒚ty=α¯ty​𝒚0+1−α¯ty​ϵy{\bm{y}}_{t^{y}}=\sqrt{\overline{\alpha}_{t^{y}}}{\bm{y}}_{0}+\sqrt{1-\overline{\alpha}_{t^{y}}}{\bm{\epsilon}}^{y}
+7:
+Take gradient step on ∇𝜽‖ϵ𝜽​(𝒙tx,𝒚ty,tx,ty)−[ϵx,ϵy]‖22\nabla_{\bm{\theta}}\|{\bm{\epsilon}}_{\bm{\theta}}({\bm{x}}_{t^{x}},{\bm{y}}_{t^{y}},t^{x},t^{y})-[{\bm{\epsilon}}^{x},{\bm{\epsilon}}^{y}]\|_{2}^{2}
+8:
+until converged
+Algorithm 2 Unconditional sampling of 𝒙0{\bm{x}}_{0}
+(similar for unconditional sampling of 𝒚0{\bm{y}}_{0})
+1:
+𝒙T∼𝒩⁡(𝟎,𝑰){\bm{x}}_{T}\sim{\mathcal{N}}({\bm{0}},{\bm{I}})
+2:
+for t=T,…,1t=T,\dots,1 do
+3:
+𝒛x∼𝒩⁡(𝟎,𝑰){\bm{z}}^{x}\sim{\mathcal{N}}({\bm{0}},{\bm{I}}) if t>1t>1, else 𝒛x=𝟎{\bm{z}}^{x}={\bm{0}}
+4:
+ϵ∼𝒩⁡(𝟎,𝑰){\bm{\epsilon}}\sim{\mathcal{N}}({\bm{0}},{\bm{I}})
+5:
+𝒙t−1=1αt​(𝒙t−βt1−α¯t​ϵ𝜽x​(𝒙t,ϵ,t,T))+σt​𝒛x{\bm{x}}_{t-1}=\frac{1}{\sqrt{\alpha_{t}}}\left({\bm{x}}_{t}-\frac{\beta_{t}}{\sqrt{1-\overline{\alpha}_{t}}}{\bm{\epsilon}}_{\bm{\theta}}^{x}({\bm{x}}_{t},{\bm{\epsilon}},t,T)\right)+\sigma_{t}{\bm{z}}^{x}
+6:
+end for
+7:
+return 𝒙0{\bm{x}}_{0}
+Algorithm 3 Sampling of 𝒙0{\bm{x}}_{0} conditioned on 𝒚0{\bm{y}}_{0}
+(similar for sampling of 𝒚0{\bm{y}}_{0} conditioned on 𝒙0{\bm{x}}_{0})
+1:
+𝒙T∼𝒩⁡(𝟎,𝑰){\bm{x}}_{T}\sim{\mathcal{N}}({\bm{0}},{\bm{I}})
+2:
+for t=T,…,1t=T,\dots,1 do
+3:
+𝒛x∼𝒩⁡(𝟎,𝑰){\bm{z}}^{x}\sim{\mathcal{N}}({\bm{0}},{\bm{I}}) if t>1t>1, else 𝒛x=𝟎{\bm{z}}^{x}={\bm{0}}
+4:
+𝒙t−1=1αt​(𝒙t−βt1−α¯t​ϵ𝜽x​(𝒙t,𝒚0,t,0))+σt​𝒛x{\bm{x}}_{t-1}=\frac{1}{\sqrt{\alpha_{t}}}\left({\bm{x}}_{t}-\frac{\beta_{t}}{\sqrt{1-\overline{\alpha}_{t}}}{\bm{\epsilon}}_{\bm{\theta}}^{x}({\bm{x}}_{t},{\bm{y}}_{0},t,0)\right)+\sigma_{t}{\bm{z}}^{x}
+5:
+end for
+6:
+return 𝒙0{\bm{x}}_{0}
+Algorithm 4 Joint sampling of 𝒙0,𝒚0{\bm{x}}_{0},{\bm{y}}_{0}
+1:
+𝒙T,𝒚T∼𝒩⁡(𝟎,𝑰){\bm{x}}_{T},{\bm{y}}_{T}\sim{\mathcal{N}}({\bm{0}},{\bm{I}})
+2:
+for t=T,…,1t=T,\dots,1 do
+3:
+𝒛x,𝒛y∼𝒩⁡(𝟎,𝑰){\bm{z}}^{x},{\bm{z}}^{y}\sim{\mathcal{N}}({\bm{0}},{\bm{I}}) if t>1t>1, else 𝒛x,𝒛y=𝟎{\bm{z}}^{x},{\bm{z}}^{y}={\bm{0}}
+4:
+𝒙t−1=1αt​(𝒙t−βt1−α¯t​ϵ𝜽x​(𝒙t,𝒚t,t,t))+σt​𝒛x{\bm{x}}_{t-1}=\frac{1}{\sqrt{\alpha_{t}}}\left({\bm{x}}_{t}-\frac{\beta_{t}}{\sqrt{1-\overline{\alpha}_{t}}}{\bm{\epsilon}}_{\bm{\theta}}^{x}({\bm{x}}_{t},{\bm{y}}_{t},t,t)\right)+\sigma_{t}{\bm{z}}^{x}
+5:
+𝒚t−1=1αt​(𝒚t−βt1−α¯t​ϵ𝜽y​(𝒙t,𝒚t,t,t))+σt​𝒛y{\bm{y}}_{t-1}=\frac{1}{\sqrt{\alpha_{t}}}\left({\bm{y}}_{t}-\frac{\beta_{t}}{\sqrt{1-\overline{\alpha}_{t}}}{\bm{\epsilon}}_{\bm{\theta}}^{y}({\bm{x}}_{t},{\bm{y}}_{t},t,t)\right)+\sigma_{t}{\bm{z}}^{y}
+6:
+end for
+7:
+return 𝒙0,𝒚0{\bm{x}}_{0},{\bm{y}}_{0}
+Appendix C Summary of Classifier-Free Guidance Models
+As mentioned in Section 3.2, UniDiffuser can perform classifier-free guidance for free for conditional and joint generation. We summarize models for classifier-free guidance in Table 2. We also include the models for unconditional sampling.
+Table 2: Models for different sampling tasks. ϵx{\bm{\epsilon}}^{x} and ϵy{\bm{\epsilon}}^{y} are sampled from the standard Gaussian noise. ss is the classifier-free guidance scale.
+Task
+Model
+Joint sampling
+ϵ^𝜽​(𝒙t,𝒚t,t)=(1+s)​ϵ𝜽​(𝒙t,𝒚t,t,t)−s⁡[ϵ𝜽x​(𝒙t,ϵy,t,T),ϵ𝜽y​(ϵx,𝒚t,T,t)]\hat{{\bm{\epsilon}}}_{\bm{\theta}}({\bm{x}}_{t},{\bm{y}}_{t},t)=(1+s){\bm{\epsilon}}_{\bm{\theta}}({\bm{x}}_{t},{\bm{y}}_{t},t,t)-s[{\bm{\epsilon}}_{\bm{\theta}}^{x}({\bm{x}}_{t},{\bm{\epsilon}}^{y},t,T),{\bm{\epsilon}}_{\bm{\theta}}^{y}({\bm{\epsilon}}^{x},{\bm{y}}_{t},T,t)]
+Sample 𝒙0{\bm{x}}_{0} conditioned on 𝒚0{\bm{y}}_{0}
+ϵ^𝜽x​(𝒙t,𝒚0,t)=(1+s)​ϵ𝜽x​(𝒙t,𝒚0,t,0)−s​ϵ𝜽x​(𝒙t,ϵy,t,T)\hat{{\bm{\epsilon}}}_{\bm{\theta}}^{x}({\bm{x}}_{t},{\bm{y}}_{0},t)=(1+s){\bm{\epsilon}}_{\bm{\theta}}^{x}({\bm{x}}_{t},{\bm{y}}_{0},t,0)-s{\bm{\epsilon}}_{\bm{\theta}}^{x}({\bm{x}}_{t},{\bm{\epsilon}}^{y},t,T)
+Sample 𝒚0{\bm{y}}_{0} conditioned on 𝒙0{\bm{x}}_{0}
+ϵ^𝜽y​(𝒚t,𝒙0,t)=(1+s)​ϵ𝜽y​(𝒙0,𝒚t,0,t)−s​ϵ𝜽y​(ϵx,𝒚t,T,t)\hat{{\bm{\epsilon}}}_{\bm{\theta}}^{y}({\bm{y}}_{t},{\bm{x}}_{0},t)=(1+s){\bm{\epsilon}}_{\bm{\theta}}^{y}({\bm{x}}_{0},{\bm{y}}_{t},0,t)-s{\bm{\epsilon}}_{\bm{\theta}}^{y}({\bm{\epsilon}}^{x},{\bm{y}}_{t},T,t)
+Unconditional sampling of 𝒙0{\bm{x}}_{0}
+ϵ^𝜽x​(𝒙t,t)=ϵ𝜽x​(𝒙t,ϵy,t,T)\hat{{\bm{\epsilon}}}_{\bm{\theta}}^{x}({\bm{x}}_{t},t)={\bm{\epsilon}}_{\bm{\theta}}^{x}({\bm{x}}_{t},{\bm{\epsilon}}^{y},t,T)
+Unconditional sampling of 𝒚{\bm{y}}
+ϵ^𝜽y​(𝒚t,t)=ϵ𝜽y​(ϵx,𝒚t,T,t)\hat{{\bm{\epsilon}}}_{\bm{\theta}}^{y}({\bm{y}}_{t},t)={\bm{\epsilon}}_{\bm{\theta}}^{y}({\bm{\epsilon}}^{x},{\bm{y}}_{t},T,t)
+Appendix D Details of the U-ViT
+We train a U-ViT for the joint noise prediction network, whose detailed configuration is presented in Table 3.
+Table 3: The configuration of U-ViT.
+Patch size
+#Layers
+Hidden size
+MLP size
+#Heads
+#Params
+2
+31
+1536
+6144
+24
+952M
+Appendix E Details of the GPT-2 Text Decoders
+Figure 17: GPT-2 Text Decoder. 𝒚0{\bm{y}}_{0} is fed into GPT-2 as a prefix embedding (Mokady et al., 2021), and reconstructs the text autoregressively based on the information of 𝒚0{\bm{y}}_{0}
+As mentioned in Section 4.1, we firstly encode the text 𝐓\mathbf{T} into a low-dimensional embedding 𝒚0{\bm{y}}_{0} through a CLIP and a linear layer, i.e., 𝒚0=Linear⁡(CLIP⁡(𝐓)){\bm{y}}_{0}=\mathrm{Linear}(\mathrm{CLIP}(\mathbf{T})), and then reconstruct the original text using the GPT-2 by feeding 𝒚0{\bm{y}}_{0} as a prefix embedding. The reconstruction pipeline of the GPT-2 decoder is illustrated in Figure 17. We finetune the GPT-2 and the linear layer with the following autoregressive loss:
+minϕ𝔼𝐓[logp(𝐓|𝒚0)]=𝔼𝐓[∑i=1Nlogp(𝐓i|𝐓1:i−1,𝒚0)],\displaystyle\min_{\bm{\phi}}\mathbb{E}_{\mathbf{T}}[\log p(\mathbf{T}|{\bm{y}}_{0})]=\mathbb{E}_{\mathbf{T}}[\sum_{i=1}^{N}\log p(\mathbf{T}_{i}|\mathbf{T}_{1:i-1},{\bm{y}}_{0})],
+where ϕ{\bm{\phi}} denotes the parameters of the linear layer and the GPT-2.
+We finetune the 124M parameter GPT-2 text decoder on texts of LAION-2B-en dataset (Schuhmann et al., 2022), which contains 2.3B image-text pairs. Following ClipCap (Mokady et al., 2021), we use the AdamW optimizer (Loshchilov & Hutter, 2019) with a learning rate of 2e-5 and 5K warm-up steps. We train the decoder with 235K steps using a batch size of 768. When generating texts, we use the beam search strategy with a beam size of 5 and a maximum length of 67.
+In our experiments, the embedding dimension of 𝒚0{\bm{y}}_{0} is set to 64, and it still reconstructs the text well. Indeed, we get a BLEU-1 (Papineni et al., 2002) score of 0.969 and a BLEU-4 score of 0.894 between reference texts and reconstructed texts on MS-COCO test set (Karpathy split (Karpathy & Fei-Fei, 2015)). We present some examples in Figure 18, where the input texts are reconstructed very well.
+Figure 18: Text reconstruction examples. The GPT-2 text decoder reconstructs the text well.
+Appendix F The Interpolation Algorithm
+We present the formalized procedure of interpolating two images using UniDiffuser in Algorithm 5.
+Algorithm 5 Interpolate two images 𝐈a\mathbf{I}^{a} and 𝐈b\mathbf{I}^{b}
+1:
+Input: the spherical interpolation parameter θ∈[0,1]\theta\in[0,1] (θ=0\theta=0 leads to 𝐈a\mathbf{I}^{a} and θ=1\theta=1 leads to 𝐈b\mathbf{I}^{b})
+2:
+Let ϵ^𝜽y​(𝒚t,𝒙0,t)=(1+s)​ϵ𝜽y​(𝒙0,𝒚t,0,t)−s​ϵ𝜽y​(ϵx,𝒚t,T,t)\hat{{\bm{\epsilon}}}_{\bm{\theta}}^{y}({\bm{y}}_{t},{\bm{x}}_{0},t)=(1+s){\bm{\epsilon}}_{\bm{\theta}}^{y}({\bm{x}}_{0},{\bm{y}}_{t},0,t)-s{\bm{\epsilon}}_{\bm{\theta}}^{y}({\bm{\epsilon}}^{x},{\bm{y}}_{t},T,t) be the image-to-text model
+3:
+Let ϵ^𝜽x​(𝒙t,𝒚0,t)=(1+s)​ϵ𝜽x​(𝒙t,𝒚0,t,0)−s​ϵ𝜽x​(𝒙t,ϵy,t,T)\hat{{\bm{\epsilon}}}_{\bm{\theta}}^{x}({\bm{x}}_{t},{\bm{y}}_{0},t)=(1+s){\bm{\epsilon}}_{\bm{\theta}}^{x}({\bm{x}}_{t},{\bm{y}}_{0},t,0)-s{\bm{\epsilon}}_{\bm{\theta}}^{x}({\bm{x}}_{t},{\bm{\epsilon}}^{y},t,T) be the text-to-image model
+4:
+Encode 𝐈a\mathbf{I}^{a} and 𝐈b\mathbf{I}^{b} to get their latent embeddings 𝒙0a{\bm{x}}_{0}^{a} and 𝒙0b{\bm{x}}_{0}^{b}
+5:
+𝒚T∼𝒩⁡(𝟎,𝑰){\bm{y}}_{T}\sim{\mathcal{N}}({\bm{0}},{\bm{I}})
+6:
+𝒚0a=DPM​-​Solver​(initial​_​state=𝒚T,start​_​time=T,end​_​time=0,model=ϵ^𝜽y​(𝒚t,𝒙0a,t)){\bm{y}}_{0}^{a}=\mathrm{DPM}\text{-}\mathrm{Solver}(\mathrm{initial\_state}={\bm{y}}_{T},\mathrm{start\_time}=T,\mathrm{end\_time}=0,\mathrm{model}=\hat{{\bm{\epsilon}}}_{\bm{\theta}}^{y}({\bm{y}}_{t},{\bm{x}}_{0}^{a},t))
+7:
+𝒚0b=DPM​-​Solver​(initial​_​state=𝒚T,start​_​time=T,end​_​time=0,model=ϵ^𝜽y​(𝒚t,𝒙0b,t)){\bm{y}}_{0}^{b}=\mathrm{DPM}\text{-}\mathrm{Solver}(\mathrm{initial\_state}={\bm{y}}_{T},\mathrm{start\_time}=T,\mathrm{end\_time}=0,\mathrm{model}=\hat{{\bm{\epsilon}}}_{\bm{\theta}}^{y}({\bm{y}}_{t},{\bm{x}}_{0}^{b},t))
+8:
+𝒙Ta=DPM​-​Solver​(initial​_​state=𝒙0a,start​_​time=0,end​_​time=T,model=ϵ^𝜽x​(𝒙t,𝒚0a,t)){\bm{x}}_{T}^{a}=\mathrm{DPM}\text{-}\mathrm{Solver}(\mathrm{initial\_state}={\bm{x}}_{0}^{a},\mathrm{start\_time}=0,\mathrm{end\_time}=T,\mathrm{model}=\hat{{\bm{\epsilon}}}_{\bm{\theta}}^{x}({\bm{x}}_{t},{\bm{y}}_{0}^{a},t))
+9:
+𝒙Tb=DPM​-​Solver​(initial​_​state=𝒙0b,start​_​time=0,end​_​time=T,model=ϵ^𝜽x​(𝒙t,𝒚0b,t)){\bm{x}}_{T}^{b}=\mathrm{DPM}\text{-}\mathrm{Solver}(\mathrm{initial\_state}={\bm{x}}_{0}^{b},\mathrm{start\_time}=0,\mathrm{end\_time}=T,\mathrm{model}=\hat{{\bm{\epsilon}}}_{\bm{\theta}}^{x}({\bm{x}}_{t},{\bm{y}}_{0}^{b},t))
+10:
+𝒚0θ=slerp⁡(𝒚0a,𝒚0b,θ){\bm{y}}_{0}^{\theta}=\mathrm{slerp}({\bm{y}}_{0}^{a},{\bm{y}}_{0}^{b},\theta)
+11:
+𝒙Tθ=slerp⁡(𝒙Ta,𝒙Tb,θ){\bm{x}}_{T}^{\theta}=\mathrm{slerp}({\bm{x}}_{T}^{a},{\bm{x}}_{T}^{b},\theta)
+12:
+𝒙0θ=DPM​-​Solver​(initial​_​state=𝒙Tθ,start​_​time=T,end​_​time=0,model=ϵ^𝜽x​(𝒙t,𝒚0θ,t)){\bm{x}}_{0}^{\theta}=\mathrm{DPM}\text{-}\mathrm{Solver}(\mathrm{initial\_state}={\bm{x}}_{T}^{\theta},\mathrm{start\_time}=T,\mathrm{end\_time}=0,\mathrm{model}=\hat{{\bm{\epsilon}}}_{\bm{\theta}}^{x}({\bm{x}}_{t},{\bm{y}}_{0}^{\theta},t))
+13:
+Decode 𝒙0θ{\bm{x}}_{0}^{\theta} to get the image 𝐈θ\mathbf{I}^{\theta}
+14:
+Return 𝐈θ\mathbf{I}^{\theta}
+Appendix G Comparison of Examples
+In Figure 19 and Figure 20, we present more examples on text-to-image generation of UniDiffuser and Versatile Diffusion. Samples generated by UniDiffuser align better with the texts than VD. In Figure 21, we present examples on image-to-text generation of UniDiffuser and Versatile Diffusion. Samples generated by UniDiffuser align better with the images than VD.
+Figure 19: Comparison of examples between UniDiffuser and VD on text-to-image generation. Samples generated by UniDiffuser align the texts better than VD.
+Figure 20: Comparison of examples between UniDiffuser and VD on text-to-image generation. Samples generated by UniDiffuser align the texts better than VD.
+Figure 21: Comparison of examples between UniDiffuser and VD on image-to-text generation. Samples generated by UniDiffuser align the images better than VD.
+Appendix H Efficiency Comparison
+In Table 4, we compare the model size, inference time and memory (for generating 10 samples with 25 denoising steps on one A100 80GB GPU), and the training cost of UniDiffuser with other bespoke and general-purpose models. Results of other methods are obtained according to the official code or paper when they are available.
+UniDiffuser is more efficient than both Stable Diffusion and Versatile Diffusion in terms of inference time and memory. Besides, compared to Stable Diffusion, UniDiffuser introduces only 10% extra parameters to support five tasks (i.e., image, text, text-to-image, image-to-text, and image-text pair generation) with comparable training cost. Compared to the general-purpose model Versatile Diffusion, UniDiffuser has fewer parameters, while achieving superior results (as presented in the main paper).
+Table 4: Comparison of model size and computational cost.
+Model size
+Inference time
+Inference memory
+Training cost
+Bespoken models
+DALL⋅\cdotE 2 (Ramesh et al., 2022)
+4.5B
+–
+–
+–
+Imagen (Saharia et al., 2022)
+2B
+–
+–
+–
+Parti (Yu et al., 2022)
+20B
+–
+–
+–
+Stable Diffusion† (Rombach et al., 2022)
+860M
+25.43s
+67.83GB
+150K (A100 40GB GPU hours)
+General-purpose models
+Versatile Diffusion† (Xu et al., 2022)
+2566M
+23.89s
+76.53GB
+–
+UniDiffuser (ours)
+952M
+19.77s
+48.30GB
+59K (A100 80GB GPU hours)
+Appendix I Licences
+Datasets:
+•
+LAION-5B (Schuhmann et al., 2022): Creative Common CC-BY 4.0 license
+•
+MS-COCO (Lin et al., 2014): Creative Commons Attribution 4.0 License
+Pretrained models:
+•
+GPT-2 (Radford et al., 2019): MIT License
+•
+CLIP (Radford et al., 2021): MIT License
+•
+Image autoencoder from Stable Diffusion (Rombach et al., 2022): CreativeML Open RAIL-M License
+Experimental support, please
+view the build logs
+for errors. Generated by
+L
+A
+T
+E
+xml
+.
+Instructions for reporting errors
+We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile
+support. To report errors in the HTML that will help us improve conversion and rendering, choose any of the
+methods listed below:
+Click the "Report Issue" (
+) button, located in the page header.
+Tip: You can select the relevant text first, to include it in your report.
+Our team has already identified the following issues. We appreciate your time reviewing and reporting rendering errors we
+may not have found yet. Your efforts will help us improve the HTML versions for all readers, because disability
+should not be a barrier to accessing research. Thank you for your continued support in championing open access for
+all.
+Have a free development cycle? Help support accessibility at arXiv! Our collaborators at LaTeXML maintain a list of packages that need conversion, and welcome developer contributions.
+We gratefully acknowledge support from
+our major funders,
+member institutions, ,
+and all contributors.
+About
+·
+Help
+·
+Contact
+·
+Subscribe
+·
+Copyright
+·
+Privacy
+·
+Accessibility
+·
+Operational Status (opens in new tab)
+Major funding support from

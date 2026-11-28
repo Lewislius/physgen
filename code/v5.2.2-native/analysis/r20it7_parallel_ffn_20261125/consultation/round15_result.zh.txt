@@ -1,0 +1,54 @@
+先撤回上一轮 \(W_{Qo}o_{\rm self}\)：PhysicalSite 已含原生全视频 self-attn 和 caption 更新，再加以阶段条件属重复；VP003 的 caption 明确有 back handspring 和 clean feet landing，不能再说 caption 缺动作。
+
+## A. chat template：支持，但查询行不能读 header
+
+**支持**用 `tokenizer.apply_chat_template`：system 放固定物理阅读任务，user 放完整未改 R，`add_generation_prompt=True`，不生成任何 token。它比裸字符串更接近 Instruct 预训练分布；但这不是保证，只是输入契约更正确。实现必须 `add_special_tokens=False`，固定 template 版本，并断言渲染串中 user 段与 R 逐字符相同；用 offset mapping 定位 R 正文，不靠重新分词猜位置。
+
+**反对**把查询行放在 assistant header 后却让它读 header 或 role token。精确序列应为：完整 template（含 assistant header）→ 查询行。查询行不是 token，不新增 role embedding；它们只是接在 header 后的 hidden 向量。每个原词查询初态取该词最后一个子词在 layer28 的 \(h_{28,j}\)；输出只取查询行经原 Qwen 末层 RMSNorm 的 4096 维。R 行普通因果，不能读查询；查询行 \(j\) 可读全部 R 正文 token（包括原词 \(j\) 的 R 行），不读 system、instruction、role token、assistant header、其他查询，也不读查询自身。查询之间完全独立。
+
+**RoPE 必须用 post-header 位置**：查询行位置取 `last_prefix_pos + 1 + word_order`，不用原 `word_indices`。后者读后文 R 时产生负相对位置，显式 mask 修不了 RoPE。查询内容仍来自原词 \(h_{28,j}\)，但尾层位置是“读完整 R 后的逐词读出位”，这是有意的分布适配，不是严格原生位置。
+
+角色错配真实存在：assistant slot 在预训练中用于生成回答，现在放逐词读出查询。较稳之处是 assistant 位置本来就要 attend user；查询又不读 header，只读 R 正文。若小 Qwen 检查显示该位置注意力异常，替代不是裸字符串，而是 `add_generation_prompt=False`，查询行紧接 user 结束符之后、无 assistant header，同 mask、同 post-user 位置；这是另一 recipe，不能混。instruction-off 必须用同一 template、同 user R、system 换中性文本；不能把“有模板/无模板”当指令消融。指令仍会经 R 行间接进入查询，不能声称隔离。
+
+## B. C 的精度/成本：支持分解，反对称严格等价
+
+**支持**保留原生实际 `native_up/native_out`；`du`、LN 差分、GELU 差分、delta 累加用 FP32；bias 只在原生一次；source 乘和 delta 乘用同一当前 LoRA；最后在已按原生顺序算好的 `y_native` 上加 `delta*fg`。设
+\[
+u_0=\mathrm{LN}(h)(1+fc)+fs,\quad
+du=(\mathrm{LN}(h+r)-\mathrm{LN}(h))(1+fc),
+\]
+\[
+a_0=W_1u_0+b_1+\mathrm{LoRA}_1(u_0),
+\]
+\[
+s_1=W_1^{\rm base}du+\mathrm{LoRA}_1(du)\quad(\text{无 bias}),
+\]
+\[
+d=\mathrm{GELU}(a_0+s_1)-\mathrm{GELU}(a_0),
+\]
+\[
+\delta=W_2^{\rm base}d+\mathrm{LoRA}_2(d)\quad(\text{无 bias}),
+\]
+\[
+y_{\rm native}=h+\big(W_2\mathrm{GELU}(a_0)+b_2+\mathrm{LoRA}_2(\mathrm{GELU}(a_0))\big)fg,
+\]
+\[
+y=\mathrm{cast}\big(y_{\rm native}.\mathrm{float}+\delta\,fg.\mathrm{float}\big).
+\]
+实数下这是 \(h+F_{\rm native}(A(h+r))fg\) 的增量分解，但有限精度下不等于原生 FFN 对 \(h+r\) 的一次 BF16 前向；不要谎称严格相等。`fc/fs/fg` 必须是原生同一组、且不依赖 \(h+r\)；Wan 的时间调制满足这一点。若 `fg` 依赖 \(h\)，C 的代数不成立。
+
+**反对**把 BF16 源乘当成无代价精确。BF16 只有 8 位尾数，\(du\) 再小也会保留相对误差；`GELU(a0+s1)-GELU(a0)` 可能放大噪声。第一次真实测 C，我主张 source 的 \(W_1/W_2\) 用只读 FP32 基底副本（BF16→FP32 精确），LoRA 保持当前 FP32；五站副本约 1.76GiB，仍比五套全参物理 FFN 加优化器轻。C 仍多一次 W1、W2 前向，不是免费；比 A 的条件+参考两次 FFN 便宜，但不能宣称一定 8h。若必须用 BF16 源乘，只能标为 `C-speed`，与 FP32 源乘参考对照，不能静默替换。
+
+**最强反例**：\(du\) 在 token 间近似常量，C 把原生 FFN 整体推离工作点，颜色/材质漂移；或 \(du\) 过小，GELU 差分被饱和/舍入吞掉，物理无效；或源读出仍是公共总结，VP003 仍手撑倒立、VP004 尺子仍直。此时拒绝，不靠门控/限幅补救。
+
+## 动作执行与诊断
+
+不足不只是 R 噪声/公共统计。VP003 的 R 和 caption 都有动作词，失败更像“当前处于腾空/触地/站稳哪一阶段”没有绑定到脚和落地；VP004 有 bending、crack propagates，但局部过程没有跨时刻传播；VP002 是对象数量/时间一致性；VP005 是相机/球时序和 R 的过强 0.01s。不能单条归因参数。
+
+caption Q/K LoRA 合理：全 30 层、rank16、只 Q/K、V/O 冻结、零初始化、约 5.9M，与原生视觉 LoRA、物理接口同一 FM/tail+process 从第一步训练。它补 caption grounding，不是动作执行器；风险是 caption 压倒 R 或只强化高频词。必须有无 caption-LoRA 对照和 swapped/空 R 检查；若 swapped R 近似 normal，删。
+
+我自己的合规增补：**28 站源读出过程配对读出**。对送入 C 的源读出 \(c_n\)，用训练期小头 \(G([c_i;c_j])\) 预测现有 process 的同一真实 \(P^{real}_{ij}\)，同一 KL；推理丢弃 \(G\)。它不新增未来状态、不新增 FM、不新增视频 value、不做独立预测器，只迫使 \(c_n\) 不是公共总结，而是能解释相邻 clean latent 状态，从而让“脚落地/裂纹扩展”在近地/裂纹 token 上读出不同内容。它仍可能学成本地纹理；若 swapped R 无效或画面仍静态，删。它不替代完整词 query+C/A，只在 MQ 显示源分支被用但动作词被忽略时值得加。
+
+R-only 默认保留，去掉 donor request 隐藏旁路；部分 R 依赖 request 指代时，合规回退是 request+R 只进冻结前 28 层，查询 mask 只读 R 正文、输出只取 R 词行，request 行不作 K/V/查询。这是语境回退，不是干净隔离，不能称 R-only 天然正确。
+
+**最强反例**：chat 查询在 assistant slot 全收敛成同一总结；caption Q/K 让 caption 压倒 R；C 的 \(du\) 公共化；28 站读出只用局部纹理通过；swapped R 与 normal 近似，mean 仍高 PC，但 VP003 仍手撑倒立、VP002 仍两条木片、尺子仍直。此时拒绝，不靠更强 CFG 或调小物理通过。当前 MQ 不动，等完整 40/60/16；同一 checkpoint 全 40 达 PC≥3.9、SA≥3.25、Joint≥13 且画面/过程通过，才考虑 600/HARD180。

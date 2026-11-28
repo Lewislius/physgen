@@ -1,0 +1,61 @@
+{
+  "scope": "Small CPU Wan block, random tensors, no video training or evaluation",
+  "source_query_contract": "native post-text state; no auxiliary neighborhood module",
+  "production_geometry": {
+    "width": 3072,
+    "ffn_width": 14336,
+    "heads": 24
+  },
+  "status": "candidate; not integrated or submitted",
+  "zero_initialization": {
+    "maximum_delta": 0.0,
+    "native_nonzero_output_bias_counted_once": true
+  },
+  "initial_source_shift_gradient": 0.036308955401182175,
+  "initialization_contract": "At exactly zero source_shift only that connection opens; reader and source K/V updates receive gradients after it becomes nonzero.",
+  "gradients_after_connection_opens": {
+    "query_norm.weight": 2.420202872599475e-05,
+    "query_norm.bias": 2.5815626941039227e-05,
+    "q.weight": 0.00017090803885366768,
+    "q.bias": 4.212819112581201e-05,
+    "k.weight": 0.00022270939371082932,
+    "k.bias": 1.5937312127789482e-05,
+    "norm_q.weight": 2.2520367565448396e-05,
+    "norm_k.weight": 2.25203693844378e-05,
+    "v.weight": 0.0,
+    "o.weight": 0.0,
+    "source_shift.weight": 0.03628884255886078,
+    "time_query.weight": 0.0,
+    "memory.key_update.weight": 0.00014839104551356286,
+    "memory.value_update.weight": 0.00017674523405730724
+  },
+  "checkpoint_gradient_max_error": 0.0,
+  "multihead_value_correspondence_max_error": 4.656612873077393e-10,
+  "query_source_tiling_max_error": 4.031608114019036e-08,
+  "nonlinear_source_review": {
+    "discarded_additive_at_zero_native_activation": 0.34119200706481934,
+    "adopted_modulation_at_zero_native_activation": 0.0,
+    "separate_response": 0.07488200068473816,
+    "pooled_response": 0.0,
+    "limitation": "At nonzero native activation, source fusion can still respond to source variance. It does not by itself eliminate a generic correction or prove semantic use."
+  },
+  "per_frame_noise_contract": {
+    "levels": [
+      0.17499999701976776,
+      0.3062500059604645,
+      0.4375,
+      0.5687499642372131,
+      0.699999988079071
+    ],
+    "reconstruction_max_error": 2.384185791015625e-07,
+    "target": "epsilon - clean, per local noise coordinate",
+    "old_scalar_sigma_process_KL": "not applied to this candidate task"
+  },
+  "unproven": [
+    "real-video benefit of source-specific execution",
+    "common correction and source-variance bias after training",
+    "nonuniform-noise training benefit with uniform-noise inference",
+    "full-size memory/runtime and complete backbone integration",
+    "PC/SA/Joint and appearance improvements"
+  ]
+}

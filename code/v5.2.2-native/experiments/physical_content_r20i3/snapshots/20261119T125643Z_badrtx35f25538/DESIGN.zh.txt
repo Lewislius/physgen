@@ -1,0 +1,80 @@
+R20IT3：共享/特异 C 分解 + 完整 Q/K/V 状态相关物理执行
+
+目标
+- 以 R20FT C 锚点与 R20IT2 已完成的 400 步基线为对照，修复 R20IT2 已测量出的三个执行缺陷：
+  写入容量过小、C_exec 槽均值主导、PWCA 与原生文本 cross-attention 冗余。
+- 不增加防御性 gate/clamp/低秩瓶颈；所有新增路径零初始化，初始物理残差严格为零。
+- 目标仍是 SA>=3.25、PC>=3.85、Joint>=13/40，并且实际视频过程/形变可接受；不以画面损坏换 PC。
+
+R20IT2 的诊断（本次设计依据）
+1. 写入容量：训练日志 write_relative_rms 仅 2.4%-4.2%；物理执行只改 self-attention Q/K，V 始终是原生视频 value。
+2. C_exec 的 256 槽能量约 87% 在槽均值上；route 仅偏离原 anchor 约 3%。
+3. PWCA 使用与原生文本 cross-attention 同深度的冻结 K/V 读取完整 native reasoning words；
+   同 CKPT 关闭 PWCA 的消融只有 PC +0.125（p=0.227、CI[-0.035,+0.285]）、SA -0.05，
+   完整 60 例 Joint 反而 -1；它没有独立稳定收益，同时与原生文本条件存在信息重叠。
+4. 大动作/大幅运动下仍出现形体/纹理崩坏、过程未完成、初态-作用-结果顺序错误；
+   这些不能靠继续增加 C 的数值或防御性限幅解决，需要让物理条件真正改变执行 value，并且把
+   输入特异内容从占主导的共享均值中分离出来。
+
+R20IT3 的改动
+A. 完整 Q/K/V 物理条件（修复写入容量与 V 不动）
+- 物理块仍是每个注入深度（0/7/14/21/28）的官方 Wan block 独立副本；原生 block 完整保留。
+- 新增 value_update：3072->3072 全宽、零初始化。物理 self-attention 的 V 变为
+  V_native + W_v(read_c)；Q/K 保留原有 W_q/W_k(read_c)。因此 C 不仅重排原生 value，
+  还直接改变进入物理注意力的内容。
+- read_c 先经过 LayerNorm(read_norm) 再进入 Q/K/V 更新，使条件信号幅度稳定，便于 400 步内
+  学习到有效写入。
+- 每个物理块新增可训练标量 write_gain，初始化 1.5。它是显式写入幅度校准，不是 gate：
+  初始差值为零时乘任何数仍为零；训练可自由增大或减小。它直接回应实测 2.4%-4.2% 的写入。
+- 参考执行（无 C）与条件执行（有 C）仍各跑一次同一官方 block；残差 = write_gain * O(条件-参考)，
+  初始严格为零。
+
+B. 共享/特异的 C 分解（修复 87% 槽均值主导）
+- NativeAnchoredContent 在原有 route/execute 之外返回：
+    route_shared = mean_slots(route)，route_specific = route - route_shared
+    execute_shared = mean_slots(execute)，execute_specific = execute - execute_shared
+  分解是精确的，不删除共享先验。
+- GroundedCondition 的 base read 仍是 R20FT 原样（route 作 K、execute 作 V、零初始化
+  video_to_content 绑定），保证与 R20IT2 可比。
+- 新增 specific_key / specific_value：两个 3072->3072 全宽、零初始化投影，只读取
+  unit_rms 后的槽中心残差。它们给输入特异内容一条独立、可寻址的通路，不再与 87% 均值
+  竞争；共享先验仍走 base read。
+- 不强制 C 去均值、不做正交/对比损失：历史证据表明降低 cosine 本身不等于生成改善。
+
+C. 移除冗余 PWCA（修复 4.1.3）
+- 删除 word_query / word_query_norm / word_key / word_value / word_query_update /
+  word_key_update / word_time / word_local 及 _word_attention。
+- 完整 native reasoning words 仍通过 source-valued C anchor 进入 C；原生 caption text
+  cross-attention 完全不变。物理块不再重复读取同一组冻结文本 K/V。
+- 物理条件现在只有一条统一的 C 通路，便于归因。
+
+D. route 监督只约束共享均值（让特异 route 能真正学习）
+- routing_fidelity 从逐槽对比 native anchor 改为只对比 route_shared 与 native 的槽均值。
+  共享语义锚点保留；逐槽 route 内容由真实视频生成损失学习，不再被 3% 的紧约束压回 anchor。
+- 这不是移除监督：共享部分仍有固定的 source-scale MSE；新增的 route_centered_energy 和
+  c_specific_ratio 会记录特异内容是否实际变化。
+
+E. 不改变的部分
+- 官方 Wan2.2-TI2V-5B 重新初始化；400 步、1600 固定顺序、128 接口 + 272 joint、batch4。
+- C 仍是 R20FT 256-slot 归一化 query enhancement，content_rounds=2（本版不做未经验证的
+  轮数改动）。
+- 注入点仍为 0/7/14/21/28；原生文本 Q/K/V/O 冻结；video LoRA rank32 从 update129 生效。
+- 损失仍为 FM0.8 + tail0.2 + route（0.03->0.015）；不新增 verifier、不新增辅助目标。
+- 推理协议不变：81 帧、832x480、50 步 shifted Euler、shift5、CFG5、seed42。
+
+训练日志新增指标
+- write_relative_rms_mean/max：物理残差相对视频 state 的 RMS；用于确认写入是否从 2-4% 提高。
+- route_centered_energy：route 的槽中心能量比例；用于确认 route 不再只有 3% 偏离。
+- c_specific_ratio：execute_specific RMS / execute_shared RMS；用于确认特异路径是否有可读内容。
+
+固定 16 例控制（同 CKPT 推理干预）
+- no_c：物理残差整体关闭，验证原生路径与整体贡献。
+- specific_off：关闭 specific_key/specific_value，只保留 R20FT base C read；验证槽中心残差贡献。
+- value_off：关闭 value_update，只保留 Q/K C 更新；验证新增 V 写路径贡献。
+这些是同 CKPT 推理干预，不是独立重训架构比较；结论必须与 400 步固定 40/60 和实际视频复核一起报告。
+
+风险
+- 更大的 V 写入可能带来颜色/结构损坏；必须逐例复核全部 40/60 视频，出现大面积色块、条纹、
+  主体消失或极端形变即判失败，不能只看得分。
+- 零初始化保证第 0 步严格等价 native；但 400 步内 write_gain/value_update 的实际增长必须由
+  日志和视频确认，不能把实现检查当作质量提升证据。

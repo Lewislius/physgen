@@ -1,0 +1,654 @@
+Source: https://arxiv.org/html/2603.10408
+
+Motion Forcing: Decoupling Ego and Object Motion via Sparse Inputs for Structured Video Generation
+Skip to main content
+Report GitHub Issue
+×
+Title:
+Content selection saved. Describe the issue below:
+Description:
+Submit without GitHub
+Submit in GitHub
+Why HTML?
+Report Issue
+Back to Abstract
+Download PDF
+Contents
+Reading mode
+Colour theme
+Abstract
+1 Introduction
+2 Related Work
+3 Method
+3.1 Preliminaries
+3.2 Camera Motion via Depth Warping
+3.3 Motion Forcing: Unified Hierarchical Diffusion
+3.3.1 Dual Adaptive Layer Normalization
+3.3.2 Forcing Strategy
+3.4 Masked Point Recovery for Physical Reasoning
+3.5 Inference: Two-Stage Hierarchical Generation
+4 Experiments
+4.1 Experimental Setup
+4.2 Comparisons with the State-of-the-art Methods
+4.3 Ablation Study
+5 Conclusion and Limitations
+References
+A Additional Implementation Details
+A.1 Mathematical Formulation of Depth Warping
+A.2 Camera Pose Construction During Inference
+A.3 Training Details
+A.4 Point Construction and Control Interface
+A.5 Masked Point Recovery
+A.6 Shared Backbone
+B Additional Qualitative Results
+B.1 Collected Driving Data
+B.2 nuScenes AD Proxy Protocol and Depth Videos
+B.3 Generation Pipeline and Point Control Robustness
+License: CC BY 4.0
+arXiv:2603.10408v2 [cs.CV] 26 Sep 2026
+Motion Forcing: Decoupling Ego and Object Motion via Sparse Inputs for Structured Video Generation
+Tianshuo Xu Zhifei Chen Leyi Wu Hao Lu Ying-cong Chen
+††thanks: Corresponding author.
+Email: {txu647,zchen379}@connect.hkust-gz.edu.cnProject Page: https://tianshuo-xu.github.io/Motion-Forcing/
+Affiliation: The Hong Kong University of Science and Technology (Guangzhou)
+Affiliation: The Hong Kong University of Science and Technology
+Abstract
+Structured video generation (e.g., autonomous driving) faces a fundamental domain gap between simple human control and dense physical reality. Text-to-Video models accept accessible inputs but struggle with precise spatial guidance, while dedicated autonomous driving world models require expensive, dense 3D annotations that are difficult for users to provide. To bridge this gap, we introduce Motion Forcing, a structured video generation framework that achieves precise multi-agent control using extremely sparse 2D inputs. Our key insight is to explicitly bridge human intent and visual synthesis via a hierarchical “Point-Shape-Appearance” paradigm. This approach decomposes generation into verifiable stages: modeling user intent as sparse geometric points, expanding them into dynamic depth maps to explicitly resolve 3D geometry and decouple ego-motion from object dynamics, and finally rendering high-fidelity textures. Furthermore, to elevate the model from passive instruction-following to active physical reasoning, we employ a Masked Point Recovery strategy. By forcing the reconstruction of dynamic depth from occluded trajectories, the model learns to infer causal continuations from partial observations. Extensive experiments demonstrate that Motion Forcing significantly outperforms state-of-the-art baselines on large-scale autonomous driving benchmarks. Additional validation in rigid-body physics and robotic manipulation confirms the structural integrity and generalizability of our framework.
+Figure 1: Motion Forcing takes user input motion and the first frame to generate motion-coherent future frames. (a-d) show reactive ego-trajectories responding to dangerous scenarios initiated by other vehicles. (e) shows a physics scene where different actions lead to different collision results. (f) shows embodied AI, where directional inputs control a robotic hand to move an object in corresponding directions.
+1 Introduction
+The development of realistic “world models” has become a critical foundation for embodied AI and autonomous driving Wang et al. (2023b); Zhao et al. (2024); Li et al. (2023); Hu et al. (2023); Yang et al. (2024a). Unlike open-domain video generation designed for entertainment Zhuang et al. (2024); Zeng et al. (2023); Zhang et al. (2024b), world models operate in safety-centric domains where generating visually plausible textures is insufficient. These models must strictly adhere to fundamental physical laws—such as inertia, multi-agent collision dynamics, and object permanence—to support reliable decision-making and simulation Kang et al. (2025); Bansal et al. (2024); Meng et al. (2024). However, despite achieving remarkable perceptual fidelity, recent foundation models Chen et al. (2024b); Hong et al. (2022); Blattmann et al. (2023); Yang et al. (2024b); Yin et al. (2023) frequently suffer from physical hallucinations when generating complex interactive traffic scenarios, highlighting a profound gap between visual realism and rigorous 3D physical consistency.
+We attribute this structural fragility to a massive generative domain gap between simple human intent and dense physical reality. Current methodologies cluster at two extremes, failing to bridge this void. On one end, text-to-video foundation models OpenAI (2024); Yang et al. (2024b); Team (2025b) provide accessible interfaces (close to human intent) but lack the fine-grained spatial guidance required to orchestrate precise multi-agent interactions. On the other end, dedicated autonomous driving world models (e.g., MagicDrive3D Gao et al. (2024a), DriveDreamer Wang et al. (2023b)) achieve precise control but rely on dense, expensive 3D bounding boxes and HD maps. While these dense conditions closely approximate the final 3D output, they represent a prohibitive barrier for simple human interaction. Furthermore, attempting to bridge this gap using 2D motion intermediates, such as predicting dense optical flow from sparse trajectories (e.g., MoFA-Video Niu et al. (2024)), fundamentally fails to capture 3D spatial structures. This lack of 3D awareness introduces severe entanglement between ego-motion and object dynamics, culminating in geometric distortions and physical collapse during complex interactions.
+To explicitly bridge the semantic gap between accessible human input and complex physical output, we propose Motion Forcing, a decoupled structured video generation framework tailored for autonomous driving. Inspired by Diffusion Forcing Chen et al. (2024a), we bridge this generative void via a hierarchical “Point-Shape-Appearance” paradigm. To ensure intuitive control, we abstract human intent into extremely sparse Points carrying positional and scale attributes. Rather than forcing the network to hallucinate pixels directly from these 2D signals, we introduce an intermediate Shape stage, expanding points into dynamic depth maps. This intermediate representation serves as the perfect bridge: it explicitly encodes 3D structural geometry, remains entirely invariant to high-frequency RGB details, and provides a dense, pixel-aligned blueprint for the final output. This strictly decouples ego and object motion in a unified metric space. Finally, we render high-fidelity RGB frames (Appearance) rigidly conditioned on this verified structural layout. By establishing a physically grounded, pixel-aligned skeleton before rendering, we effectively eliminate entanglement artifacts and resolve the multi-agent control dilemma.
+Furthermore, to elevate the model from passive instruction-following to active physical reasoning, we introduce a Masked Point Recovery training strategy. By randomly occluding or truncating input agent trajectories and compelling the network to reconstruct the complete underlying dynamic depth sequence, the model learns to infer causal continuations consistent with scene dynamics within its training distribution.
+While designed primarily for autonomous driving (evaluated on Waymo, Driving Dojo, and YouTube), the structural integrity of our paradigm exhibits strong cross-domain robustness.
+In summary, our main contributions to structured video generation are fourfold:
+• Bridging the Generative Gap. We identify and resolve the domain gap between simple human input and dense physical output. Our “Point-Shape-Appearance” hierarchy enables precise, low-barrier multi-agent control without requiring dense 3D bounding boxes.
+• Decoupling Ego and Object Motion. By introducing dynamic depth as the intermediate “Shape” stage, we structurally decouple camera motion from dynamic objects in 3D space, eliminating the entanglement artifacts common in previous sparse-control methods.
+• Active Physical Reasoning. We introduce Masked Point Recovery, which forces the model to reconstruct dynamic shapes from interrupted trajectories, learning to infer causal continuations from partial observations within its training distribution.
+• Robust Generalizability. We demonstrate that our framework maintains stable, physically coherent generation not only in driving scenarios, but also in highly complex rigid-body collisions (Physion) and embodied robotic manipulation (Jaco Play).
+2 Related Work
+Video Diffusion Models. Early video generation primarily extended UNet-based latent diffusion models (LDMs) Rombach et al. (2022) with temporal attention mechanisms Guo et al. (2023); Wang et al. (2023a); cerspense (2023); Chen et al. (2023); Chen et al. (2024b); Zhang et al. (2024a); Zhang et al. (2023). Recently, the field shifted toward large-scale Diffusion Transformers (DiT) and Flow Matching Lipman et al. (2022), with foundational models OpenAI (2024); Yang et al. (2024b); Kong et al. (2024); Team (2025b) significantly improving spatiotemporal coherence.
+Controllable Motion and World Models. Bridging intent and generation, prior works enable control via trajectories Yin et al. (2023); Wu et al. (2024), keypoints, or flow Namekata et al. (2024); Niu et al. (2024). In parallel, autonomous driving world models Wang et al. (2023b); Zhao et al. (2024); Li et al. (2023); Hu et al. (2023); Wang et al. (2024a); Yang et al. (2024a) emerged to simulate driving. Recent advances integrate 3D geometry to enhance consistency Ren et al. (2025); Yang et al. (2026); Lu et al. (2025); Chen et al. (2025a). Concurrent work STANCE Chen et al. (2025b) also adopts sparse-to-dense control, encoding instance cues as attention tokens for joint RGB generation. In contrast, Motion Forcing expands sparse points into an explicit depth intermediate under independent timesteps, providing a geometric scaffold that hard-constrains the RGB stage rather than soft-conditioning it.
+Physically Coherent Video Generation. Standard models often violate physical laws Motamed et al. (2025); Bansal et al. (2024). Prior solutions integrate physics engines Liu et al. (2024b), leverage LLMs for reasoning Zhang et al. (2025a); Zhang et al. (2025b), or embed latent priors Kundur Satish et al. (2026). However, entangling dynamics and appearance remains a bottleneck, as textures often override structure. We resolve this by explicitly decoupling physical reasoning from rendering.
+3 Method
+Generating controllable structured videos (e.g., autonomous driving) requires jointly reasoning about two intertwined aspects: where things move (physical dynamics) and what things look like (visual rendering). Mapping sparse controls 𝐏\mathbf{P} directly to dense pixels 𝐕\mathbf{V} conflates these challenges, forcing models to simultaneously resolve 3D geometry and local textures. We address this by introducing Depth as an intermediate representation, decomposing generation into Physical Reasoning (𝐏,𝐂→𝐃\mathbf{P},\mathbf{C}\to\mathbf{D}) and Neural Rendering (𝐃→𝐕\mathbf{D}\to\mathbf{V}), where 𝐂\mathbf{C} denotes camera motion. Crucially, sharing a single diffusion backbone enables geometric feature reuse and avoids representation misalignment.
+We formalize the representations (Section 3.1), describe depth warping for camera motion (Section 3.2), the hierarchical forcing formulation (Section 3.3), the masked point recovery strategy (Section 3.4), and inference (Section 3.5).
+Figure 2: Overview of the Motion Forcing framework. (a) Preparation of Motion Representations: Input control signals are processed and subjected to spatial and temporal masking before being fed into the model. (b) Training: The model is trained by randomly sampling between two independent stages: "Point →\to Shape" (depth generation) and "Shape →\to Appearance" (RGB rendering). (c) Inference: The generation follows a complete two-stage hierarchical process, sequentially mapping sparse points to structural depth (Shape), and finally to the target RGB video (Appearance).
+3.1 Preliminaries
+Given a reference image 𝐈0\mathbf{I}_{0} and a sequence of sparse control signals, our goal is to generate a physically plausible driving video 𝐕={𝐈t}t=0T\mathbf{V}=\{\mathbf{I}_{t}\}_{t=0}^{T} that faithfully follows the prescribed vehicle motions and camera trajectory. We formulate this as a hierarchical mapping across three levels of scene description:
+Point 𝐏={𝐏t}t=0T\mathbf{P}=\{\mathbf{P}_{t}\}_{t=0}^{T}: Sparse control signals for dynamic agents, abstracted as maximum inscribed circles (centroid and radius). The centroid governs planar motion, while the radius implicitly encodes depth via perspective projection, offering procedural flexibility. Shape (Depth) 𝐃={𝐃t}t=0T\mathbf{D}=\{\mathbf{D}_{t}\}_{t=0}^{T}: Intermediate structural representation of dense depth maps. Depth captures continuous 3D scene geometry—surface distances, spatial relationships, and occlusion ordering—bridging control-level reasoning and pixel-level rendering. Appearance 𝐕={𝐈t}t=0T\mathbf{V}=\{\mathbf{I}_{t}\}_{t=0}^{T}: The target RGB video containing high-frequency visual details (texture, lighting, materials).
+In addition to agent-level control, driving scenarios require explicit camera motion specification. We denote the camera trajectory as 𝐂={(𝐑t,𝐭t,𝐊t)}t=0T\mathbf{C}=\{(\mathbf{R}_{t},\mathbf{t}_{t},\mathbf{K}_{t})\}_{t=0}^{T}, comprising per-frame extrinsics [𝐑t|𝐭t]∈ℝ3×4[\mathbf{R}_{t}|\mathbf{t}_{t}]\in\mathbb{R}^{3\times 4} and intrinsics 𝐊t∈ℝ3×3\mathbf{K}_{t}\in\mathbb{R}^{3\times 3}. During training, these are estimated by VGGT Wang et al. (2025). We next describe how 𝐂\mathbf{C} is encoded into a form compatible with our depth-centric framework.
+3.2 Camera Motion via Depth Warping
+A standard approach to injecting camera motion into a diffusion model is to embed the extrinsic parameters (𝐑t,𝐭t)(\mathbf{R}_{t},\mathbf{t}_{t}) and intrinsics 𝐊t\mathbf{K}_{t} as global conditioning vectors via cross-attention or adaptive normalization. However, this parametric strategy faces two critical challenges in the driving domain.
+First, entanglement under limited data diversity. Injecting camera pose as a low-dimensional embedding alongside other conditions tends to entangle camera motion with scene content. This is exacerbated in driving datasets, where camera trajectories correlate strongly with scene layout and agent behavior, making factorization exceptionally difficult without massive data.
+Second, insufficient spatial precision. Autonomous driving demands geometrically precise 3D camera manipulation. A parametric embedding compresses the 6-DoF transformation into a vector that the network must internally re-expand into dense displacements—a lossy bottleneck poorly suited for pixel-aligned processing.
+To simultaneously address these issues, we propose representing camera motion as warped depth maps. By geometrically warping the first-frame depth 𝐃0\mathbf{D}_{0} according to the target camera pose, we produce a dense, pixel-aligned conditioning signal. This representation is (i) structurally decoupled from appearance and layout conditions by construction, as it encodes only geometric camera effects, and (ii) spatially precise, making the full 6-DoF transformation explicit at every pixel location. Furthermore, since our intermediate representation is also depth-based, encoding camera motion in the same modality establishes a shared geometric vocabulary. This is significantly easier for the network to internalize than bridging the gap between abstract pose parameters and pixel-space effects.
+Formally, given the first-frame depth 𝐃0\mathbf{D}_{0} and camera poses {(𝐑t,𝐭t,𝐊t)}t=0T\{(\mathbf{R}_{t},\mathbf{t}_{t},\mathbf{K}_{t})\}_{t=0}^{T}, we construct the camera motion conditioning 𝐖={𝐖t}t=0T\mathbf{W}=\{\mathbf{W}_{t}\}_{t=0}^{T} by unprojecting the first-frame depth into 3D space, transforming it to each target camera’s perspective, and forward-splatting the depth values onto the target image plane. Because this geometric warping assumes a static scene, dynamic agents in 𝐃0\mathbf{D}_{0} may leave localized “ghosts” at their initial positions in 𝐖t\mathbf{W}_{t}. However, we provide the concurrent sparse point trajectories 𝐏\mathbf{P} as an overriding control signal. The attention mechanism of the DiT effectively learns to utilize 𝐖t\mathbf{W}_{t} exclusively as a rigid background constraint while attending to 𝐏\mathbf{P} to guide dynamic agent rendering, successfully resolving this potential spatial conflict. The detailed mathematical formulation for this projection and splatting process is provided in Appendix A.1.
+3.3 Motion Forcing: Unified Hierarchical Diffusion
+Rather than cascading separate models for reasoning and rendering, we propose a single unified diffusion model ϵθ\epsilon_{\theta} that handles both stages within a shared 3D DiT backbone Yang et al. (2024b). The key mechanism enabling this is dual independent diffusion timesteps: τd\tau_{d} controls the noise level of the depth latents, and τv\tau_{v} controls the noise level of the video latents.
+Let 𝐳τdd\mathbf{z}_{\tau_{d}}^{d} and 𝐳τvv\mathbf{z}_{\tau_{v}}^{v} denote the VAE-encoded latents of 𝐃\mathbf{D} and 𝐕\mathbf{V}, perturbed by Gaussian noise at levels τd\tau_{d} and τv\tau_{v} respectively. These latent streams are concatenated temporally and processed jointly by the backbone. While doubling the sequence length TT increases the self-attention computational cost during training, this overhead is isolated to the joint training phase. At inference time, because the generation is strictly decoupled into two distinct passes (first predicting depth, then rendering RGB), the model reverts to the standard O⁡(T2)O(T^{2}) sequence length per stage, ensuring highly scalable generation. Each stream is modulated by its specific timestep embedding via adaptive layer normalization (AdaLN), enabling disentangled denoising control. The unified objective is:
+ℒ=𝔼𝐃,𝐕,τd,τv,ϵ​[‖ϵ−ϵθ​(𝐳τdd⊕𝐳τvv,τd,τv,𝐈0,𝐏,𝐖)‖2],\mathcal{L}=\mathbb{E}_{\mathbf{D},\mathbf{V},\tau_{d},\tau_{v},\epsilon}\left[\left\|\epsilon-\epsilon_{\theta}\!\left(\mathbf{z}_{\tau_{d}}^{d}\oplus\mathbf{z}_{\tau_{v}}^{v},\;\tau_{d},\;\tau_{v},\;\mathbf{I}_{0},\;\mathbf{P},\;\mathbf{W}\right)\right\|^{2}\right],
+(1)
+where ⊕\oplus denotes temporal concatenation. The conditioning inputs—reference image 𝐈0\mathbf{I}_{0}, point control 𝐏\mathbf{P}, and camera depth 𝐖\mathbf{W}—are each VAE-encoded and concatenated along the channel dimension of the noisy input.
+3.3.1 Dual Adaptive Layer Normalization
+To enable a single set of transformer blocks to simultaneously serve two denoising tasks, we extend the standard AdaLN mechanism. For each block, the depth and video halves of the hidden state sequence receive different scale and shift parameters derived from their respective timestep embeddings τd\tau_{d} and τv\tau_{v}:
+𝐡1:T′=LN(𝐡1:T)⊙[γ(τd)∥γ(τv)]+[β(τd)∥β(τv)],\mathbf{h}^{\prime}_{1:T}=\text{LN}(\mathbf{h}_{1:T})\odot\left[\gamma(\tau_{d})\|\gamma(\tau_{v})\right]+\left[\beta(\tau_{d})\|\beta(\tau_{v})\right],
+(2)
+where ∥\| denotes concatenation along the temporal (sequence) axis, and γ,β\gamma,\beta are learned affine functions. At the output layer, norm_out is applied sequentially with both embeddings to produce the final prediction. This design allows the backbone attention layers to share representations while the normalization provides task-specific modulation.
+3.3.2 Forcing Strategy
+Inspired by Diffusion Forcing Chen et al. (2024a), we employ a stochastic mode-switching strategy. Each training iteration forces the model to solve exactly one sub-problem by fixing the non-target timestep:
+Mode I: Physical Reasoning (Point ++ Camera →\to Shape). Set τv=Tmax\tau_{v}=T_{\max} (pure noise) and sample τd∼𝒰⁡{0,…,Tmax−1}\tau_{d}\sim\mathcal{U}\{0,\ldots,T_{\max}\!-\!1\}. Deprived of RGB cues, the model reconstructs 𝐃\mathbf{D} from the sparse control 𝐏\mathbf{P}, camera depth 𝐖\mathbf{W}, and reference 𝐈0\mathbf{I}_{0}. This mode cultivates physical reasoning: inferring 3D structure evolution, resolving occlusions, and predicting dynamic depth changes from minimal control inputs. The loss is ℒreason=𝔼⁡[‖ϵd−ϵ^d‖2]\mathcal{L}_{\text{reason}}=\mathbb{E}[\|\epsilon_{d}-\hat{\epsilon}_{d}\|^{2}] s.t. τv=Tmax\tau_{v}=T_{\max}.
+Mode II: Neural Rendering (Shape →\to Appearance). Set τd=0\tau_{d}=0 (ground truth) and sample τv∼𝒰⁡{0,…,Tmax−1}\tau_{v}\sim\mathcal{U}\{0,\ldots,T_{\max}\!-\!1\}. Conditioned on perfect geometry, the model focuses on hallucinating consistent textures, lighting, and material properties. The loss is ℒrender=𝔼⁡[‖ϵv−ϵ^v‖2]\mathcal{L}_{\text{render}}=\mathbb{E}[\|\epsilon_{v}-\hat{\epsilon}_{v}\|^{2}] s.t. τd=0\tau_{d}=0.
+By alternating between modes, ϵθ\epsilon_{\theta} learns to function as both a physics engine and a renderer within a shared latent space.
+3.4 Masked Point Recovery for Physical Reasoning
+To explicitly enforce causal reasoning and active physical understanding, we introduce Masked Point Recovery. A critical secondary objective of this strategy is to bridge the inherent gap between dense training trajectories and the sparse, partial inputs typical of real-world inference. By systematically corrupting input motion controls while strictly supervising on the complete intermediate depth video 𝐃\mathbf{D}, we compel the model to internalize physical laws (e.g., inertia, object permanence) and hallucinate missing geometries. As shown in Figure 2, we employ three distinct masking strategies:
+Temporal Ego Masking: We randomly truncate ego-motion conditioning. Camera signals after frame t=⌊τego​T⌋t=\lfloor\tau_{\text{ego}}T\rfloor, with a cutoff ratio τego∼𝒰⁡(0.3,1.0)\tau_{\text{ego}}\sim\mathcal{U}(0.3,1.0), are masked. The model must extrapolate the subsequent ego-trajectory from initial momentum and scene layout. Temporal Object Masking: Similarly, we apply a temporal mask to object control points 𝐏\mathbf{P} beyond a sampled cutoff τobj∼𝒰⁡(0.3,1.0)\tau_{\text{obj}}\sim\mathcal{U}(0.3,1.0), compelling the model to predict ongoing object motion from initial velocities. Spatial Object Masking: To model object permanence and implicit interactions, we independently drop the entire trajectory of each object ii with probability pdropp_{\text{drop}}. The model must deduce the missing agent’s physical presence and trajectory from the target depth 𝐃\mathbf{D} and the reactive behaviors of visible agents.
+3.5 Inference: Two-Stage Hierarchical Generation
+In inference, the dual-timestep formulation enables sequential chaining of the learned capabilities. Note that the target camera poses 𝐂\mathbf{C} required for depth warping can be flexibly extracted from reference videos or procedurally generated, as detailed in Appendix A.2:
+Stage 1: Depth Generation (Physical Reasoning). Initialize 𝐳d,𝐳v∼𝒩⁡(𝟎,𝐈)\mathbf{z}^{d},\mathbf{z}^{v}\sim\mathcal{N}(\mathbf{0},\mathbf{I}). Execute the DDIM sampling loop targeting only the depth stream (τv\tau_{v} fixed at TmaxT_{\max}). The model operates in Mode I, synthesizing a clean depth latent 𝐳^d\hat{\mathbf{z}}^{d} from the control inputs 𝐏\mathbf{P} and camera motion 𝐖\mathbf{W}. Throughout this stage, the RGB noise 𝐳v\mathbf{z}^{v} is held constant.
+Stage 2: Appearance Synthesis (Neural Rendering). Fix the depth latent to 𝐳^d\hat{\mathbf{z}}^{d} (setting τd=0\tau_{d}=0) and re-initialize 𝐳v\mathbf{z}^{v} with fresh noise. Run a second DDIM loop targeting the video stream, with the model operating in Mode II. The generated depth serves as a fixed geometric blueprint for rendering.
+This hierarchical pipeline offers interpretability: the intermediate depth 𝐃^\hat{\mathbf{D}} provides a verifiable 3D scene layout that users can inspect before committing to the expensive rendering stage. It also provides a natural editing interface—users may modify the predicted depth (e.g., removing or repositioning agents) and re-render with consistent appearance.
+4 Experiments
+Figure 3: Comparison with state-of-the-art models in synthesizing cut-in and evasive driving scenarios. While the leading text-conditioned models (Seed Dance2.0, Wan2.6, Vista) rely on text prompts, trajectory-controllable baselines like MOFA-Video require object trajectories coupled with scene trajectories to simulate camera movement. Our method Motion Forcing, however, effectively captures these complex dynamics given only the initial ego and object motion trajectories.
+Table 1: Quantitative results on the Waymo dataset. Although our geometry-first approach yields a higher FVD compared to massively pretrained closed-source models, this is a deliberate tradeoff that significantly improves motion consistency (FVMD) and physical plausibility (Physics-IQ). One-stage∗ refers to the single-stage version of Motion Forcing, which directly generates RGB frames without intermediate depth.
+Methods
+MOFA-Video
+Seed Dance2.0
+Wan2.6
+Vista
+One-stage∗
+Ours
+FVD↓\downarrow
+272.6
+112.5
+118.3
+147.2
+152.4
+157.8
+FVMD↓\downarrow
+421.3
+345.6
+316.2
+323.1
+218.4
+205.2
+Physics-IQ↑\uparrow
+21.6
+30.5
+31.2
+28.4
+30.7
+33.2
+4.1 Experimental Setup
+Training Details. We fine-tune CogVideoX1.5-5B-I2V Yang et al. (2024b). Comprehensive training details and hyperparameters are provided in Appendix A.3.
+Datasets. We primarily evaluate on autonomous driving using sequences from Waymo Sun et al. (2020), Driving Dojo Wang et al. (2024b), and YouTube. To validate generality, we additionally evaluate on Physion Bear et al. (2021) (rigid-body physics) and Jaco Play Dass et al. (2023) (robotic manipulation).
+Evaluation Metrics. We report results on 100 Waymo Sun et al. (2020) test videos using: (1) FVD Unterthiner et al. (2019) for distributional similarity, (2) FVMD Liu et al. (2024a) for temporal motion coherence, and (3) Physics-IQ Motamed et al. (2025) for physical plausibility.
+4.2 Comparisons with the State-of-the-art Methods
+Figure 4: Validation of physical capabilities. ✓ indicate physically coherent. MOFA-Video is fine-tuned on our exact dataset for fairness. As the control commands become more complex, only our method maintains stable and physically coherent generation.
+Figure 5: Controllable robotic hand manipulation. By providing different motion control inputs, our model can control the movement of the robotic arm and the grasped object in specified directions.
+Real-world Driving Video Generation.
+As shown in Table 1, we evaluate against MOFA-Video Niu et al. (2024), Vista Gao et al. (2024c), a one-stage variant, and text-conditioned I2V models (Seed Dance2.0 Team (2025a), Wan2.6 Team (2025b)). Map-conditioned generators MagicDrive Gao et al. (2024b) and DriveDreamer Wang et al. (2023b) are excluded as they require dense HD maps and 3D bounding boxes, incompatible with our sparse-control premise. Text-conditioned baselines achieve lower FVD via massive pretraining scale, yet fall significantly behind on FVMD and Physics-IQ, confirming text prompts cannot substitute for explicit trajectory control. The one-stage variant likewise yields inferior physical metrics, confirming intermediate depth is crucial. Qualitatively (Table 1), text-conditioned models struggle with precise dynamics, and MOFA-Video degrades during multi-agent interactions due to coarse flow splatting, whereas our method faithfully synthesizes lane changes and evasive maneuvers. An AD-specific evaluation on nuScenes clips (Table 3) further confirms our geometry-first approach achieves significantly lower trajectory error and collision rates.
+Figure 6: Qualitative comparison of ego motion control. Compared to the baseline AdaLN approach, our Depth Warping-based method demonstrates significantly superior accuracy and flexibility in controlling both the direction and speed.
+Generalization to Physics Scenarios.
+To validate the generality of our framework beyond driving, we evaluate on the Physion Bear et al. (2021) dataset. As shown in Figure 4, when physical interactions grow more complex (e.g., multi-object collisions in domino scenarios), MOFA-Video—even fine-tuned on our dataset—fails to maintain physical coherence, whereas Motion Forcing consistently produces plausible collision dynamics, confirming that our hierarchy effectively transfers to general physics scenarios.
+Table 2: Ablation studies on the Waymo test set. Each row replaces one component of Motion Forcing with the specified alternative.
+Methods
+FVD↓\downarrow
+FVMD↓\downarrow
+Physics-IQ↑\uparrow
+Motion Forcing
+157.8
+205.2
+33.2
+w/o Mask Point Recovery
+142.0
+233.8
+27.5
+Motion Representation
+Segmentation
+167.0
+228.8
+29.7
+Optical Flow
+173.0
+224.3
+28.4
+Object Motion Embedding
+Softmax Splatting
+160.3
+251.7
+28.5
+Ego Motion Encoding
+AdaLN
+159.6
+243.8
+29.1
+Table 3: AD Proxy Evaluation on a 50-video nuScenes subset. We compare our geometry-first model against the text-conditioned Vista baseline. Our approach yields lower trajectory tracking errors (L2) and agent collision rates.
+Metric
+Vista
+Ours
+L2(1s)↓\downarrow
+0.176
+0.071
+L2(2s)↓\downarrow
+0.389
+0.194
+L2(3s)↓\downarrow
+0.467
+0.289
+Collision↓\downarrow
+0.581
+0.498
+Generalization to Robotic Manipulation. We further validate on the Jaco Play Dass et al. (2023) dataset by providing directional inputs to control robotic hand motions for grasping and object manipulation. As shown in Figure 5, our model flexibly guides the robotic arm and grasped objects in specified directions, confirming the flexibility of our point-based control primitive across domains.
+4.3 Ablation Study
+We conduct ablations on the Waymo test set to validate key design choices (Table 3). The full two-stage model incurs a modest FVD increase over the one-stage variant (157.8 vs. 152.4): the depth-first decomposition geometrically constrains RGB generation, slightly trading distributional similarity for motion coherence and physical plausibility—a cost reflected in the substantially better FVMD and Physics-IQ. Active Physical Reasoning: Removing Masked Point Recovery modestly improves FVD by allowing passive overfitting to visual textures, but severely degrades FVMD and Physics-IQ, confirming its necessity for learning causal dynamics. Intermediate Motion Representation: Depth outperforms segmentation and optical flow by encoding continuous 3D geometry indispensable for motion reasoning. Object Motion Embedding: Replacing instance flow with softmax splatting Niu et al. (2024) degrades FVMD and Physics-IQ, as coarse pixel-level warping struggles with multi-body dynamics. Ego Motion Encoding: Replacing depth warping with AdaLN markedly degrades motion coherence, confirming that spatially explicit, pixel-aligned 6-DoF conditioning is essential.
+5 Conclusion and Limitations
+We presented Motion Forcing, a unified diffusion backbone for controllable video generation via a Point→\,\to\,Shape→\,\to\,Appearance hierarchy using dual timesteps, depth-warped ego conditioning, and Masked Point Recovery. This depth-first decomposition separates physical reasoning from visual rendering, allowing the shared backbone to reuse geometric features. Across driving, physics, and robotics, it significantly improves motion coherence and physical plausibility under a sparse control.
+Broader Impacts. While beneficial for driving simulation, robotics, and content creation, it could be misused to generate misleading synthetic footage; responsible deployment is advised.
+Limitations. We do not surpass large closed-source models in raw FVD due to massive pretraining scale. Severe occlusion, dense traffic, and ID switches can disrupt sparse point control or depth ordering. See supplementary for representative failure cases.
+References
+Bansal et al. (2024)
+H. Bansal, Z. Lin, T. Xie, Z. Zong, M. Yarom, Y. Bitton, C. Jiang, Y. Sun, K. Chang, and A. Grover
+VideoPhy: evaluating physical commonsense for video generation.
+In International Conference on Machine Learning,
+Cited by: §1,
+§2.
+Bear et al. (2021)
+D. M. Bear, E. Wang, D. Mrowca, F. J. Binder, H. F. Tung, R. Pramod, C. Holdaway, S. Tao, K. Smith, F. Sun, et al.
+Physion: evaluating physical prediction from vision in humans and machines.
+Cited by: §4.1,
+§4.2.
+Blattmann et al. (2023)
+A. Blattmann, T. Dockhorn, S. Kulal, D. Mendelevitch, M. Kilian, D. Lorenz, Y. Levi, Z. English, V. Voleti, A. Letts, et al.
+Stable video diffusion: scaling latent video diffusion models to large datasets.
+arXiv preprint arXiv:2311.15127.
+Cited by: §1.
+cerspense (2023)
+cerspense
+Zeroscope_v2.
+Note: https://huggingface.co/cerspense/zeroscope_v2_576wAccessed: 2023-02-03
+Cited by: §2.
+Chen et al. (2025a)
+A. Chen, W. Zheng, Y. Wang, X. Zhang, K. Zhan, P. Jia, K. Keutzer, and S. Zhang
+Geodrive: 3d geometry-informed driving world model with precise action control.
+arXiv preprint arXiv:2505.22421.
+Cited by: §2.
+Chen et al. (2024a)
+B. Chen, D. Martí Monsó, Y. Du, M. Simchowitz, R. Tedrake, and V. Sitzmann
+Diffusion forcing: next-token prediction meets full-sequence diffusion.
+Advances in Neural Information Processing Systems 37, pp. 24081–24125.
+Cited by: §1,
+§3.3.2.
+Chen et al. (2023)
+H. Chen, M. Xia, Y. He, Y. Zhang, X. Cun, S. Yang, J. Xing, Y. Liu, Q. Chen, X. Wang, et al.
+Videocrafter1: open diffusion models for high-quality video generation.
+arXiv preprint arXiv:2310.19512.
+Cited by: §2.
+Chen et al. (2024b)
+H. Chen, Y. Zhang, X. Cun, M. Xia, X. Wang, C. Weng, and Y. Shan
+VideoCrafter2: overcoming data limitations for high-quality video diffusion models.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition,
+Cited by: §1,
+§2.
+Chen et al. (2025b)
+Z. Chen, T. Xu, L. Wu, L. Wang, D. Yan, Z. You, W. Luo, G. Zhang, and Y. Chen
+STANCE: motion coherent video generation via sparse-to-dense anchored encoding.
+arXiv preprint arXiv:2510.14588.
+Cited by: §2.
+Dass et al. (2023)
+S. Dass, J. Yapeter, J. Zhang, J. Zhang, K. Pertsch, S. Nikolaidis, and J. J. Lim
+CLVR jaco play dataset.
+External Links: Link
+Cited by: §4.1,
+§4.2.
+Gao et al. (2024a)
+R. Gao, K. Chen, Z. Li, L. Hong, Z. Li, and Q. Xu
+MagicDrive3D: controllable 3d generation for any-view rendering in street scenes.
+arXiv preprint arXiv:2405.14475.
+Cited by: §1.
+Gao et al. (2024b)
+R. Gao, K. Chen, E. Xie, L. Hong, Z. Li, D. Yeung, and Q. Xu
+MagicDrive: street view generation with diverse 3d geometry control.
+In International Conference on Learning Representations,
+Cited by: §4.2.
+Gao et al. (2024c)
+S. Gao, J. Yang, L. Chen, K. Chitta, Y. Qiu, A. Geiger, J. Zhang, and H. Li
+Vista: a generalizable driving world model with high fidelity and versatile controllability.
+Cited by: §4.2.
+Guo et al. (2023)
+Y. Guo, C. Yang, A. Rao, Y. Wang, Y. Qiao, D. Lin, and B. Dai
+Animatediff: animate your personalized text-to-image diffusion models without specific tuning.
+Cited by: §2.
+Hong et al. (2022)
+W. Hong, M. Ding, W. Zheng, X. Liu, and J. Tang
+Cogvideo: large-scale pretraining for text-to-video generation via transformers.
+arXiv preprint arXiv:2205.15868.
+Cited by: §1.
+Hu et al. (2023)
+A. Hu, L. Russell, H. Yeo, Z. Murez, G. Fedoseev, A. Kendall, J. Shotton, and G. Corrado
+Gaia-1: a generative world model for autonomous driving.
+arXiv preprint arXiv:2309.17080.
+Cited by: §1,
+§2.
+Kang et al. (2025)
+B. Kang, Y. Yue, R. Lu, Z. Lin, Y. Zhao, K. Wang, G. Huang, and J. Feng
+How far is video generation from world model: a physical law perspective.
+In International Conference on Machine Learning,
+Cited by: §1.
+Kong et al. (2024)
+W. Kong, Q. Tian, Z. Zhang, R. Min, Z. Dai, J. Zhou, J. Xiong, X. Li, B. Wu, J. Zhang, et al.
+Hunyuanvideo: a systematic framework for large video generative models.
+arXiv preprint arXiv:2412.03603.
+Cited by: §2.
+Kundur Satish et al. (2026)
+S. N. Kundur Satish, D. Jaiswal, H. Chen, and A. Bakshi
+PhysVideoGenerator: towards physically aware video generation via latent physics guidance.
+arXiv preprint arXiv:2601.03665.
+Cited by: §2.
+Li et al. (2023)
+X. Li, Y. Zhang, and X. Ye
+DrivingDiffusion: layout-guided multi-view driving scene video generation with latent diffusion model.
+arXiv preprint arXiv:2310.07771.
+Cited by: §1,
+§2.
+Lin et al. (2025)
+H. Lin, S. Chen, J. Liew, D. Y. Chen, Z. Li, G. Shi, J. Feng, and B. Kang
+Depth anything 3: recovering the visual space from any views.
+arXiv preprint arXiv:2511.10647.
+Cited by: §A.2,
+§B.2.
+Lipman et al. (2022)
+Y. Lipman, R. T. Chen, H. Ben-Hamu, M. Nickel, and M. Le
+Flow matching for generative modeling.
+arXiv preprint arXiv:2210.02747.
+Cited by: §2.
+Liu et al. (2024a)
+J. Liu, Y. Qu, Q. Yan, X. Zeng, L. Wang, and R. Liao
+Fréchet video motion distance: a metric for evaluating motion consistency in videos.
+arXiv preprint arXiv:2407.16124.
+Cited by: §4.1.
+Liu et al. (2024b)
+S. Liu, Z. Ren, S. Gupta, and S. Wang
+Physgen: rigid-body physics-grounded image-to-video generation.
+In European Conference on Computer Vision,
+pp. 360–378.
+Cited by: §2.
+Loshchilov and Hutter (2019)
+I. Loshchilov and F. Hutter
+Decoupled weight decay regularization.
+In International Conference on Learning Representations,
+External Links: Link
+Cited by: §A.3.
+Lu et al. (2025)
+H. Lu, Z. Ma, G. Jiang, W. Ge, B. Li, Y. Cai, W. Zheng, Y. Zhang, and Y. Chen
+4d driving scene generation with stereo forcing.
+arXiv preprint arXiv:2509.20251.
+Cited by: §2.
+Meng et al. (2024)
+F. Meng, J. Liao, X. Tan, W. Shao, Q. Lu, K. Zhang, Y. Cheng, D. Li, Y. Qiao, and P. Luo
+Towards world simulator: crafting physical commonsense-based benchmark for video generation.
+arXiv preprint arXiv:2410.05363.
+Cited by: §1.
+Motamed et al. (2025)
+S. Motamed, L. Culp, K. Swersky, P. Jaini, and R. Geirhos
+Do generative video models understand physical principles?.
+Cited by: §2,
+§4.1.
+Namekata et al. (2024)
+K. Namekata, S. Bahmani, Z. Wu, Y. Kant, I. Gilitschenski, and D. B. Lindell
+Sg-i2v: self-guided trajectory control in image-to-video generation.
+Cited by: §2.
+Niu et al. (2024)
+M. Niu, X. Cun, X. Wang, Y. Zhang, Y. Shan, and Y. Zheng
+MOFA-video: controllable image animation via generative motion field adaptions in frozen image-to-video diffusion model.
+arXiv preprint arXiv:2405.20222.
+Cited by: §1,
+§2,
+§4.2,
+§4.3.
+OpenAI (2024)
+OpenAI
+Video generation models as world simulators.
+OpenAI Blog.
+External Links: Link
+Cited by: §1,
+§2.
+Rajbhandari et al. (2020)
+S. Rajbhandari, J. Rasley, O. Ruwase, and Y. He
+ZeRO: memory optimizations toward training trillion parameter models.
+In SC20: International Conference for High Performance Computing, Networking, Storage and Analysis,
+pp. 1–16.
+Cited by: §A.3.
+Ren et al. (2025)
+X. Ren, T. Shen, J. Huang, H. Ling, Y. Lu, M. Nimier-David, T. Müller, A. Keller, S. Fidler, and J. Gao
+Gen3c: 3d-informed world-consistent video generation with precise camera control.
+In Proceedings of the Computer Vision and Pattern Recognition Conference,
+pp. 6121–6132.
+Cited by: §2.
+Rombach et al. (2022)
+R. Rombach, A. Blattmann, D. Lorenz, P. Esser, and B. Ommer
+High-resolution image synthesis with latent diffusion models.
+In Proceedings of the IEEE/CVF conference on computer vision and pattern recognition,
+pp. 10684–10695.
+Cited by: §2.
+Sun et al. (2020)
+P. Sun, H. Kretzschmar, X. Dotiwalla, A. Chouard, V. Patnaik, P. Tsui, J. Kennedy, C. Todd, et al.
+Scalability in perception for autonomous driving: waymo open dataset.
+In Proceedings of the IEEE/CVF conference on computer vision and pattern recognition,
+pp. 2446–2454.
+Cited by: §4.1.
+Team (2025a)
+B. S. Team
+Seedance 1.0: exploring the boundaries of video generation models.
+arXiv preprint arXiv:2506.09113.
+Cited by: §4.2.
+Team (2025b)
+W. Team
+Wan: open and advanced large-scale video generative models.
+arXiv preprint arXiv:2503.20314.
+External Links: Link
+Cited by: §1,
+§2,
+§4.2.
+Unterthiner et al. (2019)
+T. Unterthiner, S. van Steenkiste, K. Kurach, R. Marinier, M. Michalski, and S. Gelly
+Towards accurate generative models of video: a new metric and challenges.
+In Deep Generative Models Workshop at ICLR,
+Cited by: §4.1.
+Wang et al. (2025)
+J. Wang, M. Chen, N. Karaev, A. Vedaldi, C. Rupprecht, and D. Novotny
+Vggt: visual geometry grounded transformer.
+In Proceedings of the Computer Vision and Pattern Recognition Conference,
+pp. 5294–5306.
+Cited by: §A.2,
+§3.1.
+Wang et al. (2023a)
+J. Wang, H. Yuan, D. Chen, Y. Zhang, X. Wang, and S. Zhang
+Modelscope text-to-video technical report.
+arXiv preprint arXiv:2308.06571.
+Cited by: §2.
+Wang et al. (2023b)
+X. Wang, Z. Zhu, G. Huang, X. Chen, J. Zhu, and J. Lu
+Drivedreamer: towards real-world-driven world models for autonomous driving.
+arXiv preprint arXiv:2309.09777.
+Cited by: §1,
+§1,
+§2,
+§4.2.
+Wang et al. (2024a)
+X. Wang, Z. Zhu, G. Huang, B. Wang, X. Chen, and J. Lu
+Worlddreamer: towards general world models for video generation via predicting masked tokens.
+arXiv preprint arXiv:2401.09985.
+Cited by: §2.
+Wang et al. (2024b)
+Y. Wang, K. Cheng, J. He, Q. Wang, H. Dai, Y. Chen, F. Xia, and Z. Zhang
+DrivingDojo dataset: advancing interactive and knowledge-enriched driving world model.
+In Advances in Neural Information Processing Systems,
+Cited by: §4.1.
+Wu et al. (2024)
+W. Wu, Z. Li, Y. Gu, R. Zhao, Y. He, D. J. Zhang, M. Z. Shou, Y. Li, T. Gao, and D. Zhang
+DragAnything: motion control for anything using entity representation.
+In European Conference on Computer Vision,
+Cited by: §2.
+Yang et al. (2024a)
+J. Yang, S. Gao, Y. Qiu, L. Chen, T. Li, B. Dai, K. Chitta, P. Wu, J. Zeng, P. Luo, et al.
+Generalized predictive model for autonomous driving.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition,
+pp. 14662–14672.
+Cited by: §1,
+§2.
+Yang et al. (2026)
+Y. Yang, L. Fan, Z. Shi, J. Peng, F. Wang, and Z. Zhang
+NeoVerse: enhancing 4d world model with in-the-wild monocular videos.
+arXiv preprint arXiv:2601.00393.
+Cited by: §2.
+Yang et al. (2024b)
+Z. Yang, J. Teng, W. Zheng, M. Ding, S. Huang, J. Xu, Y. Yang, W. Hong, X. Zhang, G. Feng, et al.
+Cogvideox: text-to-video diffusion models with an expert transformer.
+arXiv preprint arXiv:2408.06072.
+Cited by: §A.3,
+§1,
+§1,
+§2,
+§3.3,
+§4.1.
+Yin et al. (2023)
+S. Yin, C. Wu, J. Liang, J. Shi, H. Li, G. Ming, and N. Duan
+Dragnuwa: fine-grained control in video generation by integrating text, image, and trajectory.
+arXiv preprint arXiv:2308.08089.
+Cited by: §1,
+§2.
+Zeng et al. (2023)
+Y. Zeng, G. Wei, J. Zheng, J. Zou, Y. Wei, Y. Zhang, and H. Li
+Make pixels dance: high-dynamic video generation.
+arXiv:2311.10982.
+Cited by: §1.
+Zhang et al. (2024a)
+D. J. Zhang, D. Li, H. Le, M. Z. Shou, C. Xiong, and D. Sahoo
+Moonshot: towards controllable video generation and editing with multimodal conditions.
+arXiv preprint arXiv:2401.01827.
+Cited by: §2.
+Zhang et al. (2023)
+D. J. Zhang, J. Z. Wu, J. Liu, R. Zhao, L. Ran, Y. Gu, D. Gao, and M. Z. Shou
+Show-1: marrying pixel and latent diffusion models for text-to-video generation.
+arXiv preprint arXiv:2309.15818.
+Cited by: §2.
+Zhang et al. (2025a)
+K. Zhang, C. Xiao, Y. Mei, J. Xu, and V. M. Patel
+Think before you diffuse: llms-guided physics-aware video generation.
+arXiv preprint arXiv:2505.21653.
+Cited by: §2.
+Zhang et al. (2024b)
+T. Zhang, H. Yu, R. Wu, B. Y. Feng, C. Zheng, N. Snavely, J. Wu, and W. T. Freeman
+PhysDreamer: physics-based interaction with 3d objects via video generation.
+Cited by: §1.
+Zhang et al. (2025b)
+X. Zhang, J. Liao, S. Zhang, F. Meng, X. Wan, J. Yan, and Y. Cheng
+VideoREPA: learning physics for video generation through relational alignment with foundation models.
+arXiv preprint arXiv:2505.23656.
+Cited by: §2.
+Zhao et al. (2024)
+G. Zhao, X. Wang, Z. Zhu, X. Chen, G. Huang, X. Bao, and X. Wang
+Drivedreamer-2: llm-enhanced world models for diverse driving video generation.
+arXiv preprint arXiv:2403.06845.
+Cited by: §1,
+§2.
+Zhuang et al. (2024)
+S. Zhuang, K. Li, X. Chen, Y. Wang, Z. Liu, Y. Qiao, and Y. Wang
+Vlogger: make your dream a vlog.
+arXiv preprint arXiv:2401.09414.
+Cited by: §1.
+Appendix A Additional Implementation Details
+A.1 Mathematical Formulation of Depth Warping
+As introduced in the main text, we construct the camera motion conditioning 𝐖={𝐖t}t=0T\mathbf{W}=\{\mathbf{W}_{t}\}_{t=0}^{T} by unprojecting the first-frame depth into 3D, transforming it to each target camera, and forward-splatting:
+𝐖t=Splat​(𝐃0,Πt∘Π0−1​(𝐮,𝐃0​(𝐮))).\mathbf{W}_{t}=\text{Splat}\!\left(\mathbf{D}_{0},\;\Pi_{t}\circ\Pi_{0}^{-1}(\mathbf{u},\mathbf{D}_{0}(\mathbf{u}))\right).
+(3)
+Concretely, for each pixel 𝐮=(u,v)\mathbf{u}=(u,v) in frame 00, we first unproject to a world-space point:
+𝐩world=𝐑0⊤​(𝐃0​(𝐮)⋅𝐊0−1​[uv1]−𝐭0),\mathbf{p}_{\text{world}}=\mathbf{R}_{0}^{\top}\!\left(\mathbf{D}_{0}(\mathbf{u})\cdot\mathbf{K}_{0}^{-1}\begin{bmatrix}u\\
+v\\
+1\end{bmatrix}-\mathbf{t}_{0}\right),
+(4)
+and then project it onto frame tt’s image plane:
+𝐮t=π⁡(𝐊t​(𝐑t​𝐩world+𝐭t)),\mathbf{u}_{t}=\pi\!\left(\mathbf{K}_{t}(\mathbf{R}_{t}\mathbf{p}_{\text{world}}+\mathbf{t}_{t})\right),
+(5)
+where π\pi denotes perspective division. Finally, the depth value 𝐃0​(𝐮)\mathbf{D}_{0}(\mathbf{u}) is splatted to location 𝐮t\mathbf{u}_{t} in the target frame.
+A.2 Camera Pose Construction During Inference
+During inference, the camera trajectory 𝐂\mathbf{C} required for Depth Warping can be constructed through multiple intuitive paradigms depending on the generation task. For video-to-video editing or style transfer scenarios where a reference video exists, we directly extract the camera poses from the source video using off-the-shelf pose estimators such as VGGT Wang et al. [2025] or DA3 Lin et al. [2025]. This provides a highly realistic, metric-accurate trajectory that mirrors the original video’s ego-motion. For pure generation tasks from a single image, users can procedurally generate camera trajectories by defining a sequence of 6-DoF rigid body transformations. For example, a user can script a forward driving motion at a constant speed or simulate a lane change by mathematically computing the consecutive camera matrices 𝐊t,𝐑t,𝐭t\mathbf{K}_{t},\mathbf{R}_{t},\mathbf{t}_{t}. This flexibility ensures that Motion Forcing supports both data-driven tracking and explicitly scripted camera controls, maintaining the sparse-control paradigm without relying on dense scene representations.
+A.3 Training Details
+We fine-tune CogVideoX1.5-5B-I2V Yang et al. [2024b] on 8 NVIDIA A100 GPUs with DeepSpeed ZeRO Stage-2 Rajbhandari et al. [2020] in bfloat16 mixed precision. The total training process takes approximately one week. We use AdamW Loshchilov and Hutter [2019] with learning rate 1×10−51\times 10^{-5}, (β1,β2)=(0.9,0.95)(\beta_{1},\beta_{2})=(0.9,0.95), weight decay 1×10−41\times 10^{-4}, and 100 warmup steps. Each sample consists of 33 frames at 320×480320\times 480 resolution (stride 2). We train for 10 epochs with an effective batch size of 8.
+A.4 Point Construction and Control Interface
+Motion Forcing uses the same point tensor format during training and inference.
+For each dynamic object, we first obtain an instance mask or tracked object
+region. In datasets with annotated masks, such as Physion, we use the provided
+mask directly; for driving videos, masks are obtained with an off-the-shelf
+instance segmentation model and temporally associated with object tracks when
+available. Each mask is converted into the maximum inscribed circle, represented
+by a center (xti,yti)(x_{t}^{i},y_{t}^{i}) and radius rtir_{t}^{i}. The centers specify image-plane
+motion, while the radius provides a coarse perspective cue that helps distinguish
+objects moving laterally from objects approaching or receding.
+At inference time, the same representation can be produced from user sketches,
+tracked objects, or scripted trajectories. A user-provided arrow specifies the
+desired displacement of an object center, while the radius can be kept fixed or
+updated by a simple perspective rule. This keeps the control interface sparse:
+the model is not given a dense flow field or full segmentation video, and must
+expand sparse point controls into dynamic depth before RGB rendering.
+The main sources of point-construction error are imperfect masks, ID switches in
+crowded scenes, and radius noise under heavy occlusion. Such errors mostly
+affect small non-motorized agents and densely overlapping objects. Masked Point
+Recovery partially exposes the model to missing or corrupted controls, but it is
+not a substitute for accurate perception; the limitations section discusses
+failure modes caused by severe tracking and occlusion ambiguity.
+A.5 Masked Point Recovery
+Masked Point Recovery is applied only during the Point-to-Shape training mode.
+We randomly hide temporal suffixes of ego or object trajectories, or drop entire
+object trajectories, while keeping supervision on the complete dynamic depth
+sequence. The objective asks the model to explain the hidden part of the scene
+using visible motion, depth ordering, object persistence, and interaction cues.
+This design is intended to encourage causal interaction inference in structured
+domains, for example predicting how a nearby vehicle reacts to a cut-in or how a
+rigid object moves after contact. It should not be interpreted as learning
+general physical laws independent of the training distribution.
+A.6 Shared Backbone
+The unified backbone shares attention layers across the depth and RGB streams,
+but the two streams are separated by independent diffusion timesteps and
+task-specific AdaLN modulation. During Point-to-Shape training, the RGB stream
+is fixed at pure noise and the loss is applied to depth. During
+Shape-to-Appearance training, the depth stream is clean and the loss is applied
+to RGB. This mode switching prevents the model from solving both tasks through
+a single undifferentiated denoising target, while still allowing the renderer to
+reuse geometric features learned in the depth stage.
+Appendix B Additional Qualitative Results
+B.1 Collected Driving Data
+The YouTube driving subset focuses on highly interactive traffic scenes in which
+ego motion or one vehicle’s action influences surrounding vehicles or
+pedestrians. It contains more than 9,000 clips and roughly 200 hours of video
+covering diverse weather, road layouts, urban scenes, and interaction patterns.
+All case videos referenced in the main paper are provided in the supplementary
+material.
+B.2 nuScenes AD Proxy Protocol and Depth Videos
+We include an additional autonomous-driving proxy evaluation on 50 nuScenes
+CAM_FRONT clips. The
+reported trajectory metric first estimates camera poses from the generated RGB
+video with DA3 Lin et al. [2025], then compares the recovered camera centers with the nuScenes
+ego trajectory after alignment. We report both Sim(3)-aligned and scale-only
+L2, and use the Sim(3)-aligned L2 in the main table because monocular depth and
+pose are only defined up to global similarity. The collision number is a
+lightweight any-object image-plane overlap proxy computed with instance
+segmentation; it is intended as a diagnostic for visible object overlap rather
+than a substitute for a closed-loop driving safety metric.
+B.3 Generation Pipeline and Point Control Robustness
+Figures 7–9
+visualize the complete two-stage generation pipeline across three driving scenes,
+each with three distinct point control configurations (Ctrl A/B/C) applied to the
+same camera motion. The top row of each figure shows the shared camera-warped
+depth condition 𝐖\mathbf{W}. Below, each group of three rows presents one
+control variant: the sparse point input video 𝐏\mathbf{P}, the generated
+intermediate depth sequence 𝐃\mathbf{D}, and the final rendered RGB video
+𝐕\mathbf{V}. The consistent depth structure and realistic appearance across all
+three controls confirm that Motion Forcing reliably translates different sparse
+trajectories into plausible scene dynamics without requiring retraining or
+architectural changes.
+Figure 7: Generation pipeline and point control robustness — Scene 1.
+Top row: shared camera-warped depth condition. Rows 2–10: three point
+control variants (A/B/C), each showing point input, generated depth, and
+generated RGB (5 uniformly sampled frames per row).
+Figure 8: Generation pipeline and point control robustness — Scene 2.
+Same layout as Figure 7. The model faithfully
+propagates structurally distinct trajectories through the depth stage before
+RGB rendering.
+Figure 9: Generation pipeline and point control robustness — Scene 3.
+Same layout as Figure 7. Across all three scenes
+the depth-first hierarchy cleanly separates physical reasoning from visual
+rendering, enabling robust control with diverse sparse inputs.
+Experimental support, please
+view the build logs
+for errors. Generated by
+L
+A
+T
+E
+xml
+.
+Instructions for reporting errors
+We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile
+support. To report errors in the HTML that will help us improve conversion and rendering, choose any of the
+methods listed below:
+Click the "Report Issue" (
+) button, located in the page header.
+Tip: You can select the relevant text first, to include it in your report.
+Our team has already identified the following issues. We appreciate your time reviewing and reporting rendering errors we
+may not have found yet. Your efforts will help us improve the HTML versions for all readers, because disability
+should not be a barrier to accessing research. Thank you for your continued support in championing open access for
+all.
+Have a free development cycle? Help support accessibility at arXiv! Our collaborators at LaTeXML maintain a list of packages that need conversion, and welcome developer contributions.
+We gratefully acknowledge support from our major funders,
+member institutions, ,
+and all contributors.
+About ·
+Help ·
+Contact ·
+Subscribe ·
+Copyright ·
+Privacy ·
+Accessibility ·
+Operational Status (opens in new tab)

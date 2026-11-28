@@ -1,0 +1,21 @@
+这套执行逻辑基本成立，单 GPU 下我撤回上轮的 DDP 零分支和大型共享 checkpoint 建议。需要改的是下面几处接口和标注，不是架构。
+
+**1. A 训练 law 必须全覆盖，不要 law-present 分支。** 单 GPU、A 所有训练样本都有 law，law 编码器和分类头始终参与，不设零化分支。但训练前要检查：law 文本为空、长度异常、与 R 对不上的样本必须排除或补，不能静默走空输入；否则 law 分支会在部分样本上变成未训练。
+
+**2. A 的 CFG 空条件必须写清 law 状态。** 这是最容易漏的真问题。A 训练 95% joint/5% joint-null，空条件是否同时空 R 和 law，必须固定并写入 recipe。建议 A 训练空条件同时空 R 和 law，与“评测 law-off 诊断”区分；A law-on 评测的 CFG 负条件必须与训练空条件一致。law-off 是诊断，CFG 也空 law，标注为分布外，不与 law-on 直接比 CFG 效果。B 空条件无 law。若这一步不固定，A law-on/off 的差异会混入负条件差异。
+
+**3. A law-off 评测不要构造 law 输入，也不要调用 law 编码器。** 直接走 R-only 物理路径；law 分类头参数留在 checkpoint 但不参与前向。确保不出现全 mask softmax、未初始化张量或 NaN。law-off 仍是 A 模型，不是 B，metadata 要标“A-law-off 诊断，仅推理不提供 law”。
+
+**4. A 两个上下文的 physics-off 能否复用，取决于 law 是否完全不在物理外路径。** 只有当 physics-off 关闭物理读取、law 编码、law 分类头，且 law 不影响 CFG 负条件、随机数、采样时，A law-on/off 的 physics-off 视频才完全相同，才能复用一次。代码要显式检查：physics-off 时 law 输入不进入任何计算，law 分支调用不改变 RNG/噪声/CFG；否则必须分别生成，不能复用。这是复用前的硬检查。
+
+**5. 共享参数初值比较。** 固定共同种子；先构造共享模块，A 再在独立 RNG scope 构造 law 模块和分类头；B 跳过 law，不消耗共享 RNG。训练前逐张量比较 A/B 共有参数完全相等，把比较结果、种子、构造顺序写入 metadata，不用大型 hash。A/B 各自 fresh 训练，A 不继承检查权重。
+
+**6. B 的标签隔离。** B 不构造 law 编码器、分类头、law loss；优化器参数组、checkpoint 键、数据加载器都不含 law/WISA 字段。B 不能因为共享数据集路径而读到 law 列；用单独列裁剪或单独配置。B 的 checkpoint 要能通过“无 law 键”检查。
+
+**7. 评测文本与噪声。** A law-on/off、B、原生 40 共用同一份重整 R、同一 T5 值、同一持久噪声；A law-on/off 只差 law 输入，R/T5/噪声/CFG（除 law 空条件按上面固定）一致。60 条 GPT 写 law 的版本、事实核对记录、4 条扩写修正、R 文本版本、T5 值版本、噪声种子写入 metadata。不要用题号当缓存键；用文本版本号加逐条 R 对应表即可，不必大型 hash。
+
+**8. 视频计数与 metadata。** 明确记录：A law-on 正式 40/60/16；A law-off 诊断同数量；B 正式 40/60/16；原生 40 只生成评分一次跨版本引用；A 两上下文 physics-off 复用一次或分别生成（按第4条检查结果）。checkpoint metadata 至少含：模型版本 A/B、训练 law 模式、law 文件版本、分类头有无、WISA 是否使用及标签版本、共享初始化种子与共有参数比较结果、R/扩写修正版本、噪声种子、CFG 空条件 law 设置。
+
+**9. 最强风险。** A law-on 与训练一致，但 law-off 是分布外诊断，不能把 law-off 低于 B 解释为“law 无用”；B 若误读 WISA 或保留 law 键，标签变相参与；A/B 共享初值不等，比较不成立；A law-on/off 的 CFG 或 physics-off 未对齐，差异混入上下文；60 条评测 law 与 R/T5/噪声错配。以上任一成立，先修接口，不靠新模块或调分。
+
+没有新架构、新 loss、门控或槽。未承诺达到 SA≥3.25、PC≥3.9、Joint≥13。

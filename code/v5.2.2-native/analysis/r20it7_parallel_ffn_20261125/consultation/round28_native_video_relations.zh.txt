@@ -1,0 +1,46 @@
+继续共同设计。新增提案由GPT提出，请认真比较生成能力，而不是一概“先不改”。这是讨论，不是已选架构；当前MQ不改，剩余完整mean/MQoff16后才最终定稿。请约1200-1600中文词，明确支持/反对及你自己的具体改进。
+
+先纠正上一轮的推断：
+1. Caption里已有unicycle/socket等完整文字，冻结V/O不推出Q/K适配不能改善选择/角色/组合。旧r11a跨协议不能证明此处无效。我们仍暂未加入caption LoRA，理由是缺少当前定位，而非“V里没有”。
+2. Mean是每个source自己的词值均值，仍含这个R的语义；不能从它有效/有害推出所有R已变成同一个公共向量。
+3. Whole-source swap不是最小否定干预，clean swap也不能自动解释成某一个因果词的作用。Off/mean是整条路径干预，不唯一定位提取器或FFN。
+4. 当前mean已人工全81帧看9例（无整组分数）：002normal早段弯曲更清楚但两组后段都多木片；004两组无明显弯曲，normal窄裂/mean放射损伤；005mean近景拍球接触比normal更明确；009normal照片更稳定但两组没真抬起玻璃，mean更像用吸盘按照片；010水大多没被扫到，不能苛责未扫区残水；013normal有更明确部分移盖、mean像已开口后抬走钳；015两组黑长边/滴水身份不清；016两组都有轻触小虫；017两组仍自行车。不要虚构mean16或MQoff结果。
+
+保留前述准备的新预训练物理提取：28冻结Qwen前缀，每原词h28作读全R的查询；五套独立8层预训练语言LoRA尾层；全部原词4096维，R-only在线；每层native同词值×Qwen内容、一个source reader；没有新数据/标签/缓存。这一核心仍只是候选，现实现接A私有FFN。
+
+GPT新备选B：原生视频关联物理融合，替代私有FFN差分。
+
+动机：当前source读取的变化能影响外观/损伤，却不能稳定完成物体间接触和后续动作；A是逐位置FFN条件响应，关系能力主要依赖其后的原生self-attn间接传播。B让具体R直接改变既有视频self-attn在不同位置/帧之间的关联，不增加一套全视频value混合，也不向h直接加source值。不能以此宣称安全。
+
+每个0/7/14/21/28层结构相同、参数独立：
+（a）为了在self-attn前得到caption-aware查询，做一次只用于物理查询的原生caption probe：
+  probe = h + native.cross_attn(native.norm3(h), caption_context)
+  r = existing_source_reader(probe, full_R_words, native_R_anchors, real_times)
+probe不写进视频state；它使用冻结原生caption值，R仍只读取一次，没有第二reasoning reader。原block实际caption更新继续在self-attn之后执行。承认probe位置不是原生CA训练时的post-SA输入，需检查这一差异是否值得。
+
+（b）原生self-attn照常计算输入u=LN1(h)*(1+scale)+shift、q0=Q_native(u)、k0=K_native(u)、v=V_native(u)。物理差分输入：
+  du = [LN1(h+r)-LN1(h)]*(1+scale)
+  dq = Q_phys(du); dk = K_phys(du)
+Q_phys/K_phys为同层原生self-attn Q/K权重初始化的独立全宽3072→3072、无bias可训练投影，不另设零投影。唯一零入口仍reader.content=0，避免双零导致内容没梯度。5层总新增物理Q/K约94M，替代440M私有FFN；目的在改执行能力，不是省参。
+
+（c）q/k归一化要避免r=0时因dtype/backend变化就破坏原生：
+  q_ref = norm_q(q0)  # 完全原生实际dtype路径
+  q = q_ref.float() + norm_q(q0.float()+dq) - norm_q(q0.float())
+  k同理
+随后用原来的3D RoPE、FlashAttention、window、lengths、V_native和O_native，self-attn仍只执行一次。原生V/O包括现有视觉LoRA，不能谎称它们全冻结；不添加物理私有V/O。caption更新和FFN按原block继续，无私有FFN、无输出delta/新value流。
+
+公式中的两项FP32norm差应先括起来，确保零时严格消掉；不是额外限制幅度。RoPE与Flash输入cast在r=0应与原生相同。风险：真实dq/dk可能在Flash BF16输入消失，必须测实际1/2步之后的Q/K执行差异和整模型输出，不能仅看梯度；若不成立，不用提高物理强度掩盖。切全FP32 math会改原生基准且昂贵，不能随意采用。
+
+B与旧设计的区别与风险：
+- IT2 PWCA Q/K的16/40证据有限（+0.125、CI跨0），不是成功证明；新B仍属于条件Q/K家族，不冒充首次发明。旧IT6整块conditioned-reference包括CA/FFN全部响应，B不再整块差分。
+- IT6.5 local execution混合局部邻居value后另造视频delta，B没有新邻居平均/自由visual。ContentTemporal是新增video-attn分支，B使用已存在的原生self-attn，感受野不扩大。
+- 不是caption logits bias routing，不与caption词竞争softmax；无新全局video-attn副本，无本地5×5窗口硬绑。R同时影响两个位置的q/k，关联仍取决于h_i/h_j的原生视觉状态。
+- 改Q/K仍可错连身体部位、抹掉物体或产生重复，V原生不构成安全定理；constant/common r也可能错误改变关联。不宣称堵住所有内容旁路。
+
+需要你具体回答：
+1. 新source+A与新source+B，哪个更有依据提升PC同时保语义/画面？不能仅说“小改好归因”；请比较两者缺什么能力、旧证据支持哪些，不能虚构达标概率。
+2. B的caption probe是否真正合理，还是该改变输入/执行位置？不要偷偷把0/7注入挪成1/8或使用一层旧read；之前层索引错误不可重演。也不要新增第二R读出。若这就是不可接受的循环依赖，请直接否决并说清。
+3. 逐通道source调制进入原生关联，能否缓解A的source-only外观写入，又不把物理降成无效routing？给出可执行的支持或修改建议，而不是“先跑再说”。
+4. 是否值得作为当前下一版的最终备选，还是保留A？最终实际mean/MQoff仍会到来。若你有更好的融合，请给一个具体的非旧NativeContentInteraction方案，解释增益机制/代价/约束，拒绝没有视觉依据的4-FFN差分或标签头。
+
+所有原约束有效：Wan2.2-5B、1600unique/bs4/200+200、95joint5jointnull、原IT6两路CFG5，FM/tail+当前process；当前任务不变。无新数据预处理、slots/event/summary、轨迹框定位mask/flow/speed、RGB/帧差分、教师/蒸馏/RL/critic、gate/clamp/RMS限幅/硬去均值/回退、前清后纯噪声、排序/末态/错误margin。NativeContentInteraction旧视觉激活×source输出方案撤回，不换名复活。别用XX算子或XX网络命名。目标同40同时SA≥3.25/PC≥3.9/J≥13、真实画面过程，后再600/HARD180。

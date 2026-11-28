@@ -1,0 +1,43 @@
+## 1. 接受并撤回
+
+**撤回“B off≈normal则完整文本增强也救不了”。** 这只能说明当前分支无已证净收益，不能证明改进信息、训练或执行救不了；也不能由静态文本推出视频 reader 不知道当前状态，它已有 h/time 查询，FFN 和关联也依赖当前 h。
+
+**撤回把未做的消融当必须。** law 长度匹配、\(V_L\) 均值、caption-off、共同 LoRA 隔离都不先加新矩阵；先用已有 40/60/16 和三格。A/B 不同训练不能单独定位 law/CE；推理关 LoRA/VO 只测共适配后的敏感性，不是训练边际收益。
+
+**撤回 \(H'=H+\mathrm{Block}(H)\) 的重复残差。** \(\Phi(H)\) 本身完成 attention 残差和 FFN 残差，外面不再加 H。初始化复制预训练参数，但输入是最后一层输出特征、mask 改双向，不能声称严格等于预训练函数。
+
+**保留当前 reader 键接口**：\(K_j=\mathrm{norm}_k(K(N_j+\mathrm{key\_update}(C_j)))\)，不是 \(K(N)+\mathrm{key\_update}(C)\)。不悄悄换位置。
+
+**梯度口径**：生成损失首步到 E 和原生 LoRA；A 的 law 概念 CE 是另一损失的梯度，不叫生成梯度。完整文本替代 64 MQ 后，现 concept_head 输入固定 \(64\times4096\) 不兼容，不能假装保留；候选不设新 CE 头，也不为保留它加 pool 或新 query。现有 CE 是否去掉，由已有 A/B 40 和 16 的 law 相关差异决定，不现在判有害。
+
+**索引修正**：`text_memory_indices`、`word_memory_indices` 都是原 chat 全局索引，输出 memory 按子集排列。完整文本增强后，必须建“原 chat 位置 → 保留子集位置 → 原词最后子词”的映射，不能用全局索引直接索引截出的短 memory；R/law 各自映射。
+
+**双向文本理解**：完整源状态来自冻结 Qwen 因果 decoder，各行只见前文；若增强仍因果，“bend”看不到后文“without breaking”，比当前 MQ 全文后读全部退步。候选增强用双向文本 attention，让完整 R/law 内部交互；保留真实原位序、RoPE、GQA、RMS、SwiGLU。这是文本理解双向，不是物理时间双向；不把文本前后强制成事件先后。
+
+## 2. 短流程
+
+每 Wan 站点独立，五层同构：
+
+- 输入：完整 R 的冻结 Qwen 最后层子词状态、完整 law 子词状态，各自原顺序、mask、真实位置；R/law 各自原词最后子词索引；同词 native T5 值 \(N_R,N_L\)。R native T5 暂保留逐 relation；law 用完整文本本地 T5，超长才按完整句切分并保留来源标签，不摘要、不截断、不造事件槽。
+- 物理文本增强：复制 Qwen 末层 GQA、Q/K RMSNorm、SwiGLU、RMSNorm，全宽 4096 可训练；R/law 各自完整序列，双向文本 attention，\(\Phi(H)\) 完成残差，外面不加 H；输出每词条件 \(C_{R,j}=H_R'[\text{原词最后子词}]\)，law 同理。
+- 执行值：\(V_{R,j}=V_\phi(N_{R,j}\odot E(C_{R,j}))\)，\(V_{L,m}=V_\phi(N_{L,m}\odot E(C_{L,m}))\)；E 零初始化唯一执行入口，V/O 同层 Wan 初始化可训练无额外 bias。
+- 键：\(K_{R,j}=\mathrm{norm}_k(K(N_{R,j}+\mathrm{key\_update}(C_{R,j})))\)，law 同样；保留当前接口。
+- 视频读取：仍一个 reader，\(q_i\) 对 \([K_R;K_L]\) 一次 softmax，读 \([V_R;V_L]\)，同一 V/O；不加来源权重、不加第二 video reader、不交叉相乘、不拼 caption。
+- 注入：read 进本层独立物理 FFN 条件差分；同一 read 调制下一真实原生 block 的 Q；原生 caption、视觉 LoRA、视频 K/V/O、FFN 不变。
+- 初始 E=0，read=0，严格原生；第一步生成梯度到 E 和原生 LoRA，文本块/C/V/O 第二步才开，不能称首步全通。
+
+## 3. 值得进入后续实现候选的改法
+
+明确选择：完整 R/law token 直接增强、双向文本理解、\(\Phi\) 自带残差、保留当前 reader 键接口、law native 值独立进 V、单次 video reader 读 R/law、索引按原子词映射、候选不设新 CE 头。
+
+明确不做：来源门/\(\pi\)、第二 video reader、64 汇总再回词、新 CE 头、为 CE 加 pool、全段 R T5 替代逐 relation、law 无依据分段、caption Q/O 默认加入、新评测矩阵。
+
+caption Q/O 只作可关闭语义候选，等已有 16 中语义证据；不加默认。
+
+## 4. 仍不足与待现有 16 决定
+
+仍可能：文本增强输出公共语法；law 行多压制 R；错误 law 直接进执行；文本双向不等于物理时间或因果；E 两步启动；私有 FFN 和下一 Q 关联可能造额外肢体/工具解体；原生也失败的动作未必修好。这些不能由设计消除。
+
+待现有 40/60/16 和三格决定：物理 reader/FFN 净贡献；Q 关联贡献/伤害；B 无 law 更直接看 R；A law-on/off 只测推理条件；现 CE 去留；是否值得保留 law 独立载体；caption Q/O 是否必要。不加新矩阵、不虚构分数。
+
+不承诺 SA≥3.25、PC≥3.9、Joint≥13；本轮不定稿、不写代码、不提交 IT10。

@@ -1,0 +1,103 @@
+{
+  "updated_utc": "2026-11-20T05:14:26.337023+00:00",
+  "candidate": "R20IT5",
+  "schema": "R20-it5-route-state-v21",
+  "local_review_complete": true,
+  "quality_and_metrics_verified": false,
+  "goal_achieved": false,
+  "requirements": [
+    {
+      "requirement": "物理信息读取和利用",
+      "implementation": "完整现有 Qwen 条件、全宽 C、独立物理 Q/K/V/O；实际生成梯度可到达 C。",
+      "evidence_status": "实现和梯度已检查；正确/错配/均值/关闭的生成收益未验证",
+      "files": [
+        "physical_content/native_residual.py",
+        "physical_content/grounded_physics.py",
+        "reports/implementation_checks.json"
+      ]
+    },
+    {
+      "requirement": "语义与物理配合",
+      "implementation": "物理块各自学习读取原提示词，主干文本冻结。沿用 IT3 的 route 槽均值语义对齐。",
+      "evidence_status": "五处文本生成梯度、路由项梯度及更新已核对。IT3 缺少独立 route 损失或私有文本训练消融。",
+      "files": [
+        "physical_content/native_residual.py",
+        "reports/text_attention_review.json",
+        "reports/implementation_checks.json"
+      ]
+    },
+    {
+      "requirement": "C/P 分工及冗余",
+      "implementation": "当地源条件只保留一次，全视频读取贡献相对更新；P 为实际执行的归一化条件。",
+      "evidence_status": "共同条件不重复叠加、远处条件可达当地、监督与执行逐元素一致均已检查；任务收益待生成",
+      "files": [
+        "reports/implementation_checks.json",
+        "reports/process_normalization_audit.json"
+      ]
+    },
+    {
+      "requirement": "运动中形体/纹理及大色块",
+      "implementation": "目的位置写入结合全片视觉特征、当地 3×3 邻域和物理条件，生成误差沿此路径训练。",
+      "evidence_status": "小型 Wan 已验证生成梯度，运动画质与实际破碎或落地效果待正式视频检验。",
+      "files": [
+        "physical_content/grounded_physics.py",
+        "physical_content/objectives.py",
+        "visual_review.py"
+      ]
+    },
+    {
+      "requirement": "过程未完成、顺序或结果错误",
+      "implementation": "真实状态相对匹配同时作用于实际 P 和输出 latent。",
+      "evidence_status": "24 条真实缓存的人工冻结/倒序更易识别；不是生成完成率或因果正确性证明",
+      "files": [
+        "reports/process_target_checks.json",
+        "physical_content/objectives.py"
+      ]
+    },
+    {
+      "requirement": "PC/SA/Joint 同时改善",
+      "implementation": "同协议固定40、补充20/完整60、必要16配对；全量600/HARD180独立入口。",
+      "evidence_status": "全部 IT5 分数缺失；不得由旧版分数或 CPU 检查宣布达到目标",
+      "files": [
+        "run_candidate.py",
+        "benchmark600/run.py"
+      ]
+    },
+    {
+      "requirement": "超越 ProPhy 与优秀画质",
+      "implementation": "分别报告同协议评分、可比基线及实际过程/画质；披露骨干和采样差异。",
+      "evidence_status": "全量输入与评分代码已准备；600/HARD180结果和实际视频证据均缺失",
+      "files": [
+        "benchmark600/protocol.json",
+        "benchmark600/preparation_checks.json"
+      ]
+    },
+    {
+      "requirement": "无隐蔽降维或层位错误",
+      "implementation": "五处来源/注入0/7/14/21/28，真实原生RoPE，3072全宽，无生成池化和低维瓶颈。",
+      "evidence_status": "实际小型Wan来源、非对称网格、梯度、冻结参数和存取检查通过；完整RTX运行待做",
+      "files": [
+        "reports/implementation_checks.json"
+      ]
+    },
+    {
+      "requirement": "资源与训练",
+      "implementation": "官方基础初始化，现有1600样本，128+272=400；只接受单RTX6000。",
+      "evidence_status": "trainable 1,669,308,421；完整GPU峰值未实测；用户提交暂停仍有效",
+      "files": [
+        "reports/memory_estimate.json",
+        "check_full_model.py",
+        "progress.json"
+      ]
+    }
+  ],
+  "next_required_execution": [
+    "full-size RTX memory and generation-gradient check",
+    "own fresh400 training",
+    "fixed40 plus disjoint20/full60 and paired16",
+    "actual video assessment and ALL600/HARD180 comparison"
+  ],
+  "submission_held_by_user": false,
+  "code_only_tests_cannot_replace_generation": true,
+  "code_logic_audit": "reports/code_logic_audit.json"
+}

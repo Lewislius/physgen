@@ -1,0 +1,59 @@
+{
+  "samples": 1600,
+  "unique_samples": 1600,
+  "training_manifest": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_v7/data_revision_qwen38/runs/20261103_dataset/encoded/base/manifest.json",
+  "sample_sequence": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r19/preparation/sample_sequence_at.json",
+  "frame_counts": [
+    81
+  ],
+  "training_pts_span_s": {
+    "min": 1.3333330154418945,
+    "median": 2.6693332195281982,
+    "max": 4.444444298744202
+  },
+  "fixed40_60": {
+    "fps": 24,
+    "frames": 81,
+    "presentation_duration_s": 3.375,
+    "first_last_pts_span_s": 3.3333333333333335
+  },
+  "local_all600_protocol": {
+    "fps": 16,
+    "frames": 81,
+    "presentation_duration_s": 5.0625,
+    "first_last_pts_span_s": 5.0
+  },
+  "time_code_references": [
+    {
+      "file": "physical_content/data.py",
+      "line": 38,
+      "text": "times=torch.tensor([row['pts'][i]-row['pts'][0] for i in range(0,81,4)],"
+    },
+    {
+      "file": "physical_content/grounded_physics.py",
+      "line": 25,
+      "text": "def time_coordinates(state, grid):"
+    },
+    {
+      "file": "physical_content/grounded_physics.py",
+      "line": 28,
+      "text": "phase = torch.linspace(0, 1, t, device=state.device, dtype=torch.float32)"
+    },
+    {
+      "file": "physical_content/grounded_physics.py",
+      "line": 63,
+      "text": "features = self.query_norm(state)+self.local_query(local)+self.time_query(time_coordinates(state, grid))"
+    }
+  ],
+  "confirmed": [
+    "Fixed40/60 uses24fps, not16fps; 81 frames play for3.375seconds.",
+    "The same81 frames play1.5times faster at24fps than at16fps.",
+    "Current physical reader uses normalized video-grid position0..1; data loader retains source PTS but those source seconds do not enter this reader."
+  ],
+  "limits": [
+    "FPS differences do not explain IT6 vs IT2/IT3/IT6.2 differences within the same24fps protocol.",
+    "Training-span differences alone do not establish the cause of fast or incomplete generated actions.",
+    "Slowing video playback cannot restore missing states or correct extra limbs.",
+    "No resampling, new preprocessing, retraining or video rewriting performed."
+  ]
+}

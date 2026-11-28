@@ -1,0 +1,160 @@
+{
+  "status": "formal_training_running_on_amp48",
+  "updated": "2026-11-23T08:56:50.709139+00:00",
+  "previous_goal_turn": "progress",
+  "training_submitted": true,
+  "goal_achieved": false,
+  "source_baseline": "IT6.4 inspected for failure; independent candidate",
+  "active_scope": "source-wise execution at all five sites; noise-consistent process supervision",
+  "latest_user_requirements": {
+    "updates": 600,
+    "unique_samples": 2400,
+    "condition_probabilities": {
+      "joint": 0.95,
+      "text_only": 0.05
+    },
+    "evaluation": "40/60/necessary16 only",
+    "evaluation_cfg": {
+      "scheme": "IT6 two-pass",
+      "cfg": 5,
+      "steps": 50,
+      "shift": 5
+    }
+  },
+  "pending": [
+    "complete authorized 600 training updates",
+    "fixed40/full60 and four paired16 controls",
+    "actual video quality/process review and paired SA/PC/Joint analysis",
+    "correct-reasoning benefit and core goal remain unproven"
+  ],
+  "last_necessary_check": "71733 completed both physical and joint phases; native initial equality and generation/process gradients passed. 71734 is live. IT6 two-pass CFG applied to its subsequent inference, CPU sampler test passed.",
+  "unresolved_core": "Correct reasoning must improve real generated processes; source sensitivity and gradient checks do not establish this.",
+  "protocol_correction": {
+    "fixed40_60_fps": 24,
+    "file_seconds": 3.375,
+    "all600_fps": 16,
+    "all600_held": true
+  },
+  "implemented_revision": {
+    "physical_sites": [
+      0,
+      7,
+      14,
+      21,
+      28
+    ],
+    "execution_sites": [
+      14,
+      21,
+      28
+    ],
+    "extra_depth28_removed": false,
+    "gram_loss_removed": true,
+    "process_gradient_scope": "physical_branch",
+    "active_loss_terms": [
+      "fm",
+      "tail",
+      "spatial_state",
+      "temporal_pair"
+    ],
+    "process_noise_weighting": "velocity_units",
+    "process_reference_sigma": 0.5,
+    "source_time_layers": [
+      14,
+      21
+    ]
+  },
+  "version": "R20IT6_5",
+  "formal_submission_hold": false,
+  "trainable_parameters": 791507968,
+  "evidence": {
+    "core": "reports/core_cpu_checks.json",
+    "pipeline": "reports/pipeline_cpu_checks.json",
+    "noise_units": "reports/process_noise_check.json",
+    "parameter_metadata": "reports/full_size_parameter_count.json"
+  },
+  "research": [
+    "https://arxiv.org/html/2606.06361",
+    "https://arxiv.org/html/2606.05328"
+  ],
+  "hash_checks_removed": true,
+  "parameter_count_basis": "previous exact count plus two full-width 3072x3072 temporal-condition projections",
+  "full_size_check": {
+    "status": "passed",
+    "experiment_id": 71733,
+    "report": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_5/integration_runs/20261123T083948Z/full_size_check.json",
+    "phases_checked": [
+      1,
+      2,
+      201,
+      202
+    ],
+    "peak_gib": 38.38074445724487,
+    "weights_saved": false
+  },
+  "prior_goal_turn_classification": "verified_wait",
+  "next_ordinary_check": "2026-11-23T09:26:50.709139+00:00",
+  "submission_authorization": {
+    "time": "2026-11-23T08:05:56.248286+00:00",
+    "scope": "600 updates (200+400), existing2400, then fixed40/60 and necessary paired16; after design/code/full-size checks",
+    "status": "authorized_conditional_on_checks"
+  },
+  "resource_decision": "User later authorized amp-48g if blk-96g queued. Actual single RTX A6000, full-size peak38.381GiB; no second GPU needed.",
+  "initial_cuda_bug": "71729 failed exact native equivalence before training/memory due masked-vs-unmasked SDPA baseline; corrected same masked kernel on both terms.",
+  "formal_training": {
+    "status": "running_verified_by_determined",
+    "experiment_id": 71734,
+    "submission": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_5/submissions/fresh600_amp48_20261123T084411Z",
+    "run_dir": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_5/runs/fresh600_amp48_20261123T084411Z",
+    "version": "R20IT6_5-v5",
+    "training_updates": 600,
+    "phases": [
+      200,
+      400
+    ],
+    "samples": 2400,
+    "gpu_pool": "amp-48g",
+    "preflight_status": "passed",
+    "preflight_peak_gib": 38.38074445724487,
+    "full600": false,
+    "evaluation_after_training": [
+      "fixed40",
+      "full60",
+      "paired16_controls"
+    ],
+    "progress_log": "every10_updates_with_loss",
+    "trial_id": 73611,
+    "verified_update": 9,
+    "evaluation_cfg": "IT6 two-pass CFG=5",
+    "evaluation_source_updated_during_training": true,
+    "mean_seconds_last5": 58.99229661775753
+  },
+  "audit_findings": [
+    "Full-size CUDA initial equivalence bug corrected by matching SDPA masked kernels; exact native equality passed.",
+    "All five depth-specific Q/K/V/O copies and trainable/frozen ownership checked.",
+    "Stage-one text-only inputs carried no trainable path; moved all 120 text-only cases to joint phase, preserving exact overall 95/5.",
+    "Fixed40/60 reuses videos and per-case score files; full600 remains unscheduled.",
+    "First formal run71731 failed before first update; old71730 preflight omitted physical-only phase.",
+    "Caption routing math SDPA fixes frozen-native bias backward;71733 covers both phases and passes.",
+    "Evaluation-only user change: two-pass CFG5 applied to active snapshot; legacy physics_cfg removed from effective policy."
+  ],
+  "archived_formal_attempts": [
+    {
+      "created": "2026-11-23T08:24:36.289936+00:00",
+      "yaml": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_5/submissions/fresh600_amp48_20261123T082436Z/formal.yaml",
+      "context": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_5/submissions/fresh600_amp48_20261123T082436Z/empty_context",
+      "source": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_5/submissions/fresh600_amp48_20261123T082436Z/source",
+      "config": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_5/submissions/fresh600_amp48_20261123T082436Z/source/candidate.json",
+      "report": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_5/integration_runs/20261123T081756Z/full_size_check.json",
+      "run_dir": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_5/runs/fresh600_amp48_20261123T082436Z",
+      "status": "failed_before_first_update",
+      "pool": "amp-48g",
+      "one_gpu": "NVIDIA RTX A6000",
+      "peak_gib_preflight": 34.999390602111816,
+      "formal_training_submitted": true,
+      "experiment_id": 71731,
+      "trial_id": 73608,
+      "completed_updates": 0
+    }
+  ]
+}

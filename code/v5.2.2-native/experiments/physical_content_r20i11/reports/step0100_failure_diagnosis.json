@@ -1,0 +1,74 @@
+{
+  "utc": "2026-11-28T07:26:40.234958+00:00",
+  "status": "step100_physical_execution_quality_failure_reproduced",
+  "checkpoint": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i11/runs/fresh400_1600_joint_blk96_20261128T024927Z/step0100.pt",
+  "experiment_id": 72477,
+  "actual_gpu": "NVIDIA L40S",
+  "same_checkpoint_original_prompts_sampling_and_case_identity": true,
+  "cases": [
+    "VP004",
+    "VP008"
+  ],
+  "inspected_frames": [
+    0,
+    16,
+    32,
+    48,
+    64,
+    80
+  ],
+  "normal": "Both previews are dense repeated colour/mosaic textures with no recognizable subject.",
+  "off": "VP004 restores visible ruler/hand and VP008 restores trampoline/legs, with appearance close to the existing official native reference. Some original action/detail limitations remain.",
+  "sheets": {
+    "VP004": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i11/reports/visual_review/step0100_off_comparison/VP004.png",
+    "VP008": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i11/reports/visual_review/step0100_off_comparison/VP008.png"
+  },
+  "initial_noise_state": {
+    "source": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i11/runs/fresh400_1600_joint_blk96_20261128T024927Z/evaluation/diagnostic_step0100_off/initial_state_probes.json",
+    "case": "VP004",
+    "sigma": 1.0,
+    "conditional_prediction_difference_normal_vs_saved_off_rms": 0.8759225010871887,
+    "conditional_prediction_difference_saved_off_vs_official_native_rms": 0.002523460891097784,
+    "normal_physical_update_sites": [
+      {
+        "depth": 0,
+        "physical_to_input_rms": 1.5097844842164143,
+        "within_video_common_energy_fraction": 0.9730879068374634
+      },
+      {
+        "depth": 7,
+        "physical_to_input_rms": 0.5092398312610665,
+        "within_video_common_energy_fraction": 0.915015459060669
+      },
+      {
+        "depth": 14,
+        "physical_to_input_rms": 0.5326886412584836,
+        "within_video_common_energy_fraction": 0.9105672240257263
+      },
+      {
+        "depth": 21,
+        "physical_to_input_rms": 0.46807679112565553,
+        "within_video_common_energy_fraction": 0.9780114889144897
+      },
+      {
+        "depth": 28,
+        "physical_to_input_rms": 1.3402062179356398,
+        "within_video_common_energy_fraction": 0.9982247948646545
+      }
+    ],
+    "raw_read_only_prediction_difference_vs_saved_off_rms": 1.037026047706604,
+    "source_mean_values_prediction_difference_vs_saved_off_rms": 0.7880077958106995,
+    "scope": "First persisted noise state only, not a full-trajectory mechanism proof."
+  },
+  "conclusions": [
+    "The saved native visual path and decoder can still generate recognizable videos on the same48GB GPU; enabling the physical path causes the observed step100 quality failure on both selected cases.",
+    "The physical update is large relative to the incoming hidden state and mostly common over positions within each inspected video at sigma1. This supports revising how content is executed, not simply increasing its amplitude.",
+    "Common-over-video energy is not common-across-reasonings evidence; high-noise native language guidance can also contain common components. The experiment does not establish that all reasoning-specific content has been discarded.",
+    "Raw-read-only execution still strongly changes the first prediction; scene-conditioned FFN processing and the independent read-to-H shortcut must be distinguished.",
+    "Actual400 effectiveness, finalPC/SA/Joint, and whether the proposed fresh architecture fixes the problem remain unproven."
+  ],
+  "next_execution_prototype": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i12/PROTOTYPE.zh.txt",
+  "training_modified": false,
+  "official_scores_computed": false,
+  "goal_achieved": false
+}

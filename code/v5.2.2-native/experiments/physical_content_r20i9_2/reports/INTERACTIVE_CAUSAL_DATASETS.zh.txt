@@ -1,0 +1,151 @@
+交互世界模型、真实操作流程与反事实监督的数据资源
+核实日期：2026-11-27。范围：论文、作者项目、官方代码和数据卡片；未批量下载视频，未安装模拟器，未增加Qwen预处理，未更改72288的原1600训练配置。
+
+选择依据
+区分四种资源：已发布的事实/干预成对视频；真实同类场景中的多操作记录；可保存初态并执行不同操作的模拟器；只有反事实问答而没有对应后果视频的资源。不能把四者互相替代。
+最接近当前目标的，是同时看得到主体、具体作用、后续状态和连续过程的材料。只有镜头转向/游戏角色移动的动作标签，对接触、形变和材料变化的学习依据较弱。机器人视频也不能直接保证人体全身动作迁移。
+
+一、最贴近真实人类操作流程的候选
+
+EgoDex（真实人手操作，优先研究）
+官方公开829小时、194种主动桌面操作，30Hz、1080p，并有语言和身体/手部姿态标注。训练约725小时，另有测试和补充数据。可优先研究真实手—物操作及细节；不必使用其3D姿态作为训练目标。没有证据表明全部记录组成严格同初态反事实配对。
+https://github.com/apple-aiml-research/ml-egodex
+
+HoloAssist（真实操作与纠错，优先研究）
+169小时，350组指导者—操作者组合；第一视角记录真实物理操作，有动作与对话标注，包含错误、指导介入和后续纠正。适合研究如何根据当前状态改变后续操作。指导前后不自动等于已控制混杂的反事实配对。
+https://holoassist.github.io/
+
+Assembly101（真实装配/拆卸，优先研究）
+4321条视频，101种可拆装玩具；同时有第三视角和第一视角、粗细动作区间，包含自然的操作顺序差异、错误和纠正。尤其适合装配状态承接、手工具接触和多步骤过程。2026年官方已转向Hugging Face分发。它不是严格的同初态单因素干预集。
+https://assembly-101.github.io/
+
+EPIC-KITCHENS-100（真实厨房过程）
+100小时自然第一视角视频、45个厨房，约9万动作区间；动作/物体类别与起止时间公开。适合烹饪、取放、开关等可见过程和语言对应；未直接提供严格反事实后果视频。
+https://epic-kitchens.github.io/
+https://github.com/epic-kitchens/epic-kitchens-100-annotations
+
+二、接近生活场景的交互式仿真与操作演示
+
+BEHAVIOR-1K / 2026 BEHAVIOR演示（重点候选）
+家庭环境中有开关、抓取、倒入、擦拭、插入、按压、松手等活动。当前公开挑战数据为100项任务、20000次人类遥操作演示，包含视频、操作、语言、分步骤信息；不是1000项活动均有相同规模视频。整体是OmniGibson仿真，不是实拍人类视频。规则触发的状态变化与连续力学仿真应分清。
+https://behavior.stanford.edu/challenge/dataset.html
+
+VirtualHome（明确的人类活动程序与环境状态）
+用动作程序在家庭场景执行活动，Unity入口可生成视频，另有环境随程序变化的状态记录。可以保持环境设定、改变操作程序研究不同后果，但公开程序数据不等于每一种分支都已有成对视频。适合动作顺序、前提条件和状态承接；不能把预制动作/离散状态变化都当真实力学监督。
+https://github.com/StanfordHCI/virtualhome
+
+TEACh（交互指导与家庭任务）
+有模拟家庭中的人—人任务对话、执行动作、环境状态；官方提供images_and_states并支持回放。可研究“根据已有状态和指导继续操作”，但不是每个问题都有两条受控配对后果视频。
+https://github.com/alexa/teach
+
+ALFRED（生活指令到多步骤操作）
+有自然语言目标/步骤、第一视角观测与家庭操作序列。适合流程完成和持久状态；部分结果依赖仿真器的离散操作规则，不能据此监督真实接触力或材料断裂。没有把它核实成现成严格反事实配对集。
+https://github.com/askforalfred/alfred
+
+RoboCasa365（厨房中的机器人操作）
+官方列出多步骤厨房任务与大规模遥操作/自动生成演示；有预训练与保留目标任务划分。当前预训练覆盖300任务和2500厨房；这是仿真演示，即便由人遥操作也不能叫实拍。适合状态变化与任务承接，不默认每项演示都有同初态替代后果。
+https://robocasa.ai/docs/build/html/datasets/datasets_overview.html
+
+ManiSkill 3（构造严格同初态操作分支的候选）
+公开演示记录包含actions、env_states、环境和reset参数，官方支持状态恢复与回放。可从同一保存状态施加不同操作并重新仿真，但这是需另行构造的分支数据，不能冒称现成配对视频。官方也指出单有env_states未必足以完全复现，需要匹配模拟器、控制器及随机化配置。
+https://maniskill.readthedocs.io/en/latest/user_guide/datasets/demos.html
+https://maniskill.readthedocs.io/en/latest/user_guide/datasets/replay.html
+
+三、真实机器人与物体交互
+
+DROID / BridgeData V2
+DROID为约76000段真实机器人操作、564场景；BridgeData V2为60096段、24环境，有自然语言任务。可研究抓取、推拉、开关、取放等过程。它们有同类场景中的不同操作，但不能仅按场景ID将两段记录当同初态反事实配对。
+https://droid-dataset.github.io/
+https://rail-berkeley.github.io/bridgedata/
+
+1X World Model原始数据（第一视角交互）
+有原始512x512 MP4、分段索引和逐帧状态；1XGPT挑战提供动作条件世界模型任务。适合具身第一视角状态变化；使用时必须区分控制动作和观测关节状态，并依据分段索引避开不连续片段。Wan不能直接使用MAGVIT压缩token代替自己的VAE latent。
+https://huggingface.co/datasets/1x-technologies/world_model_raw_data
+https://github.com/1x-technologies/1xgpt
+
+PhysTwin / Deform360（真实可变形交互）
+PhysTwin论文明确有同一物体不同操作的11组配对、22次双向迁移实验；属于真实跨动作对照，不保证严格同初态。Deform360公开198种日常物体、1980段交互，提供多视角/触觉等信息；它的多种操作记录不自动构成严格反事实配对。可优先研究牵拉、挤压、释放及形变承接，不能把其重建器/追踪器偷偷引入本项目。
+https://arxiv.org/html/2503.17973v1
+https://huggingface.co/datasets/brownu/deform360
+
+Language Table / RoboNet / CALVIN
+Language Table有真实及仿真桌面推物数据，真实部分442226条为重标注片段，不等于同等数量独立受控实验。RoboNet包含约1500万机器人交互帧。CALVIN提供模拟操作与长任务序列入口。这些是操作条件学习候选；没有将其核实为全量严格反事实视频对。
+https://github.com/google-research/language-table
+https://www.robonet.wiki/
+https://github.com/mees/calvin
+
+四、已明确提供干预与后果的视频资源
+
+Filtered-CoPhy（优先研究）
+事实过程与改变初始位置/移除对象等干预后的过程成对；覆盖积木塔、球、碰撞。作者在数据构造中加入可识别性约束，标准训练实验合计59267组；25fps、3或6秒；Zenodo发布约23.4GB，数据CC BY 4.0。是仿真，外观与真实人类场景差异明显。
+https://filteredcophy.github.io/
+https://zenodo.org/records/5906002
+
+CoPhy
+原始成对AB/CD视频保持隐藏物理参数、改变指定初始设置，官方有视频与干预说明等文件。可作为构造学习任务的依据；优先考虑Filtered-CoPhy对原任务不充分确定问题的改进。
+https://github.com/fabienbaradel/cophy
+
+PhysResponse（特别贴近当前物理条件响应问题）
+2026-11-18论文提供72000条仿真视频，但来自24000次仿真、每次3视角，不能算72000次独立物理实验。覆盖20种多物体交互，控制重力、摩擦和初始速度，固定其他条件并研究后果是否翻转。官方有训练及保留划分、视频/提示词目录，也报告Wan2.2-TI2V-5B上的适配结果；其参数/事件指标不能换算成本项目PC/SA。项目自有数据CC BY-NC 4.0。只用仿真真值视频作为候选，不把其他生成模型输出当物理真值或教师。
+https://arxiv.org/html/2611.24419v1
+https://github.com/aliensco/PhysResponse
+https://huggingface.co/datasets/aliensco2025/PhysResponse
+
+CRAFT
+论文数据说明明确提供移除动态物体后重新仿真的variation视频，以及因果、允许、阻止等问题。是2D仿真；基础10000视频/约58000问答并非完整变化视频数量。公开Zenodo入口在本次访问受到限流，未下载压缩包核对逐文件内容。
+https://aclanthology.org/2022.findings-acl.205/
+https://github.com/hucvl/craft
+
+CausalCascade（作为诊断，不能直接当训练集）
+50基础场景，225对完整事实/干预视频，另有2832项编辑元数据，但其余编辑并非都有视频。干预含移除、移动、缩放、质量变化。当前公共划分全部为test；不将这些基准题混入训练。
+https://huggingface.co/datasets/deepdeltalab/CausalCascade
+
+ContPhy（材料与软体拓展候选）
+覆盖液体、绳轮、布料和弹塑性球，数据与生成代码已发布。官方目录约11.5GB。适合扩展刚体以外的过程；本次未逐文件确认所有反事实变体是否均已渲染并打包，不能直接标为已核实完整配对视频集。
+https://physical-reasoning-project.github.io/
+https://huggingface.co/datasets/zzcnewly/ContPhy_Dataset
+
+五、Genie型交互游戏资源与参考边界
+
+GF-Minecraft / GameFactory
+已发布视频、caption及同步键鼠操作JSON，官方还提供小样例包，适合验证操作条件是否实际改变后续画面。方块游戏的物理和视觉与真实人体场景存在差异，不作为真实接触/材料规律的唯一依据。
+https://github.com/KlingAIResearch/GameFactory
+https://huggingface.co/datasets/KlingTeam/GameFactory-Dataset
+
+MineRL
+原始论文公开约6000万state-action对，含人类操作记录和游戏视频。适合学习操作与状态变化，但不是全部已经成对的单因素反事实；游戏规则也不等于现实物理。
+https://ijcai.org/proceedings/2019/339
+
+GenieRedux / RetroAct
+有Genie复现、游戏环境控制及数据生成框架；RetroAct提供974种游戏环境的行为、镜头和控制注释，不等于已提供974组完整受控反事实视频。探索Agent是该工作的采集方法，不因参考它便在本项目引入RL。
+https://github.com/insait-institute/GenieRedux
+
+Genie / Matrix-Game / MineWorld
+可参考交互条件与状态演化架构，但模型/代码开源不自动等于完整训练数据公开。Matrix-Game的大规模训练集下载问题仍有公开未解决的issue；未将其完整训练集标成已拿到的资源。Genie官方训练资料亦未被本次核实为可直接下载的成对监督集。
+https://deepmind.google/research/publications/60474/
+https://github.com/SkyworkAI/Matrix-Game/issues/58
+https://github.com/microsoft/mineworld
+
+六、对当前设计的具体启示
+真实操作视频优先考虑EgoDex、Assembly101、HoloAssist；可控家庭仿真优先研究BEHAVIOR/ManiSkill；明确的单条件效应学习优先研究Filtered-CoPhy和PhysResponse。它们覆盖的学习目的不同，应先选择具体任务，不能随机拼大数据量。
+对未来经过授权的数据试验，输入组织应是“当前可见状态＋实际操作/物理条件”，监督是该操作下真实记录或已知模拟器产生的连续后果。主生成和过程监督直接经过实际物理执行。单纯变化caption文风、把按键当受力、让错误R视频变差，都不能替代这种依据。
+现有原1600数据/400更新保持不变；新数据采用需另行确定小规模、代表性且无评测泄漏的方案，不在排队任务中静默混入。
+
+七、对用户提供的人体分布分析的必要修正
+已核对IT9-B冻结配置：只有generation与process两组配置，对应FM/tail/process，没有physical_concepts分类损失；B本身也不使用phys_law。因此不能把B的人体下降直接归因于17类分类监督或law只教反射。
+collection_label只是源数据采集类别；例如reflection的舞者样本，q0仍含rigid/elastic motion，law也可能包含布料/动作内容，FM则监督整段视频。反射场景占比大和具体交互覆盖不足值得考虑，但不能按这个类别直接删除/压低真实人体视频，也不能把缺少human类别等同于没有人体动作学习。
+后续应按实际片段中的作用过程和后果选数据；是否损伤来自LoRA共同适配或物理分支，需要同checkpoint对应控制与可见视频证据，不能只从关键词次数确定原因。
+
+
+八、补充真实人体、多步骤操作与不同做法的实际后果
+
+Ego-Exo4D（完整人体和手物交互的重要候选）
+同步第一/第三视角，涵盖烹饪、自行车维修、舞蹈、篮球等，有带时间的操作叙述、专家点评、关键步骤和流程依赖。对当前T2V尤其应研究第三视角完整人体与实际操作链；不要只挑桌面手部近景。官方页面的历史采集规模与V2实际发布规模不同，不混用总小时数。普通多次录制并不等于严格同初态反事实配对。
+https://docs.ego-exo4d-data.org/
+
+CaptainCook4D（操作改变与观察后果的重要候选）
+官方公开384段真实厨房录像、94.5小时、步骤和细粒度动作标注；正常流程与人为改变方法、顺序、用量、工具等条件的录像都有。适合研究初始条件、实际操作、可见后果及后续状态的连续联系。不同录像的场景和初态仍需匹配，不能直接宣布其为严格控制其他因素的反事实对。
+https://captaincook4d.github.io/captain-cook/
+
+解释与训练使用边界
+搅拌过猛导致洒出，是操作不合任务要求但物理上合理；应学习该条件下实际后果，不将全部操作错误标成物理错误，也不训练错误reasoning视频变差。上述真实视频可补过程覆盖，可重置仿真可另行构造同初态不同操作分支；这只是后续数据方案，不改变原1600预算，不下载新数据、不重编码Qwen，不加入当前72288冻结任务。没有数据来源、初态及实际后果依据时，不用模型编造的视频充当反事实物理真值。

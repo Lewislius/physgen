@@ -42,8 +42,12 @@ def validate_config(cfg):
     if cfg['model'].get('word_memory') != 'complete_native_reasoning_words_native_text_kv_qk_updates':
         raise ValueError('R20IT2 word-memory declaration differs')
     t=cfg['train']
-    if (t['max_updates'],t['effective_global_batch'],t['microbatch_per_device'],t['gradient_accumulation'])!=(400,4,1,4):
-        raise ValueError('Use400 updates and effective batch4')
+    if t['max_updates'] not in (400, 2000) or (
+            t['world_size'], t['effective_global_batch'], t['microbatch_per_device'],
+            t['gradient_accumulation']) != (1, 4, 1, 4):
+        raise ValueError('R20IT2 requires 400 or 2000 updates and effective batch 4')
+    if cfg['base']['video_lora_from_update'] != t['interface_updates'] + 1:
+        raise ValueError('Video LoRA must open on the first joint update')
     if set(t['peak_lrs']) != set(ROUTE_GROUPS):
         raise ValueError('Parameter roles differ')
     image=cfg['task']=='i2v'
@@ -62,7 +66,7 @@ def load_config(path, *, require_paths=False):
     paths['runs']=str(Path(paths['run_dir']).parent)
     cfg['variant_id']='R20'+cfg['plan']
     interface=int(cfg['train'].get('interface_updates',0))
-    cfg['stages']={'interface':interface,'joint':400-interface}
+    cfg['stages']={'interface':interface,'joint':cfg['train']['max_updates']-interface}
     cfg['train']['accumulation']=cfg['train']['gradient_accumulation']
     cfg['train']['text_dropout']=cfg['train']['condition_dropout']
     cfg['loss']['generation']={'tail_weight':cfg['loss']['tail'],'tail_fraction':cfg['loss']['tail_fraction']}
@@ -134,8 +138,9 @@ def data_ready(cfg):
     if missing:
         raise FileNotFoundError(missing[0])
     rows = json.loads((cache / 'base/manifest.json').read_text())['records']
-    if len(rows) != 3857:
-        raise ValueError('The audited WISA train cache must contain 3857 records')
+    expected = cfg['train'].get('expected_manifest_records', 3857)
+    if len(rows) != expected:
+        raise ValueError(f'Expected {expected} WISA manifest records, found {len(rows)}')
     train = [row for row in rows if row['split'] == 'train']
     if not train:
         raise ValueError('Training split is empty')
@@ -143,7 +148,7 @@ def data_ready(cfg):
     available = TrainingData(cfg)
     return dict(
         manifest_records=len(rows), manifest_train_records=len(train),
-        train_records=len(available), unavailable_train_records=len(train) - len(available),
+        train_records=len(available), unselected_train_records=len(train) - len(available),
         validation_records=len(rows) - len(train),
         interface=str(interface), interface_hash=sha256_file(interface),
         train_manifest_hash=sha256_file(cache / 'base/manifest.json'),
@@ -178,6 +183,7 @@ def is_allowed_gpu(name, policy='rtx6000'):
         'RTXPRO6000' in normalized or 'RTX6000BLACKWELL' in normalized)
 
 TARGET_GPU_UUID = 'GPU-d46ac459-b58f-cd15-f6b1-e0b8b5156d4b'
+FAULTY_GPU_UUID = 'GPU-35f25538-cb19-c131-ca13-20b8a97ff177'
 
 def gpu_guard(run):
     import torch
@@ -188,11 +194,16 @@ def gpu_guard(run):
         uuid = str(torch.cuda.get_device_properties(0).uuid)
         if not uuid.startswith('GPU-'):
             uuid = 'GPU-' + uuid
-    policy = 'rtx6000'
-    accepted = (count == 1 and is_allowed_gpu(name, policy)
-                and uuid == TARGET_GPU_UUID)
+    policy = os.environ.get('GPU_POLICY', 'rtx6000')
+    memory_gib = torch.cuda.get_device_properties(0).total_memory / 2**30 if count == 1 else 0
+    allowed_uuid = uuid == TARGET_GPU_UUID
+    if policy == 'r20it2_healthy_blackwell':
+        allowed_uuid = (re.fullmatch(r'GPU-[0-9a-fA-F-]{36}', uuid) is not None
+                        and uuid.lower() != FAULTY_GPU_UUID.lower()
+                        and 'BLACKWELL' in name.upper() and memory_gib >= 90)
+    accepted = count == 1 and is_allowed_gpu(name) and allowed_uuid
     record = dict(kind='gpu_policy', actual=name, uuid=uuid, visible_count=count,
-                  accepted=accepted, resource_pool=policy,
+                  accepted=accepted, resource_pool='blk-96g', policy=policy, memory_gib=memory_gib,
                   experiment_id=os.getenv('DET_EXPERIMENT_ID'))
     path = Path(run) / 'gpu.json'
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -200,6 +211,5 @@ def gpu_guard(run):
     print(json.dumps(record), flush=True)
     if not accepted:
         raise RuntimeError(
-            f'R20IT2 requires {TARGET_GPU_UUID} on blk-96g, '
-            f'got {name} {uuid}')
+            f'R20IT2 rejected {name} {uuid} under blk-96g policy {policy}')
     return record

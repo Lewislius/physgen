@@ -1,0 +1,28 @@
+**我选：Q/K-only，全30层，rank16，零初始化，V/O冻结，无额外bias。** 不加caption LoRA只作为off对照，不作为主版；全Q/K/V/O不作为首测。
+
+理由不是“V/O冻结就安全”，而是接口坐标：caption cross-attn的V/O是原生文本值基底，物理分支的同词native锚点也来自这个原生值系；Q/K只改“哪些caption词被读到”，不改值的方向。旧r11a_v2是全30层Q/K/V/O rank32，I2V shared-first-image，caption训400而SA/FFN只训272；normal SA3.0625/PC3.625/Joint4，off SA3.125/PC3.5/Joint3。它说明caption适配可能有PC/Joint贡献、没有SA净收益，但不是Q/K-only r16对照。当前VP011/VP012的unicycle→bicycle、mallet→racket在native也出现，更像caption grounding/视觉先验，不是R公共化；VP019标枪不落地、VP020领结已成形，是时序/初始状态；VP003 R和caption都写了后手翻与落地，失败在阶段绑定；VP004写了裂纹传播，失败在过程执行。不能只归R噪声。
+
+**精确协同。** 在每层caption cross-attn中只给Q/K加零初始化LoRA：
+\[
+a^{cap}=a+\mathrm{CrossAttn}(Q^{cap}_l,K^{cap}_l,V^{cap}),
+\]
+V/O是原生冻结值。物理源查询的q取自\(a^{cap}\)更新后的视频状态：
+\[
+q_n^\ell=a_n^{cap}W_Q^{phys},\quad
+K_j=K_{\rm native}(N_j)+E_{key}(H_j),\quad
+V_j=V_{\rm native}(N_j)\odot E_{content}(H_j),
+\]
+\(c_n=\mathrm{MHA}(q,K,V)\)，再进入C的原生FFN增量。这样Q/K-only不是孤立语义模块：它让“mallet/unicycle/feet landing/close-up”这些caption词更容易被选中，而\(a^{cap}\)又是源查询q，直接决定每个视频token去读R的哪些词。预训练依据是caption cross-attn的Q/K本来承担词-区域检索，低秩适配只改检索；V/O保留原生值，不新造第二套caption value，也没有Qwen→caption routing bias。它仍可能让caption压倒R，或只强化高频词；必须同checkpoint有无caption-LoRA对照，并看swapped/空R。若swapped R近似normal，删。
+
+**还缺的设计。** 源词查询仍可能学成公共特征；mask、schema、有梯度都不能证明。我的最强可执行补充是只在28站加一个**过程配对读出**，用已有源读出\(c_n\)解释现有真实process目标，不新增未来状态、FM或视频值：
+\[
+Q^{proc}_{ij}=G_{28}([c_i;c_j]),\quad
+L^{proc}_{28}=\mathrm{KL}\big(\mathrm{sg}(P^{real}_{ij})\,\|\,Q^{proc}_{ij}\big).
+\]
+\(P^{real}_{ij}\)沿用现有最终clean latent局部状态/相邻状态pair目标，\(G_{28}\)推理丢弃。它迫使\(c_i,c_j\)能区分相邻过程状态，而不是一个全局总结；若源查询公共化，这个头难以同时解释不同局部状态。但它也可能只学局部纹理，且\(c_n\)本身经q依赖h，公共R仍可能借h区分位置；所以它只是训练压力，不是证明。若28站无净收益或swapped R无变化，删，不扩五站。若只允许一项新增，我选caption Q/K；pair读出是条件性第二项。
+
+**A/C仍不选。** 当前MQ是A类独立物理FFN，VP001主体恢复不等于A优；VP002两条木片、VP003手撑倒立、VP004尺子直，必须等40/60/16的off/mean/swapped。C的同一原生FFN增量在机制上减少双函数几何冲突，但可能把公共r写进原生FFN，更易全局改色；不能在纸面上判C优。
+
+**最强反例：** caption Q/K只让caption更锐，源查询仍塌成公共向量；C的\(du\)被h主导，R交换近似无效；VP011仍自行车、VP012仍网球拍、VP003仍手撑倒立、VP019仍不落地。此时拒绝，不升级全QKV/O、不加动作预测器、不靠门控/限幅/更强CFG补救。
+
+R-only先保留；若40出现明显指代错误，回退为request+R只进冻结前28层，查询只读R正文、输出只取R词行，不按样本切换。当前whole-donor swap不能单独证明R无用；以后swap只换完整R及其native词值，固定caption/time/noise，先看normal是否优于off/mean，再看swapped，不设wrong margin。所有目标仍等同一normal checkpoint全40的PC≥3.9、SA≥3.25、Joint≥13及画面/过程通过，才考虑600/HARD180。

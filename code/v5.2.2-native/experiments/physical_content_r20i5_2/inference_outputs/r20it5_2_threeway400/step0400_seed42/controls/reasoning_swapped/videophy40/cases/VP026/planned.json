@@ -1,0 +1,63 @@
+{
+  "checkpoint": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i5_2/runs/r20it5_2_threeway400/step0400.pt",
+  "step": 400,
+  "case": "VP026",
+  "seed": 42,
+  "guidance": {
+    "kind": "three_arm_separate_physical_cfg",
+    "scale": 5.0,
+    "physical_scale": 1.0,
+    "formula": "v = vn + 5*(v0-vn) + 1*(vC-v0)",
+    "negative": "null native text; physical blocks disabled",
+    "text_only": "own native text; physical blocks disabled",
+    "positive": "own native text and physical evidence",
+    "task": "t2v",
+    "separate_physical_guidance": true
+  },
+  "suite": "videophy40",
+  "task": "t2v",
+  "revision": "R20-it5.2-threeway-20261120",
+  "caption": "Two people stretch a bungee cord, extending it to its maximum length.",
+  "sampler": {
+    "num_frames": 81,
+    "width": 832,
+    "height": 480,
+    "steps": 50,
+    "sampler": "shifted_euler",
+    "shift": 5.0,
+    "cfg": 5.0,
+    "seed": 42,
+    "best_of_n": 1,
+    "clamp_first": false,
+    "physical_scale": 1.0,
+    "guidance": "three_arm_separate_physical_cfg"
+  },
+  "intervention": "reasoning_swapped",
+  "donor": "VP027",
+  "canvas": null,
+  "positive_analysis": "1. Hands grip cord ends, applying equal tension until maximum stretch occurs.  \n2. Cord’s elastic material resists elongation, storing potential energy under load.  \n3. Stretching force must exceed cord’s elastic limit to achieve maximum extension.  \n4. Cord remains taut and aligned during extension, maintaining uniform stress distribution.",
+  "physical_analysis": "1. Hands press dough against wooden table, deforming it into round shape through applied pressure.  \n2. Dough’s malleable texture allows smooth reshaping without tearing or cracking under hand pressure.  \n3. Wooden table’s flat, non-stick surface supports even shaping without sticking or uneven deformation.  \n4. Hands maintain consistent contact, ensuring dough remains cohesive and round during shaping.",
+  "negative_analysis": "",
+  "guidance_statistics": [
+    {
+      "sigma": 1.0,
+      "physical_delta_over_text_guided_rms": 0.07490319758653641,
+      "actual_scaled_physical_ratio": 0.07490319758653641,
+      "old_cfg5_physical_ratio_at_same_state": 0.37451598048210144
+    },
+    {
+      "sigma": 0.8441558480262756,
+      "physical_delta_over_text_guided_rms": 0.018876301124691963,
+      "actual_scaled_physical_ratio": 0.018876301124691963,
+      "old_cfg5_physical_ratio_at_same_state": 0.09438150376081467
+    },
+    {
+      "sigma": 0.09259258210659027,
+      "physical_delta_over_text_guided_rms": 0.021524643525481224,
+      "actual_scaled_physical_ratio": 0.021524643525481224,
+      "old_cfg5_physical_ratio_at_same_state": 0.10762321949005127
+    }
+  ],
+  "scope": "request only; no image",
+  "seconds": 235.1911879410036
+}

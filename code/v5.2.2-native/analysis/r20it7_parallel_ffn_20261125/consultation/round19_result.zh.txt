@@ -1,0 +1,19 @@
+先修正：8190 tokens、单24头FP32 attention矩阵约6GiB，内存不是交互块的硬阻断；总算力仍未知。五层私有FFN相对官方矩阵变化1.5%–1.9%、cosine≈0.9998，这不能证明A发生了大幅基底漂移，我撤回“A第二基底漂移已证根因”；也撤回“C不能造形状”的绝对话。C共享原生FFN仍可因公共\(r\)擦除/形变。另需说明：A当前PC3.60低于native3.625，不能把A当作PC已改善；IT2的3.15/3.725/11相对native3.025/3.625/9是真实提升，但不是相对MQ的干净证据。
+
+## 1. 选C，不选A，不选完整交互块
+
+我仍选“新预训练提取+C”作为首个受控候选，但不是因为C自由度少或“保画面”。C的物理能力在于：全宽\(r\)经
+\[
+du=[\mathrm{LN}(h+r)-\mathrm{LN}(h)](1+fc)
+\]
+进入同一当前FFN的14336维隐藏，经GELU差分改变输出；它可以直接推动大激活，不是小修小补。它也可能把公共\(r\)变成全局偏移。C优于A的地方是误差可归因：若C失败，问题在源内容或公共统计；A失败则源与第二个视觉基底混在一起。A的PC3.60未超native，当前40不支持继续加A。完整交互块的私有Q/K可能补交互，但它同时保留私有FFN的conditioned-reference差分和全视频Q/K，当前证据无法把“交互不足”与“私有FFN写错”分开；内存可行不等于机制成立，暂不采纳。
+
+## 2. Qwen源并不“学会因果”，不新增源模块
+
+固定指令、全上下文query、有梯度，只证明接口，不证明条件—作用—结果被学会。当前Qwen只在FM/tail/process的真实生成梯度下选择哪些词内容有用；预训练语言结构提供关系表示，LoRA和\(E_{\rm content}\)只是被生成目标筛选。process是最终clean latent同帧/相邻pair，给不了完整阶段信用。因此我不再给源加辅助重建、pair头、未来S或新loss；当前接口已足够测试，若16显示swap无效，删源，而不是再堆模块。唯一值得同时携带的直接适配是**caption Q/K-only**：30层、rank16、零初始化、V/O冻结、无bias，让“socket wrench/land/close-up”等词更容易被读取；它经\(a^{cap}\)直接成为物理query，不是旁路。风险是caption压倒R，必须有caption-off同版对照；无收益则删。
+
+## 3. 主recipe选target request+R，只输出R词行
+
+VP046的R只写generic wrench，request才写socket wrench；R-only会丢这个修饰。主recipe：官方chat模板，system固定物理阅读任务，user为固定target request+完整R；前28层一次冻结；每个R词最后subtoken的h28作query；query放模板后，RoPE用post-template位置；R行按因果读模板与前R，query只读全部R正文，不直接读instruction/role/target request行；物理K/V只由R词行和其native锚点构成，request/instruction行不作K/V/query；输出只取R词行。target request通过R行间接进入，不能声称隔离。空R显式\(p=0\)，request单独不执行物理。swap固定target request、time、caption、noise，只换完整R及对应native词锚点，这样去掉donor request混杂，同时保留target指代。
+
+**最强反例**：每个R词都携带同一target request总结，query塌成公共向量；C把原生FFN整体推离工作点；caption Q/K让caption压倒R；swap R近似无效，mean仍高PC，但VP003仍手撑倒立、VP019不落地、VP037仍横向飞行、VP045无绕绳升帆、VP046仍螺纹杆/钳口。此时拒绝，不靠门控/限幅/更强CFG补救。必须由同checkpoint的normal/off/mean/swap、request-only、R-only、caption-off裁决；normal须在可见过程和Joint上优于off/mean，而非只让swapped变差。未过完整40 PC≥3.9、SA≥3.25、Joint≥13及画面/过程审查，不跑600/HARD180。

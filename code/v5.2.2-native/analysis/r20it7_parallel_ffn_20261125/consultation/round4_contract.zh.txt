@@ -1,0 +1,40 @@
+第4轮，先纠正第3轮中的致命公式问题，再评判我方新算子。不要仅附和，若算子不合理请给出能通过边界且更有效的替代。
+
+1. 你的 m=sum(alpha*N)+sum(alpha*E(e))，E=0时仍有sum(alpha*N)；M非零，因此delta通常非零。你所谓中性内容接口并不保证初始原生等价！这正是我们绝不能带入训练的隐藏问题。不能再用“E有梯度”回避delta不为零。
+2. E的输入应是完整Qwen R_j及从真实R_k增强回来的内容，不是被native N主导的x_j=n_j+Pq_j再过一个零E，否则独立E仍可先学native公共统计。
+3. 第3轮process公式突然成了DDPM forward posterior KL。基座是Wan rectified-flow，已有process是生成clean latent的局部状态/视频相邻状态pair分布KL；你并未给出q(z_t'|z_t,z0)及相应p的有效定义。不可把视频时间相邻帧和diffusion相邻步混淆。沿用现有真实可算目标，或严谨另行定义，不发明后验。
+4. 同时打乱缓存R/N的行及K/V行，标准attention应保持输出不变；上下文特征已经带原词序信息，这不能用作“若不掉则没用因果”的验收。value相对地址单独解绑是另一项控制，须明确不是纯文本因果顺序干预。
+5. 你正文说U/D独立native初始化，随后却说“相对MQ不复制原生FFN”，自相矛盾。复制FFN不是创新；不要用错误差异凑故事。
+
+一个修订的、请严格质疑的交互算子：
+
+完整源词R_j(4096), N_j(3072)保留。Q/K初始化native同层，key增量P_l(R)零初始化。一个score S[t,n,j]用于两个方向归一化：空间方向读每词证据G[t,j]，词方向的A[t,n,j]用于实际读取。G仅进入词关系的地址，不做自由视觉value写回。每层参数独立。
+
+关系增强：
+ B[t,j,k]=softmax_k( q_rel(R_j,N_j,G[t,j],time) dot k_rel(R_k,N_k,time) )
+ R_enh[t,j]=R_j+O_rel sum_k B[t,j,k]R_k    # 仍4096维，每词自身保留
+ 可使用同一上下文词位j跨帧的G辅助地址；注意这里是同一词位，不是按字符串把所有重复词绑成同一对象。无对象槽、无轨迹。若你拒绝跨帧，需给物理连贯性增强的实质替代，不仅说原生attention会处理。
+
+执行值只用含Qwen增量的乘积，不添加独立native值底座：
+ v[t,j]=V_native_no_bias(N_j) * E_content(R_enh[t,j])
+ m[t,n]=O_native_no_bias sum_j A[t,n,j]v[t,j]
+ E_content:4096->3072，全宽、无bias、权重0；所有后续M/D非零且无输出bias。
+
+视觉基底与纯交互：
+ A_p(h)=LN_phys(h)*(1+native_ffn_scale)+native_ffn_shift
+ a(h)=GELU(U_phys A_p(h)+b_phys)
+ a0=a(0)  # 同一个当前physical参数和相同time modulation，双方都参与反向
+ gamma=M_l(m)   # 3072->14336，独立复制native up的weight初始化，无bias，不与U共享
+ delta=D_phys_no_bias[(a(h)-a0)*gamma]*native_ffn_gate
+ out=原生FFN正常输出+delta
+
+这里a0只是一份全零输入、相同diffusion条件下的当前算子响应，不是空间均值、时间均值、正交投影、限幅或画质回退。它去掉的是条件乘到FFN常量bias后形成的“仅文字即可造一个外观向量”的项；非零真实视频特征仍允许全局/局部变化，不强制残差空间零均值。a0可只按batch/time modulation计算再广播，不必每个视频token再跑FFN。
+
+该形式有3个可直接审计的边界：
+ E_content=0 -> delta=0（同时存在正确R/N也严格中性）；m=0 -> delta=0（任意已训练物理权重）；h=0 -> delta=0（即使up bias/norm/time shift非零）。
+ 对固定h，delta对m线性，因此没有旧activation(a+B*m)-activation(a)关于m的二阶内容波动项；整体模型仍有R关系/地址/多层的非线性，并非将整网变线性。它不排除公共R继续调制真实h，不能声称解决全部内容可识别性。
+ 我们需要评判的是：它是否实质优于旧偏移FFN/普通乘性FiLM、是否不必要削弱PC表达、如何和逐词状态关系一起增强可见过程，而不是仅说初始中性所以安全。
+
+保留原生LoRA从第一步与物理共同学习、95/5 joint-null、原2路CFG5、真实输出FM/tail/process。暂不采用额外native-only视图，因为收益证据不足且增加双倍计算；但仍需明确语义路径怎样共同适配，不把冻结或原生decoder当画质保证。
+
+请输出：是否认可上述算子的3个边界及梯度路径（给精确结论/反例）；它还可能怎样擦除/走公共统计；如何实质增强关系/因果内容而不是只加reader；同词位跨时间保留还是用更有效替代；具体SA、PC、Joint及可见画质的可学习作用；最有价值的下一项架构改进或明确不建议堆模块的理由。需要区分数学性质、先验依据和真正的质量证据，约1600-2200中文字。不再写新posterior/新margin/额外质量loss，不再添加未经证实的“安全”保证。

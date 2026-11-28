@@ -1,0 +1,277 @@
+===== IT9_round67_code_request.zh.txt =====
+第67轮，候选前端已实际实现，请检查具体逻辑而非继续泛化命名。现在只实现源提取、完整R增强、native caption query模块，尚未接整个IT10，也未决定FFN/Q关联取舍、未训练。必须区分代码错误与未验证的收益假设。
+
+实际官方小配置Qwen/Wan组件检查已过：hidden_states[-2]与真实最后block的forward_pre_hook输入逐元素相等；完整chat+原causal mask+复制单层+最终norm复现误差7.15e-7。原source位置和词末子词映射保留。原Qwen/Wan冻结，副本明确启用梯度。E零初始令物理响应0；第一步E更新，第二/三步R Q/FFN、Law V、物理V/FFN、caption_query均有有限非零梯度并实际更新；组件保存恢复逐元素相同。这不代表完整模型/真实权重质量效果。
+
+生产加载器设置Qwen SDPA、BF16源权重；副本与桥接参数FP32。自注意力传完整零加性mask，以防官方SDPA在mask=None时悄悄走causal。增强内部关闭autocast。foundation取完整R-only/chat，无MQ，hidden_states的真实last input在选择R行之前获取；参考单层复现用全chat，不错误要求R-only子集复现全chat。
+
+请检查下面三份实际代码，重点：源取值及RoPE/原词地址、层输入对齐、双向是否真生效、残差/FFN是否重复、原Qwen是否误训练、可选Law的参数是否独立/有没有错误融合、纯R以及mixed BF16源/FP32副本的精度、零入口是否导致永久无梯度、caption query有没有变成另一条物理V旁路。若有真实问题请给出具体修改；不要凭“有风险”强加gate/裁剪/低秩或新增损失，也不要要求每个边界都堆一个模块。当前Law关闭时不构造Law分支；打开时Law只被R读取，不直接送入video V。新输入只在IT10独立目录，旧IT9运行文件未改。
+
+注意最大正式版本IT10，不要再提IT11或失败后另训回退。目标分数未达到，不能由这几个组件单测推导已达标。
+
+FILE experiments/physical_content_r20i10/physical_content/reasoning_source.py
+"""Complete R-only source states at the copied Qwen block's actual input.
+
+The original Qwen stays frozen. Source-word rows are language-value addresses,
+not separate physical causes. No MQ, caption-prefix KV or new cache is used.
+"""
+from dataclasses import dataclass
+import re
+
+import torch
+from torch import nn
+
+
+@dataclass(frozen=True)
+class SourceText:
+    input_ids: torch.Tensor
+    text_indices: torch.Tensor
+    word_indices: torch.Tensor
+    text: str
+    role: str
+    chat_template: str
+
+
+@dataclass(frozen=True)
+class CompleteSourceInputs:
+    reasoning: SourceText
+    knowledge: SourceText | None = None
+
+
+@dataclass(frozen=True)
+class FrozenTextSource:
+    states: torch.Tensor
+    position_embeddings: tuple[torch.Tensor, torch.Tensor]
+    source_positions: torch.Tensor
+    word_indices: torch.Tensor
+    text: str
+    role: str
+
+
+class CompleteReasoningTokenizer:
+    def __init__(self, tokenizer, *, device='cuda'):
+        self.tokenizer, self.device = tokenizer, device
+        self.chat_template = tokenizer.chat_template
+        if not isinstance(self.chat_template, str) or not self.chat_template:
+            raise ValueError('Use the existing official Qwen chat template')
+
+    def _encode(self, text, role):
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError('Keep the whole nonempty source explanation')
+        marker = '\x00'
+        if marker in text:
+            raise ValueError('Unexpected boundary marker in source text')
+        formatted = self.tokenizer.apply_chat_template(
+            [dict(role='user', content=text)], tokenize=False, add_generation_prompt=True)
+        probe = self.tokenizer.apply_chat_template(
+            [dict(role='user', content=marker)], tokenize=False, add_generation_prompt=True)
+        before, separator, after = probe.partition(marker)
+        if not separator or marker in after or formatted != before + text + after:
+            raise ValueError('The official template changed the complete source body')
+        encoded = self.tokenizer(formatted, add_special_tokens=False, truncation=False,
+                                 return_offsets_mapping=True, return_tensors='pt')
+        offsets = encoded['offset_mapping'][0]
+        begin, end = len(before), len(before) + len(text)
+        indices = ((offsets[:, 1] > begin) & (offsets[:, 0] < end)).nonzero().flatten()
+        words = []
+        for word in re.finditer(r'\S+', text):
+            overlap = ((offsets[:, 1] > begin + word.start())
+                       & (offsets[:, 0] < begin + word.end())).nonzero().flatten()
+            if overlap.numel() == 0:
+                raise ValueError('An original source word lost its subtoken address')
+            words.append(overlap[-1])
+        if indices.numel() == 0 or not words:
+            raise ValueError('Source tokenization lost the complete explanation')
+        return SourceText(encoded['input_ids'].to(self.device), indices.to(self.device),
+                          torch.stack(words).to(self.device), text, role, self.chat_template)
+
+    def __call__(self, evidence, *, physical_knowledge=None):
+        lines = evidence['relations']
+        if not lines or not all(isinstance(line, str) and line.strip() for line in lines):
+            raise ValueError('The caller skips the physical path for an absent condition')
+        reasoning = '\n'.join(lines)
+        if 'word_strings' in evidence and reasoning.split() != evidence['word_strings']:
+            raise ValueError('Complete R and matching native word identities differ')
+        return CompleteSourceInputs(
+            self._encode(reasoning, 'reasoning_only'),
+            None if physical_knowledge is None else
+            self._encode(physical_knowledge, 'physical_knowledge_only'))
+
+
+class FrozenReasoningExtraction(nn.Module):
+    def __init__(self, text_model, *, chat_template):
+        super().__init__()
+        if not len(text_model.layers) or getattr(text_model.config, 'attention_dropout', 0.) != 0.:
+            raise ValueError('Use the actual deterministic frozen Qwen text stack')
+        self.foundation = text_model.requires_grad_(False).eval()
+        self.chat_template = chat_template
+        self.width = text_model.config.hidden_size
+
+    def train(self, mode=True):
+        super().train(mode)
+        self.foundation.eval()
+        return self
+
+    @torch.no_grad()
+    def _foundation_states(self, tokens):
+        """Full chat is retained here, before selecting the physical body rows."""
+        if (not isinstance(tokens, SourceText) or tokens.chat_template != self.chat_template
+                or tokens.role not in ('reasoning_only', 'physical_knowledge_only')
+                or tokens.input_ids.ndim != 2 or tokens.input_ids.shape[0] != 1
+                or tokens.input_ids.shape[1] == 0):
+            raise ValueError('Use the complete matching R-only or law-only input')
+        ids = tokens.input_ids
+        positions = torch.arange(ids.shape[1], device=ids.device)[None]
+        output = self.foundation(input_ids=ids, position_ids=positions, use_cache=False,
+                                 output_hidden_states=True, return_dict=True)
+        hidden = output.hidden_states
+        if (hidden is None or len(hidden) != len(self.foundation.layers) + 1
+                or hidden[-2].shape != (*ids.shape, self.width)):
+            raise ValueError('The official source did not expose the actual final-block input')
+        prefinal = hidden[-2].detach()
+        # Recompute the official RoPE in FP32 for the FP32 copied block.
+        # Actual absolute chat positions are preserved, not renumbered body rows.
+        rotary = self.foundation.rotary_emb(prefinal.float(), positions)
+        return prefinal, output.last_hidden_state.detach(), positions, rotary
+
+    @torch.no_grad()
+    def _read(self, tokens):
+        prefinal, _, positions, rotary = self._foundation_states(tokens)
+        indices, word_indices = tokens.text_indices, tokens.word_indices
+        if (indices.ndim != 1 or not indices.numel() or indices.dtype != torch.long
+                or word_indices.ndim != 1 or not word_indices.numel()
+                or word_indices.dtype != torch.long
+                or bool((indices < 0).any()) or bool((indices >= prefinal.shape[1]).any())
+                or bool((indices[1:] <= indices[:-1]).any())
+                or bool((word_indices[1:] < word_indices[:-1]).any())):
+            raise ValueError('Use ordered real source positions and every original word')
+        local_words = torch.searchsorted(indices, word_indices)
+        if (bool((local_words >= indices.numel()).any())
+                or not torch.equal(indices[local_words], word_indices)):
+            raise ValueError('An original word is outside the retained complete source body')
+        return FrozenTextSource(prefinal[:, indices].detach().float(),
+            tuple(value[:, indices].detach().float() for value in rotary),
+            positions[:, indices].detach(), local_words.detach(), tokens.text, tokens.role)
+
+    def forward(self, inputs):
+        if not isinstance(inputs, CompleteSourceInputs) or inputs.reasoning.role != 'reasoning_only':
+            raise TypeError('Pass complete reasoning separately from optional knowledge')
+        if inputs.knowledge is not None and inputs.knowledge.role != 'physical_knowledge_only':
+            raise ValueError('Physical knowledge must retain its separate source role')
+        return self._read(inputs.reasoning), (
+            None if inputs.knowledge is None else self._read(inputs.knowledge))
+
+
+FILE experiments/physical_content_r20i10/physical_content/reasoning_physics.py
+"""Update the complete explanation using a matching pretrained Qwen block.
+
+Each Wan depth owns its own copy. Recurrent iterations reuse that depth's
+copy. All original R positions stay in the state; there is no MQ summary and
+no assignment of individual words to physical causes or video phases.
+"""
+import copy
+
+import torch
+from torch import nn
+from torch.nn import functional as F
+
+from .reasoning_source import FrozenTextSource
+
+
+class ReasoningKnowledgeReading(nn.Module):
+    """R queries full law text. Law is not an independent video value stream."""
+    def __init__(self, source_layer):
+        super().__init__()
+        attention = source_layer.self_attn
+        self.head_dim = attention.head_dim
+        self.heads = attention.q_proj.out_features // self.head_dim
+        self.kv_heads = attention.k_proj.out_features // self.head_dim
+        self.query_norm = copy.deepcopy(source_layer.input_layernorm).float().requires_grad_(True)
+        self.source_norm = copy.deepcopy(source_layer.input_layernorm).float().requires_grad_(True)
+        for name in ('q_proj', 'k_proj', 'v_proj', 'o_proj', 'q_norm', 'k_norm'):
+            setattr(self, name, copy.deepcopy(getattr(attention, name)).float().requires_grad_(True))
+        if self.heads % self.kv_heads:
+            raise ValueError('Preserve the original Qwen grouped-query attention')
+
+    def forward(self, state, knowledge):
+        q = self.q_norm(self.q_proj(self.query_norm(state)).unflatten(
+            -1, (self.heads, self.head_dim))).transpose(1, 2)
+        source = self.source_norm(knowledge)
+        k = self.k_norm(self.k_proj(source).unflatten(
+            -1, (self.kv_heads, self.head_dim))).transpose(1, 2)
+        v = self.v_proj(source).unflatten(-1, (self.kv_heads, self.head_dim)).transpose(1, 2)
+        # Cross-source word numbers have no shared coordinate system.
+        selected = F.scaled_dot_product_attention(q, k, v, dropout_p=0.,
+            is_causal=False, enable_gqa=self.heads != self.kv_heads)
+        return self.o_proj(selected.transpose(1, 2).flatten(2))
+
+
+class CompleteReasoningEnhancement(nn.Module):
+    def __init__(self, source_layer, final_norm, *, iterations=2, use_phys_law=False):
+        super().__init__()
+        if not isinstance(iterations, int) or iterations < 1:
+            raise ValueError('Use a positive recurrent depth over the complete source')
+        self.iterations = iterations
+        self.width = source_layer.self_attn.q_proj.in_features
+        # Frozen-source copies must be explicitly made trainable.
+        self.block = copy.deepcopy(source_layer).float().requires_grad_(True)
+        self.final_norm = copy.deepcopy(final_norm).float().requires_grad_(False)
+        self.knowledge = ReasoningKnowledgeReading(source_layer) if use_phys_law else None
+
+    def forward(self, reasoning, knowledge=None):
+        if (not isinstance(reasoning, FrozenTextSource) or reasoning.role != 'reasoning_only'
+                or reasoning.states.ndim != 3 or reasoning.states.shape[1] == 0
+                or reasoning.states.shape[-1] != self.width):
+            raise ValueError('Update all retained states of one complete reasoning')
+        if knowledge is not None and (self.knowledge is None
+                or not isinstance(knowledge, FrozenTextSource)
+                or knowledge.role != 'physical_knowledge_only'
+                or knowledge.states.shape[0] != reasoning.states.shape[0]
+                or knowledge.states.shape[-1] != self.width):
+            raise ValueError('Law is optional, separately encoded full-width physical knowledge')
+        with torch.autocast(reasoning.states.device.type, enabled=False):
+            state = reasoning.states.detach().float()
+            length = state.shape[1]
+            # An explicit additive mask prevents the official SDPA dispatch
+            # from silently applying causal attention when no mask is passed.
+            mask = state.new_zeros(1, 1, length, length)
+            rotary = tuple(value.float() for value in reasoning.position_embeddings)
+            for _ in range(self.iterations):
+                attention, _ = self.block.self_attn(
+                    hidden_states=self.block.input_layernorm(state),
+                    position_embeddings=rotary, attention_mask=mask,
+                    position_ids=reasoning.source_positions, past_key_values=None)
+                state = state + attention
+                if knowledge is not None:
+                    state = state + self.knowledge(state, knowledge.states.detach().float())
+                state = state + self.block.mlp(self.block.post_attention_layernorm(state))
+            states = self.final_norm(state)
+        # All body subtokens participated above. These are only the matching
+        # addresses required by the existing native-language carrier.
+        return states[:, reasoning.word_indices]
+
+
+FILE experiments/physical_content_r20i10/physical_content/semantic_reading.py
+"""Use the native caption update as physical-query context, not physical V."""
+import torch
+from torch import nn
+
+from experiments.physical_content_r20i9.physical_content.physics_reading import PhysicalReadingModule
+
+
+class NativeSemanticPhysicalReading(PhysicalReadingModule):
+    def __init__(self, native_block, source_width):
+        super().__init__(native_block, source_width)
+        self.caption_query = nn.Linear(self.width, self.width, bias=False,
+            device=native_block.cross_attn.q.weight.device, dtype=torch.float32)
+        nn.init.zeros_(self.caption_query.weight)
+
+    def forward(self, semantic, source_addresses, physical_content, native_words,
+                caption_update, **kwargs):
+        if caption_update.shape != semantic.shape:
+            raise ValueError('Use the actual native caption attention output at each video position')
+        with torch.autocast(semantic.device.type, enabled=False):
+            query_addition = self.caption_query(caption_update.float())
+        return super().forward(semantic, source_addresses, physical_content, native_words,
+            query_addition=query_addition, **kwargs)
+

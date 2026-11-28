@@ -1,0 +1,51 @@
+先接受纠正：IT9 没有 c_i；enhancement_off/semantic_query_off 是已撤回 IT10 的控制；IT9 六控制是 off/swap/mean/V-O初值/iterations_off/association_off。输入接口修正已实现，只是前提，不是收益。
+
+## 逐项批判
+
+**1. law**
+
+取消独立 law64 和概念分类，方向我接受。理由：概念分类只监督视频级弱标签，不是裁剪片段物理真值；共享增强让 R 和 law 争同一套注意力容量，A 不如 B 不能直接归因 law，但结构性牵制真实存在。
+
+独立 law 读取我不反对，但要求写清三处：
+
+- law 的 Q/K/V/O 和 norm 每 site 独立、从同一 Qwen 最后层初始化，不与 R 读取共享；law 的 K/V 从完整 pre-final law memory 一次投影、两轮复用，保留梯度图。
+- 查询写 `state + R_read(state)`，state 是 R 增强状态；R_read 每轮更新，law 读取必须在 R 读取之后，不能并列。它是 law 读取的查询，不是 law 执行值。
+- content 我建议 `content = R_read(state) + Law_read(state + R_read(state))` 保留加法，不做可学习缩放。law 读取的 `o_proj` 从 Qwen 复制、非零，不要零初始化，否则又造一个零入口。初始 law 读取非零，A 从第一步就用 law；B 不构造 law 分支。
+
+代价：每 site 约 42M，五 site 约 210M；取消概念头约 22M；净增约 188M。可接受。
+
+**2. 反馈**
+
+反对“取各 Qwen 头地址概率平均后映射同词 native_R”。头平均会丢头特定关系，不同头关注不同词，平均后容易变成公共词分布。
+
+具体替代：在增强模块里取 MQ 对 R 子词的原始分数，先对头求和（不是平均），再按原词聚合（子词求和），在词维 softmax，得每个 MQ 的 R 词权重；用这些权重加权同词 native_R，得该 MQ 的 3072 锚点。这不是新随机桥，复用现有 Qwen MQ 对 R 的匹配，只换聚合方式。
+
+然后按你的方案：锚点经同 site reader.K/norm_K 得键，当前帧池化 h 经 reader.Q/norm_Q 得查询，读独立视频 V 副本（同 site Wan self.V 初始化，不写回），证据经 `W_f:3072→4096` 零初始化进入 MQ 下一轮读 R/law 的查询。按 latent 时刻 t 池化视频状态，21 个时刻分别读，不分段生成。
+
+关键修正：`W_f=0` 是第一个零入口；`E=0` 是第二个。第一步只有 MQ/R 读取和 law 读取的生成梯度，反馈和 E 第二步才开。如实写三步启动，不称首步全通。
+
+**3. 过程权重**
+
+反对直接提高到 0.2。过程 KL 是最终干净 latent 的相邻状态一致，不是接触标签；0.1 在旧 IT9 已有 SA/J 收益，说明项在起作用。加倍会强制更强状态平滑，可能伤细节/运动多样性，却不直接增加“接触因果”。若 V 增量导致状态抖动，先改 V 增量结构，不提高过程权重。保留 0.1，作为单变量对照的条件是 V 增量关闭后过程梯度仍主导。
+
+**4. V 增量**
+
+支持只加 V，不加 K。V 增量给实际状态表达通道，比 Q-only 更直接；K 改匹配地址影响所有查询，首版不加，避免重演 IT2 PWCA 弱正且 CI 跨 0。
+
+结构：`d=LN_private(h_next+read)-LN_private(h_next)`，`dv=V_private(d)`，V_private 从当前 Wan V 初始化、无 bias、全宽；`V=V_native(h)+dv`。read=0 时 dv=0。代价约 47M。
+
+必须承认：read 公共时 d 仍随 h 变，dv 仍是 h 的函数，这不能结构上堵死“公共 read 经 h 产生通用修正”。只能靠 normal/off/swap/V 增量关闭对照和画面实测，不能宣称已排除。
+
+**5. 防止 R/law 被忽略**
+
+没有结构保证。一个具体改进：让每个 latent 时刻 t 的融合权重 `α_j(t,m)` 直接进入 V 增量，而不是只进 reader V。即 `read` 用 `C_{R,j}(t)` 融合后的读，V 增量的 `d` 也用同一 `read`；若 `C_{R,j}(t)` 被忽略，d 退化为纯 h 函数，V 增量关闭对照应显示无收益。这不能保证正确 R 必胜，但能让“内容被忽略”在 V 增量关闭控制中可辨，而不是被 Q 或 FFN 掩盖。
+
+## 最终主线
+
+`请求+R 语义64`、`R-only 物理64`；五层独立 Qwen 最后层副本，物理 MQ/R/law 用 `hidden_states[-2]`，语义 MQ 用 final-norm；每轮：完整 R 双向增强 → `R_read` → A 有 law 时 `Law_read(state+R_read)`，B 无；视频状态反馈按 latent 时刻 t 池化 h → 读 MQ 锚点 → 证据经 `W_f=0` 更新下一轮 MQ 查询；按 `α_j(t,m)` 得每时刻每词 `C_{R,j}(t)`；reader 的 `K=N_R+key_update(C_R)`、`V=V_l(N_R*E(C_R))`，E=0、V/O 同层初始化可训练；私有物理 FFN 满宽同层初始化、`u=LN(h)(1+fc)+fs`、`du` 差分；下一层 native SA 只加 Q 增量与 V 增量，K 不改；原生 caption、视频 V/O、FFN、视觉 LoRA 保留。
+
+初始化：`W_f=0`、`E=0`、V_private 同层 Wan V 复制、Q_private 同层 Q 复制、law 读取 Qwen 最后层复制；过程权重 0.1；无概念头、无新标签、无 IT10 pair/head256。
+
+失败方式：反馈证据公共化，所有 t 读同一 R 词；law 读取压过 R，A 变成通用知识；V 增量公共化，伤 SA/颜色；`α_j(t,m)` 平均化，`C_R,j(t)` 仍趋同。这些只能由 IT9.2 自己的 normal/off/swap、反馈关闭、V 增量关闭、law-off（B）和画面检验，不能由 CPU 梯度或 A/B 差异推断。
+
+不承诺 PC3.9/SA3.25；不恢复 IT10；不加门控/clamp/margin/教师/槽/轨迹/帧差。

@@ -1,0 +1,83 @@
+{
+  "updated_utc": "2026-11-26T05:43:20.627948+00:00",
+  "scope": "Actual historical code and same-checkpoint inference controls, not new training or proof of future V/O efficacy.",
+  "IT3_400_16": {
+    "normal": {
+      "sa": 3.0625,
+      "pc": 4.0,
+      "joint": 3
+    },
+    "whole_off": {
+      "sa": 3.1875,
+      "pc": 3.6875,
+      "joint": 4
+    },
+    "value_addition_off": {
+      "sa": 3.1875,
+      "pc": 4.0,
+      "joint": 4
+    },
+    "correction": "PC+0.3125 is the whole-branch effect, not the direct conditional V addition. That V addition has PC net0 and negative SA/Joint. Both arms still train/use the learned physical V/O matrices.",
+    "source": "experiments/physical_content_r20i3/inference_outputs/r20it3_centered_value400/step0400_seed42/paired_summary.json"
+  },
+  "IT3_1600_16": {
+    "normal": {
+      "sa": 3.25,
+      "pc": 3.8125,
+      "joint": 4
+    },
+    "value_addition_off": {
+      "sa": 3.25,
+      "pc": 3.9375,
+      "joint": 5
+    },
+    "source": "experiments/physical_content_r20i3/inference_outputs/r20it3_centered_value_wisa20k1600/step1600_seed42/paired_summary.json"
+  },
+  "IT6": {
+    "reader_QKVO_all_trainable": true,
+    "direct_C_addition_to_video_self_attention_V": false,
+    "normal40": {
+      "sa": 3.125,
+      "pc": 3.775,
+      "joint": 8
+    },
+    "normal16": {
+      "sa": 3.1875,
+      "pc": 4.0,
+      "joint": 4
+    },
+    "whole_off16": {
+      "sa": 3.1875,
+      "pc": 3.875,
+      "joint": 4
+    },
+    "VO_matrix_freeze_control_exists": false
+  },
+  "current_MQ_and_IT8": {
+    "reader_QK_and_Qwen_key_content_maps_trainable": true,
+    "reader_native_word_V_O_matrix_copies_frozen_bias_free": true,
+    "effective_source_V": "native_V(native_R_word) * learned_Qwen_content(enhanced_R_word)",
+    "native_video_attention_QKVO_LoRA_rank32": true,
+    "private_physical_FFN_trainable": true,
+    "IT8_caption_QK_LoRA_rank16": true,
+    "IT8_caption_VO_frozen": true
+  },
+  "candidate_not_selected": {
+    "shared_MQ_count": 64,
+    "physical_reader_VO": "Per-layer full-width trainable same-depth native-initialized, bias-free V/O; keep source-dependent word values and zero-source neutrality. Not direct C addition to video V.",
+    "direct_video_V_addition_not_justified_by_history": true,
+    "no_running_architecture_changed": true
+  },
+  "multhead_rank_correction": "A fixed per-head word-to-MQ-to-word update has rank bounded by query count; concatenating32 independently weighted heads does not have a global rank16/64 bound. Original word residual remains. Single-query second retrieval does broadcast a common vector.",
+  "formal_IT9_selected": false,
+  "new_GPU_jobs": 0,
+  "multihead_counterexample": {
+    "queries": 2,
+    "heads": 8,
+    "words": 17,
+    "width": 96,
+    "associated_numeric_rank_at_relative_tolerance_1e_5": 9,
+    "demonstrates_global_rank_is_not_query_count": true,
+    "synthetic_module_only_not_PC_evidence": true
+  }
+}

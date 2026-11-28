@@ -1,0 +1,68 @@
+先修正三点。
+
+**Q 决定查询方向，K 决定匹配哪些地址，V 才是被取回的内容。** Q 能改变选哪个 V，不能说“只改 Q 所以内容不变、必须开 K”；但也不能由“Q 能选 V”推出 K 无需条件化。
+
+**新 caption 文本真变了，必须真实 T5 重编码**，不能说不新增缓存就信息已删。53/55/56 的修订先于视频/分数，未来 baseline/normal/controls 必须同一修订文本；当前 A/B 不变。
+
+**off16 是训练后同一 native 视觉 LoRA 的 off，不是官方原生**；只说明“给定这组 LoRA 关物理分支”的差别。16 是容易子集，不能外推 40/60。normal 相对 off：SA3.25/3.00、J5/3，VP002/016/018/038 各 +1，无下降；PC4.00/4.00，通过数 11/12。这是目前第一个同权重同步数下 SA/Joint 净正的控制，但 PC 没有净正，且不能分离私有 FFN 与 Q 关联。
+
+## 一、值得保留与不能武断删
+
+**保留**：完整 R/law 文本理解 → 单视频 reader → 私有 FFN 条件差分的整条信号路径。16 的 SA/Joint 净正、40 的 Joint 比原生高，说明它起码在语义/Joint 上有作用，不能整体删。**保留训练后的 native 视觉 LoRA**，因为 off 对照也保留它，删它会把分支作用与 LoRA 混在一起。
+
+**不能武断删 Q 关联**：normal 与 association_off 的 16 边际未出，梯度小（.00114）不等于无效；VP050 双影可能来自 FFN、Q 关联或原生，不能一刀切。
+
+**可替换**：physical64 MQ 压缩再回词。它是候选要移除的中转瓶颈，但“完整 R 直接更新”本身不保证更好；若 source_mean/swap 显示当前 content 已有词级差异，换完整 R 只是改写，不是改进。
+
+**不默认保留**：独立 law 视频 V、caption Q/O、新 CE 头、来源门、第二 reader。
+
+## 二、绑定正确作用对象：选 \(c_i\)，不选 caption Q/O
+
+完整 R 直接更新解决“每个 R 词有自己的更新状态、不经 64 汇总”，不解决“物理 read 落到哪个视频 token”。A57 是人物飞出、球近地；VP050 是锤未落、石先散；这两类都需要物理 query 知道当前 token 在 caption 里是谁、在做什么。
+
+选：把原生 caption cross-attn 已经算出的逐位置更新 \(c_i\) 显式加入物理 reader 的 query：
+
+\[
+q_{\rm phys}=Q_l(\mathrm{norm}(h_i))+W_{\rm cap,l}(c_i)+\text{contextual query addition}_i.
+\]
+
+\(W_{\rm cap,l}\) 五层独立、3072→3072，可从同层 native Q 复制初始化，不宣称它懂角色；E 仍是唯一零执行入口，初始 read=0、生成等于原生；第二步 \(c_i\) 才影响选哪些 R 词。
+
+**冗余必须承认**：\(h=\text{state}+c_i\) 已含 caption，contextual64 也是 request+R 的语义条件；\(W_{\rm cap}(c_i)\) 不是新信息，只是把“当前 token 读到的 caption 内容”从 h 里线性提出来，重新加权 caption 与视频状态的比重。它可能让球 token 的 query 更像“球”、人物 token 更像“人”，减少人物去读“撞/反弹”；也可能让所有 token 被 caption 全局偏置拉向同一实体，R 依赖下降。
+
+**caption Q/O LoRA** 改变的是原生 caption 读取本身，30 层约 11.8M，可能帮 SA，但不直接绑定物理作用对象；O 还可能改颜色；现有 16 不验证它。所以只选 \(c_i\)，caption Q/O 留可关闭候选，不并版。
+
+**反例**：\(c_i\) 让所有物理 query caption 化，source_mean/swap 变差，A57 人物仍飞出；此时删 \(c_i\)，不补 caption Q/O。若 \(c_i\) 有效但球/人绑定仍错，才单变量测物理 K 加入 \(c_i\)，不并版。
+
+## 三、现有执行缺什么交互
+
+不能说现有执行没有交互：视频 self-attn 本身跨时空，Q 关联会改变每个 token 选哪些 V。但有一个**内容缺口**：物理 read 只进 Q（路由）和逐 token FFN（局部响应），视频 K/V 仍是原生外观。锤子的 key 不会写“我正在接触”，石头的 query 只能按外观找锤子，不能按“接触条件”匹配；Q 能让石头多看锤子，但不能让锤子的 key 说“接触已发生”。这正对应 VP050：石头读到“scatter”，锤子读到“contact”，但两者没有在 key 上相遇，效果可以先于接触发生。
+
+最小测试不是新大矩阵：把现有 Q 关联的同一 read，用同一当前 native K 权重条件化 K：
+
+\[
+\text{features}=\mathrm{norm}_1(\text{state})(1+\text{scale})+\text{shift},
+\]
+\[
+K_{\rm raw}=K(\text{features}),\quad
+\text{operand}=(\mathrm{norm}(\text{state}+\text{read})-\mathrm{norm}(\text{state}))(1+\text{scale}),
+\]
+\[
+K=K_{\rm native\ BF16\ reference}+\big[K(\text{operand})_{\rm FP32\ increment}\big],
+\]
+
+与现有 Q 的精度处理对称。read=0 时 K 严格原生；第二步 read 非零后 K 增量打开。它让每个 token 的 key 携带自己的物理条件，其他 token 的 query 可按条件匹配，而不只按外观。成本与现有 Q 关联同量级，不新增独立 V，不做局部值平均，不写视频 V。
+
+但这是单变量候选，不并版本。只有 association_off 显示 Q 关联有净贡献、且 VP050 类“效果先于接触”在 normal 仍明显时，才测 K；若 Q 关联本身无贡献或双影严重，先删 Q 关联，不加 K。**反例**：K 条件化让所有 token 互相按条件匹配，全局混叠、额外肢体、主体边缘坏；此时拒绝。
+
+## 四、收敛候选
+
+主候选：完整 R 子词状态直接双向更新（两轮：R 双向 self-attn 残差 → 可选 R 读完整 law cross-attn 残差 → 一次预训练 SwiGLU 残差；\(\Phi\) 自带残差，外面不加 H；保留真实源位置、GQA、RMS、SwiGLU；索引按原 chat 位置→保留子集→原词最后子词逐级映射）；去掉 physical64 MQ 压缩再回词；contextual64 只作 query 条件；law 只在 R 查询时进入，最终经 R 载体进单视频 reader，不默认独立 law V；加 \(c_i\) 到物理 query；执行仍是当前 K/V 接口、E 零入口、私有 FFN 条件差分、下一 block Q 关联；原生 caption、视觉 LoRA、视频 K/V/O、FFN 不变；不加 caption Q/O、不加新 CE、不加来源门、不加第二 reader。
+
+学习信号仍只有 FM/tail/process；E 零入口保证首步生成等于原生，第二步 read 非零后文本块/C/V/O/Q 关联才打开；\(c_i\) 的 \(W_{\rm cap}\) 第二步才获生成梯度。law 的弱 CE 只在 law 视角训练，不进入生成输入。
+
+**还缺什么**：process 不监督接触先后；read 可能公共；\(c_i\) 可能冗余或让 caption 压倒 R；私有 FFN 与 Q 关联未分离；K 条件化未验证；原生也失败的动作未必能修；PC 在 40 仍低于 native。**最强反例**：完整 R 更新只把 64 换成全文，\(C_R\) 仍公共；\(c_i\) 让所有 token 读同一 caption 实体；law 高频词被所有 token 读；E 公共，read 成全局偏移；VP050 锤仍高举石先散，VP057 人物仍飞出；此时拒绝，不加 K、不加 caption LoRA，先改 read 形成或执行器。
+
+**现有 16 的决策点**：association_off ≈ normal → Q 关联可去，保留 FFN；normal 明显优于 association_off → Q 关联有贡献，K 条件化才值得单变量；source_mean ≈ normal → content 公共，先改 source；swap 弱 → R 依赖弱，先改 source；physical_vo_initial 变化大 → V/O 承担转换，查是否公共增益。不新增矩阵，等这些结果再定。
+
+本轮不提交 IT10，不承诺 SA≥3.25、PC≥3.9、Joint≥13；现有 16 仍在生成。

@@ -1,0 +1,72 @@
+{
+  "scope": "30-layer tiny native Wan, random inputs, CPU math attention",
+  "not_tested": [
+    "CUDA attention kernels",
+    "full-size memory/runtime",
+    "training/scoring pipelines",
+    "real-video performance"
+  ],
+  "sites": [
+    0,
+    7,
+    14,
+    21,
+    28
+  ],
+  "matched_depth_initialization_and_independence": true,
+  "uniform_noise_initial_prediction_max_error": 0.0,
+  "nonuniform_noise_initial_prediction_max_error": 0.0,
+  "first_connection_gradients": {
+    "0": 0.01829814724624157,
+    "7": 0.008392073214054108,
+    "14": 0.007858557626605034,
+    "21": 0.009830454364418983,
+    "28": 0.009317333810031414
+  },
+  "subsequent_reader_local_gradients": {
+    "0": {
+      "q": 2.2775736852054251e-07,
+      "k": 3.3465812521171756e-07,
+      "local_query": 1.34634873916184e-07
+    },
+    "7": {
+      "q": 3.9226087267252296e-08,
+      "k": 3.508857915335284e-08,
+      "local_query": 3.1744924910981354e-08
+    },
+    "14": {
+      "q": 5.084833176738357e-08,
+      "k": 2.9612351681862492e-08,
+      "local_query": 2.7434309046725502e-08
+    },
+    "21": {
+      "q": 3.157860462010831e-08,
+      "k": 2.7201437546864327e-08,
+      "local_query": 2.6345704284835847e-08
+    },
+    "28": {
+      "q": 4.5277857907422003e-08,
+      "k": 5.831182647852984e-08,
+      "local_query": 3.545152083006542e-08
+    }
+  },
+  "subsequent_qwen_K_V_update_gradients": {
+    "key_update.weight": 3.8506252053593926e-07,
+    "value_update.weight": 6.633197244809708e-07
+  },
+  "local_context_contract": "same-frame context changes source queries only",
+  "local_gradients_after_query_update": {
+    "0": 2.4098551099923466e-15,
+    "7": 1.0583175735363521e-16,
+    "14": 1.062263092709332e-16,
+    "21": 8.731222237742228e-17,
+    "28": 1.3070462176940662e-16
+  },
+  "source_absent_has_no_stale_physical_execution": true,
+  "cpu_bf16_response": {
+    "zero_initialization": true,
+    "finite_output_and_gradients": true,
+    "value_update_gradient": 0.0011672967812046409,
+    "not_a_CUDA_autocast_test": true
+  }
+}

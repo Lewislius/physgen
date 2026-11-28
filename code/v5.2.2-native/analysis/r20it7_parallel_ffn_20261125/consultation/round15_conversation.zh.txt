@@ -1,0 +1,17 @@
+===== round15_pretrained_input_precision.zh.txt =====
+继续同一候选，当前MQ不可改，正式IT8仍等40/60/16，不提交额外GPU任务。
+
+上一轮两处纠正：
+1 当前PhysicalSite实际是state+=native.self_attn(...)*gate；semantic=state+native.cross_attn(norm3(state),caption)；reader(semantic,R,N,time)。所以源查询已经有原生全视频self-attn和caption的上下文。另加W_Qo(o_self)或许有额外自由度，但不能当“补上原本不存在的阶段信息”。暂不采用，避免重复模块。
+2 VP003 caption明确就是back handspring+clean feet landing。不能说caption没有这个动作。mean/swapped也不能唯一证明caption压倒R。
+
+我实际阅读已实现source原型后发现两项值得改进的输入/计算契约，请你具体批判：
+
+A. 完整源词query的冻结Qwen3-VL-8B-Instruct输入目前只是普通字符串“Read this proposed physical explanation ...\n\nPhysical explanation:\n完整R”，没有官方chat模板。它是可用的语言输入，但不能把“instruct模型会按这段指令判断因果依赖”当已证实。建议改为使用实际本地tokenizer.apply_chat_template：system为固定物理阅读任务，user为完整未改动R，add_generation_prompt=True；不生成任何新token。前28层读完整模板；R词查询仍来自对应原词的h28，放在完整模板之后；最后8层每个查询只能读原R正文行，不读role/header/assistant-prefix/query行。所有原词逐一保留，offset按模板实际字符位置定位，固定source_recipe必须保存template和instruction。instruction-off作为明确推理消融仍使用同一chat包装，不把有/无模板混为一种消融。
+请分析：chat-template是否比纯字符串更匹配instruct预训练？post-R readout查询来自user词h28却放在assistant header之后是否会引入比普通无模板更大的角色错配？若有更稳妥方案，给出明确输入/位置/mask，不要凭空肯定。
+
+B. C候选的精度/成本：先保留原生FFN实际执行得到的native_up/native_out（含原生一次bias/当前LoRA）；源增量du独立FP32计算，不把h+read先转BF16。source_up用同一冻结W1在BF16里乘du的独立张量，转FP32后加同一当前LoRA(du)，GELU(base_up.float()+source_up)-GELU(base_up.float())用FP32，再用同一W2对dh独立BF16乘+当前FP32LoRA(dh)。最后在已按原生顺序算好的native_out上加FP32 delta*fg。不是把1e-5小量加到BF16的1.0再算，因而没有这种完全吞小增量的问题；有正常BF16独立乘的舍入误差，需要和FP32源乘参考比较，不能把有限精度下实现谎称严格等于FFN(h+r)。
+目的：当前独立physical FFN的FP32全宽大矩阵使正常视频实测约224s/条，124条约8h。若C用原生冻结矩阵独立源乘、FP32差分可行，既用同一个当前视觉基底，也免五套全参FFN和昂贵FP32base-matmul。不能为速度牺牲物理质量；只是可训练计算候选，未定稿、未实现。
+
+请分别明确你支持/反对什么，给最强反例、精确的dtype/偏置/LoRA/角色与RoPE逻辑，不要提出门控/限幅/老师/回退/错条件训练。别把unit check当效果证据。双方最终选择仍由真实MQ正常/off/swapped/mean/MQ-off的画面与评分驱动。
+

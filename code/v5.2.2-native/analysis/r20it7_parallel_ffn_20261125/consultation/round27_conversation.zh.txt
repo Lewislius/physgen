@@ -1,0 +1,18 @@
+===== round27_semantic_coordination.zh.txt =====
+继续同一候选共同设计，不是只请你批判。请先辨清实测、假设和未采纳方案；正文约1000-1500中文词。当前MQ保持不动，下一版正式设计仍等剩余mean/MQoff16完成，不能提前宣称达标。
+
+新增实测（均是当前MQ72115/73992，不是旧擦除版IT7）：
+1. 正常完整40 SA3.15/PC3.60/Joint11；完整60 3.05/3.7167/14。固定配对16较容易，normal3.3125/3.9375/6；off3.375/3.875/4；swapped3.0625/4.0/5。换源16里PC15条同分、SA12条同分，但全部81帧人工看过，人物衣服/器具/动作/时序有明显差异，不能说视频不变。Whole-donor swap仍包含donor request编码语境。
+2. 现阶段mean16仅4个视频，前三例已逐帧看，尚未评分，不能虚构整组结果：VP002normal先有清楚S形弯曲，后凭空多第二根横条；mean主要直条旋转，49-53出现枝状碎片再成为两根交叉条。VP004normal窄裂纹，mean晚段放射状损伤，两者都没清楚弯曲。VP005mean在原832帧45/46有近景球拍与球接触/遮挡，后球分离，反而比normal只看球台更贴近目标。Mean仍保留该source内容，只取消按视频位置/时间的value选择，不是无R。
+3. 旧IT7读写梯度44倍、cycle0.93不能套当前MQ。当前最近20步source_read原始梯度范数约.062、privateFFN约.0076；Q/K权重相对同层官方初值已变1.3%-1.6%，不是冻结/完全不更新。所有这些都不是有效因果收益证据。
+4. 旧MQ每个原词残差本来保留，并非16槽C；新主提取改造不能声称首次保留词。当前是冻结16query+随机419M逐词增强；准备的新模块是28冻结前缀+每原词h28查询全R+五套独立8层预训练LoRA尾层，所有原词4096维，R-only在线、不新缓存，原生同词锚点+原读出接口。源模块/小实际模型/训练保存恢复采样已实现和检查，全8B/5B尚未GPU检查。阅读指令保留否定/条件/可能性，不把所有must当真，也不是监督标签。
+
+我（GPT）提出的具体待讨论补充：原生caption Q/K LoRA，每层独立rank16，仅Q/K，V/O冻结，与视觉LoRA/source/privateFFN从首步一起FM/tail/process训练，仍95joint/5joint-null。不是新增一套语义values、不是caption logits bias，不额外跨帧混值。理由：完整R中，VP013只说夹持/扭转/材料顺应，没明确完整开瓶；VP017说扭矩平衡但没说单轮；VP046说手柄传力但没有套筒；这些具体任务语义在原caption。原生caption cross-attn当前全部冻结，native视觉LoRA只能间接适配。R-only提取会主动去掉旧request上下文，不能把场景/动作目标的学习责任又全压到物理FFN。新源模块用于更好提取具体机制，caption接口用于更好选择主体/动作/结果，可能形成明确分工。缺点：现有post-caption h本来带目标，可能冗余；LoRA也可学错词关联损伤语义，V/O冻结不保证画质；并非创新主模块，而是让新物理提取可用的配套。没有既有同协议实测证明caption QK LoRA必定提高SA；不拿旧I2V或全QKVO结果来证明。尚未实施/选择。
+
+请你回应并自己提出有理据的具体设计建议：
+A. 这项caption适配在现有失败与预算下是否应该加入主线？还是仅新预训练source+A足够优先？不能只以“改动少/好归因”拒绝，须论证是否为上限所需。也不能凭R少了一个名词就断言它解决不了：h已有caption。
+B. 当前privateFFN A在匹配函数/理想数值下，nativeF(h)+privateF(h+r)-privateF(h)近似nativeF(h+r)，只是分支分开不等于内容保留。若你认为它必须改，请提出一种具体可实现、源内容实际参与、与被否决NativeContentInteraction不同的融合，并解释已有证据和它能增加什么生成能力。若现有数据还不足选新融合，可明确暂不改；不要为了创新重复纯源任意加法/新全局video attention/4个FFN差分之类没有视觉依据的假设。
+C. 不能说只有正确R才会改善；需要区分“足够强的R理解与执行”与“数据里caption已经充分决定视频”这一可辨识性问题。任何建议都不能用错误R训练margin、语言回读、梯度接通、均值不同作成功证明。具体说如何从现有normal/off/swap/mean/MQoff决定下一步，而非继续堆损失/头。
+
+边界：官方Wan2.2-5B；原1600unique、bs4、400=200+200、原两路CFG5；不新批量Qwen缓存/下载/API数据。无对象/接触/event slots、轨迹bboxmask/flow/speed、RGB/帧差分、教师/蒸馏/RL/critic、gate/clamp/RMS限幅/硬去均值/回退、前清后纯噪声、排序/末态/额外末段FM/错误margin。NativeContentInteraction那种视觉激活乘source再输出的旧候选已被用户撤回，不换名复活；旧负收益local_execution/caption bias routing/自由visual/detailhead/全视频特征新混合/σ强度调度不机械恢复。普通原生attention/LoRA并不等同新门控。别叫XX算子/XX网络，叫功能模块。不要给没有证据的PC达标概率。
+

@@ -1,0 +1,68 @@
+R20IT2 同 CKPT PWCA-OFF 消融结果
+
+实验：Determined 70743 / Trial 72620，ada-48g，实际 RTX 4090 48GB
+checkpoint SHA256：8da7da38f88027bb6a72ae44ec5f1abac6b5eaa5e6a4dd3d6d414c9e243943ac
+完成时间：2026-11-18T08:11:04Z
+消融方式：加载同一 step0400 checkpoint 后，将 5 个物理块的
+word_query_update.weight 与 word_key_update.weight 全部置零（共 10 个
+3072×3072 矩阵）；C 分支、原生 Wan、视频 LoRA 与其他参数不变。
+
+审计：
+  10 个矩阵置零前均为全稠密非零，nonzero_before_total = 94,371,840
+  （正好等于 10 × 3072 × 3072），absmax 约 1.7e-3 ~ 2.3e-3；
+  置零后 nonzero = 0，all_zero_after = true。
+  说明这不是“本来为零”的空消融。
+
+一、固定40例（主结果）
+  正常 PWCA-on：SA 3.1500，PC 3.7250，Joint 11/40
+  PWCA-off   ：SA 3.2000，PC 3.6000，Joint 10/40
+  Δ = 正常 − off：SA −0.0500，PC +0.1250，Joint +1
+    SA：正常 3胜 32平 5负，符号检验 p=0.727
+    PC：正常 8胜 29平 3负，符号检验 p=0.227
+    Joint 新增：VP022、VP034；Joint 丢失：VP016
+
+二、完整60例
+  正常 PWCA-on：SA 3.0500，PC 3.7500，Joint 14/60
+  PWCA-off   ：SA 3.0833，PC 3.6333，Joint 15/60
+  Δ = 正常 − off：SA −0.0333，PC +0.1167，Joint −1
+    SA：正常 7胜 44平 9负，符号检验 p=0.804
+    PC：正常 12胜 43平 5负，符号检验 p=0.143
+    Joint 新增：VP022、VP034；Joint 丢失：VP016、VP046、VP053
+
+三、固定16例
+  正常 PWCA-on：SA 3.3125，PC 3.9375，Joint 6/16
+  PWCA-off   ：SA 3.3750，PC 3.8125，Joint 6/16
+  Δ = 正常 − off：SA −0.0625，PC +0.1250，Joint 0
+    SA：正常 1胜 13平 2负，p=1.000
+    PC：正常 3胜 12平 1负，p=0.625
+    Joint 新增：VP034；Joint 丢失：VP016
+  单独重跑16例与从40例中过滤的16例完全一致，作为一致性检查通过。
+
+四、95%置信区间（配对均值差）
+  40例：SA −0.050 [−0.190, +0.090]；PC +0.125 [−0.035, +0.285]
+  60例：SA −0.033 [−0.165, +0.098]；PC +0.117 [−0.016, +0.249]
+  16例：SA −0.063 [−0.279, +0.154]；PC +0.125 [−0.120, +0.370]
+  全部区间跨0，均未达到 p<0.05。
+
+五、结论
+  1. PWCA 的唯一一致正向信号是 PC：40/60/16 分别 +0.125/+0.117/+0.125，
+     方向一致，但幅度小且不显著（p=0.227/0.143/0.625）。
+  2. PWCA-on 的 SA 反而略低：−0.050/−0.033/−0.063，方向也一致；
+     这与“保留 SA/视觉锚点”的设计目标不一致。
+  3. Joint 不稳定：40例 +1，60例 −1，16例 0；完整60例中 PWCA-off
+     的 Joint 反而多1例（15 vs 14）。
+  4. 因此，同 CKPT 消融不能证明新增 PWCA 有效。更准确的表述是：
+     PWCA 可能以少量 SA 为代价换取少量 PC，但整体 Joint/SA 没有稳定收益，
+     且效应在统计上不显著。
+  5. 该结果也意味着此前“相对原生 SA/Joint 的轻微提升”不能归因于 PWCA；
+     它更可能来自整个 R20IT2/R20FT C 分支与训练过程，而非 PWCA 的独立贡献。
+
+六、证据文件
+  inference_outputs/r20it2_dual_branch400/step0400_seed42_pwca_off/
+    pwca_off_summary.json        完整40/60/16配对统计与逐例分数
+    main_scores.json             40/60主报告
+    pwca_off.json                置零目标、逐矩阵置零前统计、全零断言
+    paired16/pwca_off.json       单独16例的同一审计
+    visual_review/review.json    60例接触表，尚未人工复核
+  reports/pwca_off_results.json  结构化结果
+  reports/pwca_off_submission.json 提交记录

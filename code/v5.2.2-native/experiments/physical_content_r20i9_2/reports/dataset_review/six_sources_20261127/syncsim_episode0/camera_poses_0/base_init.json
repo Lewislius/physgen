@@ -1,0 +1,184 @@
+{
+  "seed": 0,
+  "camera_unit": 0,
+  "task": "adjust_bottle",
+  "task_config": "demo_clean",
+  "embodiment": [
+    "aloha-agilex"
+  ],
+  "embodiment_name": "aloha-agilex",
+  "dual_arm_embodied": true,
+  "domain_randomization": {
+    "random_background": false,
+    "cluttered_table": false,
+    "clean_background_rate": 1,
+    "random_head_camera_dis": 0,
+    "random_table_height": 0,
+    "random_light": false,
+    "crazy_random_light_rate": 0
+  },
+  "scene_info": {
+    "texture_info": {
+      "wall_texture": null,
+      "table_texture": null
+    },
+    "cluttered_table_info": [],
+    "table_z_bias": 0.0
+  },
+  "physics_timestep": 0.004000000189989805,
+  "frame_stride": 12,
+  "fps": 20.833332343803146,
+  "action_layout": {
+    "left_pos": [
+      0,
+      3
+    ],
+    "left_quat_xyzw": [
+      3,
+      7
+    ],
+    "left_gripper": [
+      7,
+      8
+    ],
+    "right_pos": [
+      8,
+      11
+    ],
+    "right_quat_xyzw": [
+      11,
+      15
+    ],
+    "right_gripper": [
+      15,
+      16
+    ],
+    "frame": "world",
+    "pose": "TCP (RoboTwin get_*_tcp_pose: gripper centre)",
+    "gripper": "commanded opening in [0, 1], 1 = open"
+  },
+  "left_arm_dof": 6,
+  "right_arm_dof": 6,
+  "config": {
+    "task": "adjust_bottle",
+    "task_config": "demo_clean",
+    "embodiment": "aloha-agilex",
+    "output_dir": "<data_root>/aloha-agilex_clean_50",
+    "seed_start": 0,
+    "num_seeds": 10,
+    "max_episodes": 0,
+    "num_camera_units": 1,
+    "overwrite": false,
+    "camera_seed_salt": 0,
+    "image_size": 384,
+    "frame_stride": 12,
+    "shader": "rt",
+    "rt_spp": 8,
+    "rt_denoiser": "optix",
+    "video_crf": 18,
+    "record_wrist": true,
+    "record_contacts": true,
+    "record_masks": true,
+    "random_background": "",
+    "cluttered_table": "",
+    "random_light": "",
+    "random_table_height": -1.0,
+    "num_views": 2,
+    "fovy_deg": 45.0,
+    "azimuth_range_deg": 110.0,
+    "elev_min_deg": 15.0,
+    "elev_max_deg": 65.0,
+    "radius_min": 0.75,
+    "radius_max": 1.35,
+    "aim_jitter_m": 0.04,
+    "roll_jitter_deg": 4.0,
+    "min_separation_deg": 45.0,
+    "num_candidates": 96,
+    "check_frames": 4,
+    "gate_arms": "both",
+    "min_gripper_px_frac": 0.0015,
+    "gate_size": 160,
+    "wrist_fovy_deg": 70.0,
+    "wrist_candidates": 12,
+    "wrist_pos_jitter": 0.01,
+    "wrist_rot_jitter_deg": 5.0,
+    "wrist_min_frac": 0.03,
+    "wrist_max_frac": 0.35,
+    "wrist_rt_check": true,
+    "wrist_rt_min_std": 6.0,
+    "wrist_rt_min_corr": 0.5,
+    "record_calibration": true,
+    "calib_trans_m": [
+      0.05,
+      0.08
+    ],
+    "calib_rot_deg": [
+      12.0,
+      20.0
+    ],
+    "calib_trans_speed_mps": 0.08,
+    "calib_rot_speed_dps": 20.0,
+    "calib_pause_steps": 60,
+    "calib_warmup_steps": 0,
+    "calib_shuffle_arms": true,
+    "calib_track_tol": 0.25,
+    "calib_max_spurious_rot_deg": 5.0,
+    "calib_max_spurious_trans_m": 0.03,
+    "num_counterfactuals": 4,
+    "cf_mode_probs": "noisy_replay:0.2,scripted_diverge:0.2,freeze_arm:0.2,gripper_flip:0.15,grasp_miss:0.25",
+    "cf_arm_probs": "left:0.35,right:0.35,both:0.3",
+    "cf_min_tcp_deviation_m": 0.05,
+    "cf_min_rot_deviation_deg": 10.0,
+    "cf_min_gripper_mismatch_frac": 0.05,
+    "cf_min_object_deviation_m": 0.03,
+    "cf_focus_prob": 0.7,
+    "cf_focus_pre_frames": 20,
+    "cf_focus_post_frames": 8,
+    "cf_max_tcp_speed_mps": 1.0,
+    "cf_expert_speed_margin": 1.5,
+    "cf_max_attempts": 3,
+    "cf_escalation": 1.6,
+    "cf_min_prefix_frames": 4,
+    "cf_min_suffix_frames": 24,
+    "freeze_min_remaining_m": 0.08,
+    "noise_space": "tcp",
+    "noise_tcp_sigma_m": 0.025,
+    "noise_max_offset_m": 0.06,
+    "noise_sigma_rad": 0.12,
+    "noise_wrist_scale": 0.6,
+    "noise_interval_frames": 10,
+    "noise_points_per_100_frames": 2.0,
+    "noise_persist": true,
+    "grasp_miss_m": [
+      0.025,
+      0.06
+    ],
+    "grasp_miss_vertical_prob": 0.25,
+    "grasp_miss_approach_frames": 15,
+    "grasp_miss_hold_frames": 15,
+    "grasp_miss_release_frames": 20,
+    "flip_lo_frac": 0.25,
+    "flip_hi_frac": 0.85,
+    "diverge_two_segment_prob": 0.5,
+    "diverge_trans_prob": 0.6,
+    "diverge_trans_m": [
+      0.06,
+      0.14
+    ],
+    "diverge_rot_deg": [
+      15.0,
+      35.0
+    ],
+    "diverge_trans_speed_mps": 0.12,
+    "diverge_rot_speed_dps": 50.0,
+    "diverge_max_joint_speed_rps": 1.5,
+    "diverge_max_joint_travel_rad": 2.0,
+    "diverge_pause_steps": 40,
+    "diverge_tail_steps": 120,
+    "redo_list": "",
+    "release_dir": "<robotwin_release>/adjust_bottle/aloha-agilex_clean_50",
+    "release_embodiment_dis": 0.0,
+    "release_fallback_plan": true
+  },
+  "robotwin_root": "<robotwin_root>"
+}

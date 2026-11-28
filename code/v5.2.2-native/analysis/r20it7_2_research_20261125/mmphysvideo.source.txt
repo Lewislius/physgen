@@ -1,0 +1,883 @@
+URL: https://arxiv.org/html/2604.02817
+MMPhysVideo: Physically Plausible Video Generation Through Joint RGB–Perception Modeling
+Report GitHub Issue
+×
+Title:
+Content selection saved. Describe the issue below:
+Description:
+Submit without GitHub
+Submit in GitHub
+arXiv is now an independent nonprofit!
+Learn more
+×
+Back to arXiv
+Why HTML?
+Report Issue
+Back to Abstract
+Download PDF
+Abstract
+1 Introduction
+2 Related Works
+3 Method
+3.1 Preliminaries: Video Diffusion Models
+3.2 MMPhysVideo
+Joint Multimodal Modeling
+Bidirectionally Controlled Teacher Model
+Representation alignment
+3.3 MMPhysPipe
+Data Curation
+Multimodal Annotation
+4 Experiments
+4.1 Experimental Setup
+4.2 Main results
+4.3 Ablations and Analysis
+5 Conclusion
+References
+License: arXiv.org perpetual non-exclusive license
+arXiv:2604.02817v2 [cs.CV] 01 Aug 2026
+MMPhysVideo: Physically Plausible Video Generation Through Joint RGB–Perception Modeling
+Shubo Lin
+Xuanyang Zhang
+††thanks: Project Lead.
+Wei Cheng
+Weiming Hu
+Gang Yu\corresponding
+Jin Gao\corresponding
+Abstract
+Despite advancements in generating visually stunning content, video diffusion models (VDMs) often yield physically inconsistent results due to pixel-only reconstruction.
+To address this, we propose MMPhysVideo, the first study to enhance physical plausibility in video generation through joint multimodal modeling. We recast perceptual cues, specifically semantics, geometry, and spatio-temporal trajectories, into a unified pseudo-RGB format, enabling VDMs to directly capture complex physical dynamics.
+To mitigate cross-modal interference, we propose a Bidirectionally Controlled Teacher architecture, which utilizes parallel branches to fully decouple RGB and perception processing and adopts two zero-initialized control links to gradually establish pixel-wise consistency. For inference efficiency, the teacher’s physical prior is distilled into a single-stream student model via representation alignment. Furthermore, we present MMPhysPipe, an end-to-end data curation and annotation pipeline tailored for constructing physics-rich multimodal datasets.
+MMPhysPipe employs a vision-language model (VLM) guided by a chain-of-visual-evidence rule to pinpoint physical subjects, enabling expert models to extract multi-granular perceptual information.
+Without additional inference costs, MMPhysVideo consistently improves physical plausibility of advanced models on the Videophy and PhyGenbench benchmarks and achieves superior performance among existing methods. The project page of MMPhysVideo is at https://shubolin028.github.io/MMPhysVideo-Page.
+1State Key Laboratory of Multimodal Artificial Intelligence Systems, CASIA
+2School of Artificial Intelligence, University of Chinese Academy of Sciences
+3StepFun, 4Beijing Key Laboratory of Super Intelligent Security of Multi-Modal Information
+5School of Information Science and Technology, Shanghai Tech University
+1 Introduction
+Fueled by the scaling of compute and data, video generation models have advanced rapidly (Wu et al. 2025; Peng et al. 2025), enabling a wide range of applications in content creation (Jiang et al. 2025; Wei et al. 2024) and embodied agents (Fu et al. 2026; Zhao et al. 2025b). Despite remarkable progress in visual aesthetics and fidelity, the lack of physical plausibility in synthesized videos remains a critical bottleneck in the pursuit of real-world simulators.
+To align visual outputs with physical principles, current studies focus on the integration of physical priors into text-to-video (T2V) generators. One technical route encodes structured physical priors as prompts (Xue et al. 2025; Wang et al. 2025c) or guidance (Yuan et al. 2026a; Zhao et al. 2026) for T2V generators. However, a significant domain gap exists when mapping textual physical descriptions to pixel-level distribution sampling (Wang et al. 2025g). Another technical route adopts a post-tuning paradigm, which implicitly transfers knowledge from foundation models into generators via supervised fine-tuning (SFT) (Wang et al. 2025g; Zhang et al. 2025) or reinforcement learning (RL) (Chen et al. 2025a; Cai et al. 2026; Zhang et al. 2026). For instance, VideoREPA (Zhang et al. 2025) aligns the representations of self-supervised foundation models like DINO (Oquab et al. 2024) or VideoMAE (Tong et al. 2022; Wang et al. 2023) with video diffusion models (VDMs) through distillation-based SFT. While effective, the relation between self-supervised representations and abstract physics principles remains tenuous. Alternatively, PhysHPO (Chen et al. 2025a) introduces hierarchical preference optimization guided by vision–language models (VLMs) (Wang et al. 2024). Nonetheless, such RL-based methods rely on complex reward design, which often suffer from reward hacking (Liu et al. 2025) and prohibitive training costs (Cai et al. 2026; Wang et al. 2026). These limitations raise a question: Is there a more robust mechanism for integrating physical priors into video generators that ensures explicit correspondence with specific physical content?
+Figure 1: Overall framework of MMPhysVideo. Left: Our two-stage training framework, which starts with teacher models of parallel branches for joint modeling. Then, we distill a single-stream student model through representation alignment. Right: Our data engine, MMPhysPipe, for physics data curation and multimodal annotation.
+We answer this question affirmatively by recasting perceptual cues, e.g. segmentation, geometry, as pseudo-RGB frames. This strategy provides a data format inherently compatible with VDMs, empowering them to perform generative world modeling after mastering the perception and understanding of the underlying physical world.
+To achieve this goal, we identify and target two challenges:
+•
+Designing an effective joint modeling architecture to enhance physical consistency in generated videos. While existing diffusion-based perception methods typically employ a single-stream architecture via channel-wise (Bai et al. 2025b) or spatial-wise (Chen et al. 2025b) concatenation, directly adopting such designs leads to suboptimal performance on physics-centric benchmarks (Tab. 3).
+•
+Exploiting physics-rich multimodal datasets. Unlike classic post-tuning methods (Chen et al. 2025a) or conditional generation tasks (Li et al. 2025b), our joint world modeling requires real-world videos with both rich physical phenomena and paired perceptual annotations capturing multi-granular physical dynamics.
+To tackle these challenges, we propose MMPhysVideo, a framework designed to enhance the physical plausibility of video generation through joint multimodal training. MMPhysVideo starts with a Bidirectionally Controlled Teacher (BCT) model that processes RGB and perceptual modalities in a decoupled manner. To minimize inter-modal interference, we assign the two modalities to weight-shared parallel branches, ensuring that each modality utilizes an independent computational stream. We then incorporate bidirectional control links with zero-initialization to gradually learn pixel-wise alignment between RGB and perceptual modalities. To avoid additional computational overhead, the teacher model is distilled into a single-stream student via relation-based representation alignment.
+Furthermore, we propose a physics-centric data curation and multimodal annotation pipeline, MMPhysPipe. Concretely, MMPhysPipe employs a VLM to categorize the physical phenomena in each video and generate the corresponding subject descriptions, which provide a chain-of-visual-evidence reasoning rule for the VLM to assess the physical richness score of each video. Subsequently, MMPhysPipe leverages the grounding capabilities of Segment Anything Model (SAM) (Carion et al. 2026) to translate these subject descriptions into semantic masks. Finally, to capture spatial geometry and fine-grained dynamics, MMPhysPipe performs pointmap (XYZ) annotation (Wang et al. 2025b) and 3D point tracking (Xiao et al. 2025) within the masked regions. This multimodal mix effectively provides the dense perception supervision necessary for a world model to generate consistent physical interactions.
+In summary, our main contributions are as follows:
+(1) We introduce MMPhysVideo, the first post-tuning framework that enhances the physical plausibility of video synthesis by joint multimodal modeling. MMPhysVideo adopts a Bidirectionally Controlled Teacher (BCT) architecture to preserve video priors while effectively learning physical perception dynamics. To maintain inference efficiency, we distill the teacher’s prior into a single-stream student via relation-based representation alignment.
+(2) We present MMPhysPipe, a comprehensive data curation and annotation pipeline to construct MMPhysData-36k with physics-rich multimodal datasets.
+(3) Quantitative and qualitative results show that MMPhysVideo brings remarkable improvements in physical plausibility over various advanced models and surpasses state-of-the-art methods on physics-centric benchmarks.
+2 Related Works
+Physics-aware video generation. Benefiting from scaled data (Peng et al. 2025) and advanced architectures (Peebles and Xie 2023), video diffusion models (VDMs) (Qin et al. 2025) have made significant strides in visual fidelity and sensory realism (Wu et al. 2025; Wang et al. 2025f). However, physical consistency remains a formidable challenge even for state-of-the-art models (Motamed et al. 2025; Li et al. 2025a). While existing methods (Xie et al. 2024; Wang et al. 2025a) leverage physics simulators to generate physics-grounded videos, this technical route is often bottlenecked by the simulator’s narrow scope and the inherent sim-to-real gap. Recent research has shifted toward integrating physical priors within VDMs. One paradigm treats physical knowledge as prompts (Xue et al. 2025) or guidance (Yuan et al. 2026b; Yuan et al. 2026a) to activate the physics potential in VDMs. Another paradigm (Cai et al. 2026; Chen et al. 2025a; Wang et al. 2025g) utilizes post-tuning to transfer physical insights from foundation (Oquab et al. 2024) or specialized (Wang et al. 2024) models to VDMs. This paper, from a distinct perspective, enables generative models to inherently internalize physical dynamics through joint RGB-perception modeling.
+Diffusion models for perceptual predictions. Beyond synthesis, another line of works (Ravishankar et al. 2025; Zhao et al. 2025a) utilize diffusion models for various perception-related tasks. Notably, Marigold (Ke et al. 2024) pioneered the encoding of depth data as pseudo-RGB images to enable generative perceptual prediction. Following this idea, VDMs have been generalized by subsequent works to a broader range of perceptual modalities, including segmentation (Wang et al. 2025d), surface normals (Bin et al. 2025; Liang et al. 2025), and geometric estimation (Bai et al. 2025b; Fang et al. 2025; Mi et al. 2025). Recently, several works (Chefer et al. 2025; Yang et al. 2025a; Xi et al. 2025) have focused on joint mappings between perceptual conditions and video, achieving multimodal generation. However, naïve modality stacking often introduces inter-modal interference and degrades RGB quality. Different from these works, we investigate joint multimodal modeling as a means to improve physical consistency while preserving visual fidelity.
+3 Method
+3.1 Preliminaries: Video Diffusion Models
+Video diffusion models synthesize content through an iterative denoising process guided by a learned data distribution. Our proposed MMPhysVideo is built upon latent diffusion models (LDMs) (Rombach et al. 2022) with Diffusion Transformer (DiT) (Peebles and Xie 2023), which provide great model capacity for multimodal modeling. Given an input video 𝐗r​g​b∈ℝ3×F×H×W\mathbf{X}_{rgb}\in\mathbb{R}^{3\times F\times H\times W}, where FF, HH, WW denote the number of frames, height, and width, respectively, the 3D Variational Autoencoder (VAE) first projects it into a latent space 𝐳r​g​b0=ℰ⁡(𝐗r​g​b)\mathbf{z}^{0}_{rgb}=\mathcal{E}(\mathbf{X}_{rgb}), where 𝐳r​g​b0∈ℝc×f×h×w\mathbf{z}^{0}_{rgb}\in\mathbb{R}^{c\times f\times h\times w}. Here, cc represents the embedding dimensions of 3D VAE, while ff, hh, and ww denote the compressed temporal duration, height, and width. During training, a timestep t∼𝒰⁡(0,1)t\sim\mathcal{U}(0,1) and Gaussian noise ϵr​g​b∼𝒩⁡(𝟎,𝐈)\epsilon_{rgb}\sim\mathcal{N}(\mathbf{0},\mathbf{I}) are sampled to produce a noisy latent 𝐳r​g​bt\mathbf{z}^{t}_{rgb} via 𝐳r​g​bt=𝐳r​g​b0+σt2​ϵr​g​b\mathbf{z}^{t}_{rgb}=\mathbf{z}^{0}_{rgb}+\sigma_{t}^{2}\epsilon_{rgb} with variance σt2\sigma_{t}^{2}.
+The denoiser u⁡(⋅,θ)u(\cdot;\theta) is optimized to minimize the noise estimation loss:
+ℒ=𝔼𝐳r​g​b0,ϵ,t​[‖u⁡(𝐳r​g​bt,y,t,θ)−ϵr​g​b‖2],\mathcal{L}=\mathbb{E}_{\mathbf{z}^{0}_{rgb},\epsilon,t}\left[\|u(\mathbf{z}^{t}_{rgb},y,t;\theta)-\epsilon_{rgb}\|^{2}\right],
+(1)
+where yy is the conditioning signal (e.g., text prompt), θ\theta denotes the weights, and uu is the denoiser’s prediction. During inference, the denoised latent 𝐳^r​g​b0\hat{\mathbf{z}}^{0}_{rgb} is mapped back to pixel space via the VAE decoder 𝒟\mathcal{D} to yield the final video 𝐗^r​g​b\hat{\mathbf{X}}_{rgb}.
+3.2 MMPhysVideo
+MMPhysVideo extends video diffusion models (VDMs) (Qin et al. 2025) toward joint RGB and perception modeling to better capture and understand the physical dynamics of the real world. Existing VDMs often suffer from artifacts such as semantic ambiguities, flickering scene structures, and inconsistent temporal deformations, all of which compromise the physical realism of generated videos. To address these issues, we incorporate three critical perceptual cues: semantics, geometry, and spatio-temporal trajectory.
+To improve training efficiency, we consolidate these multimodal signals into a unified pseudo-RGB video representation, 𝐗p​e​r​c​e​p∈ℝ3×F×H×W\mathbf{X}_{percep}\in\mathbb{R}^{3\times F\times H\times W}, as detailed in Sec. 3.3.
+Joint Multimodal Modeling
+Given a video sequence and its paired perceptual video 𝐗p​e​r​c​e​p\mathbf{X}_{percep}, we follow the LDMs paradigm to unify multimodal tasks:
+ϵ^r​g​b,ϵ^p​e​r​c​e​p=u⁡(𝐳r​g​bt,𝐳p​e​r​c​e​pt,y,t,θ),\hat{\epsilon}_{rgb},\hat{\epsilon}_{percep}=u(\mathbf{z}^{t}_{rgb},\mathbf{z}^{t}_{percep},y,t;\theta),
+(2)
+where 𝐳p​e​r​c​e​pt\mathbf{z}^{t}_{percep} is the perceptual latent encoded by 3D VAE, ϵ^r​g​b\hat{\epsilon}_{rgb} and ϵ^p​e​r​c​e​p\hat{\epsilon}_{percep} represent the predicted noise for RGB and perceptual modalities, respectively. Unlike methods using perceptual cues as conditional inputs (Geng et al. 2025) or post-hoc estimates (Hu et al. 2025), our joint modeling paradigm generates both from noise to foster inherent perceptual understanding.
+Our experiments in Sec. 4.3 reveal that the model architecture for joint generation is crucial for overall performance. Consequently, we compare existing fusion strategies with our proposed decoupled architecture.
+Figure 2: Architecture comparison. Left: Channel-wise fusion (Xi et al. 2025) Middle: Spatial-wise fusion (Huang et al. 2025a) Right: Our pixel-wise fusion.
+Channel-wise concatenation. Most attempts (Chefer et al. 2025; Yang et al. 2025a) concatenate RGB and perceptual latents along the channel dimension, expanding input channels with zero-initialization. Although preserving sequence length, this early fusion may weaken perceptual representations and produce blurred outputs as shown in Fig. 8.
+Spatial-wise concatenation. Recent works (Ju et al. 2025; Tan et al. 2025) concatenate latents along spatial dimensions, independently patchifying each modality and encoding positions with 3D RoPE (Su et al. 2024). However, self-attention over non-aligned tokens induces redundant interactions, while the increased sequence length introduces additional computational overhead.
+These single-stream architectures entangle heterogeneous modalities within a shared representation space, leading to inter-modal interference with suboptimal performance.
+Figure 3: Overview of MMPhysVideo. Stage II: A dual-stream teacher model with parallel branches is first trained to handle RGB and perceptual modalities concurrently. Then, we use bidirectional control links to enable pixel-wise alignment. Stage I​III: For inference efficiency, we distill a single-stream student model through relation alignment.
+Bidirectionally Controlled Teacher Model
+We address these issues in a divide-and-conquer manner. We first fully decouple the computation of RGB and perceptual modalities through parallel branches to prevent modal confusion. Subsequently, we introduce bidirectional control links to establish precise, pixel-wise correspondences between the modalities.
+Parallel branches. Building upon standard RGB processing, we construct a parallel computational branch for the perceptual modality, forming a dual-stream architecture. Instead of duplicating all DiT parameters, two branches share model weights while keeping the forward computation independent. This design preserves the pre-trained RGB video priors while seamlessly extending VDMs to perceptual video generation. To further enforce modal discriminability, we introduce learnable task embeddings, er​g​be_{rgb} and ep​e​r​c​e​pe_{percep}, which are integrated into the diffusion timestep embedding e⁡(t,θ)e(t;\theta):
+tr​g​b=er​g​b+e⁡(t,θ),tp​e​r​c​e​p=ep​e​r​c​e​p+e⁡(t,θ).t_{rgb}=e_{rgb}+e(t;\theta),\quad t_{percep}=e_{percep}+e(t;\theta).
+(3)
+Similarly, we also apply a distinct set of learnable task embeddings to the input latents. Then, the parallel computation branches can be formulated as:
+𝐳^r​g​b=DiTBlocks⁡(𝐳r​g​b,tr​g​b),\hat{\mathbf{z}}_{rgb}={\rm DiTBlocks}(\mathbf{z}_{rgb},t_{rgb}),
+(4)
+𝐳^p​e​r​c​e​p=DiTBlocks⁡(𝐳p​e​r​c​e​p,tp​e​r​c​e​p).\hat{\mathbf{z}}_{percep}={\rm DiTBlocks}(\mathbf{z}_{percep},t_{percep}).
+(5)
+By isolating the computation, the DiT model can independently master the generation of the newly introduced perceptual modality, thereby mitigating optimization instability and reducing the overall learning difficulty.
+Bidirectional control links. To capture fine-grained physical dynamics, perceptual modalities such as 3D point tracking should maintain pixel-wise consistency with the RGB stream. Beyond merely training on paired data, we explicitly establish cross-modal alignment by introducing bidirectional control links within corresponding DiT blocks, which facilitates direct pixel-wise interaction between the RGB and perceptual representations.
+For a DiT model consisting of KK blocks, we define a subset of indices 𝒮⊆{1,…,K}\mathcal{S}\subseteq\{1,\dots,K\} for link insertion. For ll-th selected block (l∈𝒮l\in\mathcal{S}), we inject the intermediate representations from one branch into the other to update the hidden states, 𝐳~r​g​b[l]\tilde{\mathbf{z}}^{[l]}_{rgb} and 𝐳~p​e​r​c​e​p[l]\tilde{\mathbf{z}}^{[l]}_{percep}, which is formulated as:
+𝐳~r​g​b[l]=𝐳r​g​b[l]+ControlLinkp​e​r​c​e​p→r​g​b​(𝐳p​e​r​c​e​p[l]),\tilde{\mathbf{z}}^{[l]}_{rgb}=\mathbf{z}^{[l]}_{rgb}+{\rm ControlLink}_{percep\rightarrow rgb}(\mathbf{z}^{[l]}_{percep}),
+(6)
+𝐳~p​e​r​c​e​p[l]=𝐳p​e​r​c​e​p[l]+ControlLinkr​g​b→p​e​r​c​e​p​(𝐳r​g​b[l]),\tilde{\mathbf{z}}^{[l]}_{percep}=\mathbf{z}^{[l]}_{percep}+{\rm ControlLink}_{rgb\rightarrow percep}(\mathbf{z}^{[l]}_{rgb}),
+(7)
+where each control link is implemented as a single linear layer by default. Following the convention of controllable generation (Zhang et al. 2023), we employ zero initialization for all control links. This strategy minimizes inter-modal interference during the early training phase and enables the model to progressively learn complex pixel-level correspondences between RGB and perceptual modalities.
+Representation alignment
+For inference efficiency, we distill the dual-stream teacher model back into a single-stream student model that processes only the RGB modality. However, directly performing MSE regression on raw features can be overly restrictive and degrade generation quality (Feng et al. 2024). Inspired by VideoREPA (Zhang et al. 2025), we align the pairwise token similarities between the teacher’s and student’s representations, 𝐳~r​g​bt\tilde{\mathbf{z}}^{t}_{rgb} and 𝐳r​g​bs\mathbf{z}^{s}_{rgb}, across both spatial and temporal dimensions:
+ℒd​i​s​t​i​l​l=\displaystyle\mathcal{L}_{distill}=
+|ℛs​p​a​(𝐳~r​g​bt)−ℛs​p​a​(hφ​(𝐳r​g​bs))|\displaystyle\left|\mathcal{R}_{spa}(\tilde{\mathbf{z}}^{t}_{rgb})-\mathcal{R}_{spa}(h_{\varphi}(\mathbf{z}^{s}_{rgb}))\right|
+(8)
++|ℛt​e​m​p​(𝐳~r​g​bt)−ℛt​e​m​p​(hφ​(𝐳r​g​bs))|,\displaystyle+\left|\mathcal{R}_{temp}(\tilde{\mathbf{z}}^{t}_{rgb})-\mathcal{R}_{temp}(h_{\varphi}(\mathbf{z}^{s}_{rgb}))\right|,
+where ℛs​p​a\mathcal{R}_{spa} and ℛt​e​m​p\mathcal{R}_{temp} denote functions that compute token relations in the spatial and temporal dimensions, respectively, and hφh_{\varphi} is a trainable MLP projector. Through this objective, the student model learns the spatio-temporal structural dependencies inherent in the teacher’s fused RGB-perceptual representations. Initialized with teacher weights, the student model integrates dual-stream priors of perception and RGB into a single DiT. This allows the single-stream model to internalize physical priors and generate consistent videos without the auxiliary perceptual branch.
+Figure 4: Overview of MMPhysPipe. We employ a VLM, Qwen3-VL (Bai et al. 2025a), to curate videos with rich physical interactions and generate physical subject descriptions following our chain-of-visual-evidence (CoVE) rule. Subsequently, expert perception models (Carion et al. 2026; Wang et al. 2025b; Xiao et al. 2025) are leveraged to produce multi-granular annotations.
+3.3 MMPhysPipe
+To bridge the gap in physics-aware generation via joint multimodal modeling, we introduce MMPhysPipe, a scalable dataset pipeline designed to overcome two primary bottlenecks: the curation of video samples exhibiting rich physical phenomena from large text-video datasets and the production of high-fidelity, multi-granular perceptual annotations.
+Data Curation
+Given a large-scale text-video dataset (Nan et al. 2024), MMPhysPipe first employs a lightweight Video Quality Assessment (VQA) model (Wang et al. 2025e) to efficiently filter out low-quality samples, such as freeze-frame or overexposed videos. The VQA model provides an initial holistic score for each video by integrating multiple dimensions, including dynamics, aesthetics, and clarity.
+Reality. We further identify real-world captured videos using a Vision-Language Model (VLM). Specifically, we define real-world raw videos through four visual criteria: Style, Context, Graphics, and Temporal Continuity, which provide explicit constraints for Chain-of-Thought (CoT) reasoning.
+Physical Richness. Following prior works (Wang et al. 2025c), we categorize physical phenomena into three primary domains, each subdivided into fine-grained primitives. MMPhysPipe leverages Qwen3-VL (Bai et al. 2025a) as a physical evaluator to assign an intensity score ranging from 11 to 55 for each primitive, where 11 denotes a negligible occurrence and 55 represents high-impact manifestation. To mitigate hallucinated outputs, we implement a Chain-of-Visual-Evidence (CoVE) (Huang et al. 2025b) reasoning rule: the VLM should provide visual evidence, such as momentum exchange in a collision, before scoring.
+Crucially, for primitives achieving the highest intensity scores, the VLM performs Physical Subject Extraction, generating concise descriptive phrases (e.g., "steam rising from pan"). These phrases act as semantic anchors, bridging the gap between high-level physical principles and the subsequent low-level perceptual grounding annotation.
+Resampling.
+To improve physical diversity, we introduce a multi-label balanced resampling strategy.
+Given the physical richness scores of all videos, we first convert primitive scores into binary labels according to a predefined threshold τ\tau.
+For primitives with imbalanced distributions, we assign larger sampling weights to under-represented primitives based on their inverse frequencies.
+Each video is then assigned a sampling probability according to the aggregated weights of its associated physical primitives.
+Finally, we sample videos according to these probabilities to construct the balanced dataset MMPhysData-36k.
+Multimodal Annotation
+To provide a comprehensive perception of physical content, we perform multi-granular annotation in a top-down manner, spanning semantic, geometry, and spatiotemporal trajectory.
+Instance Segmentation. Based on the subject descriptions generated by the VLM, we leverage SAM3 (Carion et al. 2026) with promptable concept segmentation to transfer linguistic noun phrases to semantic masks. The Presence Head of SAM3 eliminates hallucinated subjects, retaining only masks for physically active subjects.
+Geometry and Point Tracking. Within the masked regions, we employ a feed-forward 3D tracker (Wang et al. 2025b; Xiao et al. 2025) to estimate scene geometry and 3D point trajectories {𝐩i(s)∈ℝ3}s=1F\{\mathbf{p}_{i}(s)\in\mathbb{R}^{3}\}_{s=1}^{F}, where ss is the frame index. The color 𝐫i\mathbf{r}_{i} of each point is assigned based on its normalized coordinates in the initial frame (s=1)(s=1), where we map the (x,y,1/z)(x,y,1/z) coordinates into the [0,1]3[0,1]^{3} RGB space. These colors remain constant across frames to maintain temporal identity. At each frame, the 3D points are projected onto the camera plane to encode the final perceptual RGB frame.
+Compared with any single perceptual modality, our unified videos provide a holistic scaffold from global semantic understanding to local geometric details, enabling physical perception for generation models.
+4 Experiments
+4.1 Experimental Setup
+Baselines. To assess our joint multimodal modeling framework, we integrate MMPhysVideo within advanced T2V video diffusion models, Wan2.1-1.3B (Wan et al. 2025), CogvideoX-5B and 2B (Yang et al. 2025b). For a comprehensive comparison, we adopt several competitive baselines with video foundation models and physical-target methods.
+Implementation Details. Stage II. We train the teacher models on our curated MMPhysData-36k dataset for 5K steps with a global batch size of 16, using the AdamW (Loshchilov and Hutter 2017) optimizer and a constant learning rate of 2×10−52\times 10^{-5}.
+Stage I​III. The single-stream student model is initialized from the pre-trained teacher weights and distilled through representation alignment on DiT blocks with inserted control links. We finetune the student for 1K steps with a global batch size of 32 and a learning rate of 2×10−62\times 10^{-6}.
+For ablations, we adopt CogVideoX-2B under the Stage I setting.
+Evaluation. We evaluate MMPhysVideo on two physics-centric benchmarks, VideoPhy (Bansal et al. 2024) and PhyGenBench (Meng et al. 2024). Quantitative evaluations are conducted using VideoCon-Physics (Bansal et al. 2024) and VideoScore2 (He et al. 2025), measuring Physical Consistency (PC) and Semantic Alignment (SA).
+Method
+Physical Interaction Regime
+Average
+Solid-Solid
+Solid-Fluid
+Fluid-Fluid
+PC
+SA
+Video Foundation Model
+VideoCrafter2
+32.2
+27.4
+29.1
+29.7
+50.3
+DreamMachine
+21.7
+23.3
+18.2
+21.8
+57.5
+LaVIE
+18.3
+37.0
+50.9
+31.5
+48.7
+Cosmos-Diffusion-7B
+-
+-
+-
+18
+57
+HunyuanVideo
+16.1
+30.1
+54.5
+28.2
+60.2
+Physics-aware Video Generation Model
+OmniVDiff
+4.9
+12.3
+23.6
+11.0
+45.1
+PhysHPO
+20.4
+24.7
+42.9
+25.9
+-
+PhyT2V
+-
+-
+-
+37
+61
+WISA
+-
+-
+-
+38
+67
+VideoREPA
+28.0
+39.0
+74.5
+40.1
+72.1
+Wan2.1-1.3B
+16.8
+25.3
+41.8
+24.4
+68.0
++MMPhysVideo
+20.3
+30.8
+49.1
+29.4
+70.6
+CogVideoX-2B
+13.3
+28.1
+50.9
+25.6
+60.5
++MMPhysVideo
+23.1
+32.2
+56.4
+32.3
+66.6
+CogVideoX-5B
+19.6
+33.6
+61.8
+32.3
+70.0
++MMPhysVideo
+32.2
+43.2
+78.2
+44.2
+75.0
+Table 1: Results on Videophy across three physical interaction regimes with VideoCon-Physics evaluator.
+Method
+Physical Domain
+Average
+Mechanics
+Optics
+Thermo
+Material
+PC
+SA
+CogVideoX1.5-5B
+27.5
+35.0
+40.0
+32.5
+33.8
+29.4
++OmniVDiff
+5.0
+20.0
+17.5
+20.0
+15.6
+19.4
+CogVideoX-2B
+25.0
+15.0
+12.5
+15.0
+16.9
+18.1
++PhyT2V
+20.0
+20.0
+17.5
+17.5
+18.8
+20.6
++VideoREPA
+22.5
+25.0
+17.5
+20.0
+21.2
+22.5
++MMPhysVideo
+30.0
+27.5
+17.5
+27.5
+25.6
+26.3
+CogVideoX-5B
+20.0
+35.0
+22.5
+17.5
+23.8
+21.2
++PhyT2V
+20.0
+32.5
+22.5
+25.0
+25.0
+22.5
++VideoREPA
+25.0
+32.5
+27.5
+25.0
+27.5
+25.6
++MMPhysVideo
+32.5
+37.5
+40.0
+30.0
+35.0
+30.6
+Table 2: Results on PhyGenBench across four physical domains with VideoScore2 evaluator.
+4.2 Main results
+Quantitative Comparisons. Results in Tab. 1 and 2 reveal three key observations:
+1) MMPhysVideo generalizes effectively across T2V backbones with different scales, consistently improving physical consistency. Specifically, it increases the Average PC scores of CogVideoX-5B by 11.9%11.9\% and Wan2.1-1.3B by 5.0%5.0\% on VideoPhy, respectively.
+2) MMPhysVideo achieves state-of-the-art performance on both benchmarks, surpassing specialized physics-aware methods. It outperforms PhyT2V and VideoREPA by 7.2%7.2\%/8.8%8.8\% and 10.0%10.0\%/7.5%7.5\% in Average PC on Videophy and PhyGenBench, respectively.
+3) MMPhysVideo significantly surpasses the multimodal baseline OmniVDiff, which adopts a stronger CogVideoX1.5-5B backbone and a training dataset over 10×10\times larger than MMPhysData-36k.
+Qualitative comparison.
+Fig. 7 presents qualitative comparisons among MMPhysVideo, baseline T2V generators, and the physics-aware method VideoREPA (Zhang et al. 2025) across diverse physical scenarios. MMPhysVideo consistently produces more physically coherent results. In the “hand-phone” scenario, it accurately generates anatomical structures and captures fine-grained finger-screen interactions. In the “wine-glass” scenario, baseline models fail to preserve object relationships and fluid dynamics, leading to object penetration and implausible liquid trajectories. In contrast, MMPhysVideo maintains structural consistency and generates physically plausible fluid motion.
+Figure 5: Visualization of RGB-perception generation, which exhibits consistent spatial structures and temporal dynamics.
+Figure 6: Evaluation of our representation alignment distillation based on CogVideoX-2B, CogVideoX-5B and Wan2.1-1.3B from left to right, respectively.
+Figure 7: Qualitative results. We compare MMPhysVideo with backbones, CogVideoX (Cog) and Wan2.1 (Wan), alongside the advanced physics method, VideoREPA (VR). Our method exhibits clearer causal progression of physical phenomena.
+4.3 Ablations and Analysis
+Effectiveness of distillation. In Fig. 6, we evaluate relation-based distillation for single-stream student models across backbones. We compare the distilled student with the dual-stream teacher, a teacher variant without perceptual control signals, and the baseline. The student consistently matches the dual-stream teacher and surpasses the teacher variant, demonstrating the effectiveness of our distillation strategy. As verified in Tab. 3, MSE-based distillation degrades performance by forcing the student to mimic exact feature values, whereas our method better preserves the complementary spatial and temporal relations encoded by the teacher.
+Variants of architectures for joint modeling.
+In Sec. 3.2, we introduce a dual-stream architecture with bidirectional control links between RGB and perceptual branches, enabling pixel-wise cross-modal interaction. We compare it with alternative fusion strategies, including channel-wise fusion and spatial-wise fusion, while keeping the training data and steps identical for a fair comparison. As shown in Fig. 8 and Tab. 3, our architecture achieves finer perceptual predictions and significantly improves the average PC score. Moreover, early modality fusion (e.g., channel-wise fusion) introduces severe inter-modal interference, compromising both RGB and perceptual generation quality.
+Method
+Physical Interaction Regime
+Average
+Solid-Solid
+Solid-Fluid
+Fluid-Fluid
+PC
+SA
+Ours
+23.1
+32.2
+56.4
+32.3
+66.6
+Ablations of architecture design
+Channel-wise
+18.9
+30.1
+36.4
+26.4
+62.5
+Spatial-wise
+21.0
+30.8
+43.6
+28.8
+63.7
+Ablations of perceptual modality
+Segmentation
+19.6
+29.5
+38.2
+26.7
+65.7
+Pointmap
+22.4
+29.5
+49.1
+29.7
+64.5
+Point Tracking
+21.7
+31.5
+52.7
+30.8
+61.9
+Ablations of distillation
+Spatial Relation
+23.1
+27.4
+47.3
+29.4
+64.0
+Temporal Relation
+20.3
+28.1
+50.9
+28.5
+62.8
+MSE Regression
+15.4
+19.9
+45.5
+22.1
+56.4
+Table 3: Ablation analysis of joint modeling architecture design, perceptual modality and distillation variants.
+Analysis of perceptual modality. To evaluate the contribution of each modality in our unified perceptual videos, we conduct a break-down ablation for the annotation in MMPhysPipe.
+Specifically, we perform separate annotations for each perceptual modality on our constructed MMPhysData-36k dataset, including segmentation, pointmap (XYZ), and point tracking. Subsequently, we only replace our unified perceptual videos with single-modality counterparts for training. Based on the experimental results presented in Tab. 3, we make the following observations: 1) Our unified method outperforms all single-modality baselines, achieving the highest performance across average PC and SA scores. This indicates that our unified videos provide rich, complementary physical content for VDMs. 2) Among the single-modality variants, instance segmentation provides the most substantial improvement in the model’s semantic alignment.
+Furthermore, we demonstrate the visual results of our dual-stream teacher models, which simultaneously generate RGB videos and corresponding perceptual predictions. As shown in Fig. 5, the pointmap modality enables MMPhysVideo to disentangle foreground subjects from complex background in open scenes, while the integration of segmentation and point tracking enables a granular focus on physical dynamics, spanning from rigid-body motion to fluid ripples.
+Figure 8: Qualitative comparison of fusion strategies. Our pixel-wise design produces more coherent results.
+5 Conclusion
+In this paper, we propose MMPhysVideo, a novel framework that enhances physical consistency in video generation via joint multimodal modeling. To achieve this, we introduce a dual-stream teacher architecture to decouple RGB and perceptual modalities, and distill it into a single-stream student through representation alignment for efficiency. We further develop MMPhysPipe, an end-to-end pipeline for curating physics-rich videos with multi-granular perceptual annotations. Extensive experiments on physics-focused benchmarks demonstrate that MMPhysVideo consistently improves advanced video generators, achieving state-of-the-art performance in physics-consistent video generation.
+References
+Bai et al. (2025a)
+S. Bai, Y. Cai, R. Chen, K. Chen, X. Chen, Z. Cheng, L. Deng, W. Ding, C. Gao, C. Ge, et al.
+Qwen3-vl technical report.
+External Links: 2511.21631,
+Link
+Cited by: Figure 4,
+§3.3.
+Bai et al. (2025b)
+Y. Bai, S. Fang, C. Yu, F. Wang, and Q. Huang
+Geovideo: introducing geometric regularization into video generation model.
+CoRR.
+External Links: 2512.03453,
+Link
+Cited by: 1st item,
+§2.
+Bansal et al. (2024)
+H. Bansal, Z. Lin, T. Xie, Z. Zong, M. Yarom, Y. Bitton, C. Jiang, Y. Sun, K. Chang, and A. Grover
+Videophy: evaluating physical commonsense for video generation.
+CoRR abs/2406.03520.
+External Links: Link,
+2406.03520
+Cited by: §4.1.
+Bin et al. (2025)
+Y. Bin, W. Hu, H. Wang, X. Chen, and B. Wang
+Normalcrafter: learning temporally consistent normals from video diffusion priors.
+In ICCV,
+pp. 8330–8339.
+Cited by: §2.
+Cai et al. (2026)
+Y. Cai, K. Li, M. Jia, J. Wang, J. Sun, F. Liang, W. Chen, F. Juefei-Xu, C. Wang, A. Thabet, X. Dai, X. Ju, A. Yuille, and J. Hou
+PhyGDPO: physics-aware groupwise direct preference optimization for physically consistent text-to-video generation.
+External Links: 2512.24551,
+Link
+Cited by: §1,
+§2.
+Carion et al. (2026)
+N. Carion, L. Gustafson, Y. Hu, S. Debnath, R. Hu, D. Suris, C. Ryali, K. V. Alwala, H. Khedr, A. Huang, et al.
+Sam 3: segment anything with concepts.
+Cited by: §1,
+Figure 4,
+§3.3.
+Chefer et al. (2025)
+H. Chefer, U. Singer, A. Zohar, Y. Kirstain, A. Polyak, Y. Taigman, L. Wolf, and S. Sheynin
+Videojam: joint appearance-motion representations for enhanced motion generation in video models.
+External Links: 2502.02492,
+Link
+Cited by: §2,
+§3.2.
+Chen et al. (2025a)
+H. H. Chen, H. Huang, Q. Chen, et al.
+Hierarchical fine-grained preference optimization for physically plausible video generation.
+External Links: 2508.10858,
+Link
+Cited by: 2nd item,
+§1,
+§2.
+Chen et al. (2025b)
+Z. Chen, T. Liu, L. Zhuo, J. Ren, Z. Tao, H. Zhu, F. Hong, L. Pan, and Z. Liu
+4dnex: feed-forward 4d generative modeling made easy.
+External Links: 2508.13154,
+Link
+Cited by: 1st item.
+Fang et al. (2025)
+S. Fang, H. Jiang, Y. Bai, N. J. Mitra, and Q. Huang
+WorldReel: 4d video generation with consistent geometry and motion modeling.
+External Links: 2512.07821,
+Link
+Cited by: §2.
+Feng et al. (2024)
+W. Feng, C. Yang, Z. An, L. Huang, B. Diao, F. Wang, and Y. Xu
+Relational diffusion distillation for efficient image generation.
+In ACM MM,
+pp. 205–213.
+Cited by: §3.2.
+Fu et al. (2026)
+X. Fu, X. Wang, X. Liu, J. Bai, R. Xu, P. Wan, et al.
+Learning video generation for robotic manipulation with collaborative trajectory control.
+In ICLR,
+Cited by: §1.
+Geng et al. (2025)
+D. Geng, C. Herrmann, J. Hur, F. Cole, S. Zhang, T. Pfaff, T. Lopez-Guevara, Y. Aytar, M. Rubinstein, C. Sun, et al.
+Motion prompting: controlling video generation with motion trajectories.
+In CVPR,
+pp. 1–12.
+Cited by: §3.2.
+He et al. (2025)
+X. He, D. Jiang, P. Nie, M. Liu, Z. Jiang, M. Su, et al.
+VideoScore2: think before you score in generative video evaluation.
+External Links: 2509.22799,
+Link
+Cited by: §4.1.
+Hu et al. (2025)
+W. Hu, X. Gao, X. Li, S. Zhao, X. Cun, Y. Zhang, et al.
+Depthcrafter: generating consistent long depth sequences for open-world videos.
+In CVPR,
+pp. 2005–2015.
+Cited by: §3.2.
+Huang et al. (2025a)
+J. Huang, Y. Zhang, X. He, Y. Gao, Z. Cen, B. Xia, Y. Zhou, X. Tao, P. Wan, and J. Jia
+UnityVideo: unified multi-modal multi-task learning for enhancing world-aware video generation.
+External Links: 2512.07831,
+Link
+Cited by: Figure 2.
+Huang et al. (2025b)
+Z. Huang, N. Yu, G. Chen, H. Qiu, P. Debevec, and Z. Liu
+VChain: chain-of-visual-thought for reasoning in video generation.
+External Links: 2510.05094,
+Link
+Cited by: §3.3.
+Jiang et al. (2025)
+Z. Jiang, Z. Han, C. Mao, J. Zhang, et al.
+VACE: all-in-one video creation and editing.
+CoRR abs/2503.07598.
+External Links: Link,
+2503.07598
+Cited by: §1.
+Ju et al. (2025)
+X. Ju, W. Ye, Q. Liu, Q. Wang, X. Wang, P. Wan, et al.
+Fulldit: multi-task video generative foundation model with full attention.
+External Links: 2503.19907,
+Link
+Cited by: §3.2.
+Ke et al. (2024)
+B. Ke, A. Obukhov, S. Huang, et al.
+Repurposing diffusion-based image generators for monocular depth estimation.
+In CVPR,
+pp. 9492–9502.
+Cited by: §2.
+Li et al. (2025a)
+D. Li, Y. Fang, Y. Chen, S. Yang, S. Cao, J. Wong, M. Luo, et al.
+Worldmodelbench: judging video generation models as world models.
+CoRR.
+External Links: 2502.20694,
+Link
+Cited by: §2.
+Li et al. (2025b)
+Q. Li, Z. Xing, R. Wang, H. Zhang, Q. Dai, and Z. Wu
+Magicmotion: controllable video generation with dense-to-sparse trajectory guidance.
+In CVPR,
+pp. 12112–12123.
+Cited by: 2nd item.
+Liang et al. (2025)
+R. Liang, Z. Gojcic, H. Ling, J. Munkberg, J. Hasselgren, C. Lin, J. Gao, et al.
+Diffusion renderer: neural inverse and forward rendering with video diffusion models.
+In CVPR,
+pp. 26069–26080.
+Cited by: §2.
+Liu et al. (2025)
+J. Liu, G. Liu, J. Liang, Z. Yuan, X. Liu, M. Zheng, X. Wu, et al.
+Improving video generation with human feedback.
+External Links: 2501.13918,
+Link
+Cited by: §1.
+Loshchilov and Hutter (2017)
+I. Loshchilov and F. Hutter
+Decoupled weight decay regularization.
+External Links: 1711.05101,
+Link
+Cited by: §4.1.
+Meng et al. (2024)
+F. Meng, J. Liao, X. Tan, W. Shao, Q. Lu, K. Zhang, Y. Cheng, D. Li, Y. Qiao, and P. Luo
+Towards world simulator: crafting physical commonsense-based benchmark for video generation.
+CoRR abs/2410.05363.
+External Links: Link,
+2410.05363
+Cited by: §4.1.
+Mi et al. (2025)
+Z. Mi, Y. Wang, and D. Xu
+One4D: unified 4d generation and reconstruction via decoupled lora control.
+External Links: 2511.18922,
+Link
+Cited by: §2.
+Motamed et al. (2025)
+S. Motamed, L. Culp, K. Swersky, P. Jaini, and R. Geirhos
+Do generative video models learn physical principles from watching videos?.
+CoRR.
+External Links: 2501.09038,
+Link
+Cited by: §2.
+Nan et al. (2024)
+K. Nan, R. Xie, P. Zhou, T. Fan, Z. Yang, Z. Chen, X. Li, J. Yang, and Y. Tai
+Openvid-1m: a large-scale high-quality dataset for text-to-video generation.
+External Links: 2407.02371,
+Link
+Cited by: §3.3.
+Oquab et al. (2024)
+M. Oquab, T. Darcet, T. Moutakanni, H. Vo, M. Szafraniec, V. Khalidov, P. Fernandez, D. Haziza, F. Massa, A. El-Nouby, et al.
+DINOv2: learning robust visual features without supervision.
+External Links: 2304.07193,
+Link
+Cited by: §1,
+§2.
+Peebles and Xie (2023)
+W. Peebles and S. Xie
+Scalable diffusion models with transformers.
+In ICCV,
+pp. 4172–4182.
+External Links: Document
+Cited by: §2,
+§3.1.
+Peng et al. (2025)
+X. Peng, Z. Zheng, C. Shen, T. Young, X. Guo, B. Wang, H. Xu, H. Liu, M. Jiang, W. Li, et al.
+Open-sora 2.0: training a commercial-level video generation model in $200k.
+CoRR abs/2503.09642.
+External Links: Link,
+2503.09642
+Cited by: §1,
+§2.
+Qin et al. (2025)
+Y. Qin, Z. Shi, J. Yu, X. Wang, E. Zhou, L. Li, Z. Yin, X. Liu, L. Sheng, J. Shao, L. Bai, and R. Zhang
+WorldSimBench: towards video generation models as world simulators.
+In ICML,
+Vol. 267.
+Cited by: §2,
+§3.2.
+Ravishankar et al. (2025)
+R. Ravishankar, Z. Patel, J. Rajasegaran, and J. Malik
+Scaling properties of diffusion models for perceptual tasks.
+In CVPR,
+pp. 12945–12954.
+Cited by: §2.
+Rombach et al. (2022)
+R. Rombach, A. Blattmann, D. Lorenz, P. Esser, and B. Ommer
+High-resolution image synthesis with latent diffusion models.
+In CVPR,
+pp. 10684–10695.
+Cited by: §3.1.
+Su et al. (2024)
+J. Su, M. Ahmed, Y. Lu, S. Pan, W. Bo, and Y. Liu
+Roformer: enhanced transformer with rotary position embedding.
+Neurocomputing, pp. 127063.
+Cited by: §3.2.
+Tan et al. (2025)
+Z. Tan, S. Liu, X. Yang, Q. Xue, and X. Wang
+Ominicontrol: minimal and universal control for diffusion transformer.
+In ICCV,
+pp. 14940–14950.
+Cited by: §3.2.
+Tong et al. (2022)
+Z. Tong, Y. Song, J. Wang, and L. Wang
+Videomae: masked autoencoders are data-efficient learners for self-supervised video pre-training.
+NeurIPS 35, pp. 10078–10093.
+Cited by: §1.
+Wan et al. (2025)
+T. Wan, A. Wang, B. Ai, B. Wen, C. Mao, C. Xie, D. Chen, F. Yu, et al.
+Wan: open and advanced large-scale video generative models.
+CoRR abs/2503.20314.
+External Links: Link,
+2503.20314
+Cited by: §4.1.
+Wang et al. (2025a)
+C. Wang, C. Chen, Y. Huang, Z. Dou, Y. Liu, J. Gu, and L. Liu
+PhysCtrl: generative physics for controllable and physics-grounded video generation.
+External Links: 2509.20358,
+Link
+Cited by: §2.
+Wang et al. (2025b)
+J. Wang, M. Chen, N. Karaev, A. Vedaldi, C. Rupprecht, and D. Novotny
+Vggt: visual geometry grounded transformer.
+In CVPR,
+pp. 5294–5306.
+Cited by: §1,
+Figure 4,
+§3.3.
+Wang et al. (2025c)
+J. Wang, A. Ma, K. Cao, J. Zheng, Z. Zhang, J. Feng, S. Liu, Y. Ma, B. Cheng, D. Leng, Y. Yin, and X. Liang
+WISA: world simulator assistant for physics-aware text-to-video generation.
+CoRR abs/2503.08153.
+External Links: Link,
+2503.08153
+Cited by: §1,
+§3.3.
+Wang et al. (2023)
+L. Wang, B. Huang, Z. Zhao, Z. Tong, Y. He, Y. Wang, Y. Wang, and Y. Qiao
+Videomae v2: scaling video masked autoencoders with dual masking.
+In CVPR,
+pp. 14549–14560.
+Cited by: §1.
+Wang et al. (2024)
+P. Wang, S. Bai, S. Tan, S. Wang, Z. Fan, J. Bai, K. Chen, X. Liu, J. Wang, W. Ge, et al.
+Qwen2-vl: enhancing vision-language model’s perception of the world at any resolution.
+CoRR.
+External Links: 2409.12191,
+Link
+Cited by: §1,
+§2.
+Wang et al. (2025d)
+Q. Wang, A. Eldesokey, M. Mendiratta, F. Zhan, A. Kortylewski, C. Theobalt, and P. Wonka
+Vidseg: training-free video semantic segmentation based on diffusion models.
+In CVPR,
+pp. 22985–22994.
+Cited by: §2.
+Wang et al. (2025e)
+Q. Wang, Y. Shi, J. Ou, R. Chen, K. Lin, J. Wang, B. Jiang, et al.
+Koala-36m: a large-scale video dataset improving consistency between fine-grained conditions and video content.
+In CVPR,
+pp. 8428–8437.
+Cited by: §3.3.
+Wang et al. (2025f)
+Y. Wang, X. Chen, X. Ma, S. Zhou, Z. Huang, Y. Wang, C. Yang, Y. He, J. Yu, P. Yang, et al.
+Lavie: high-quality video generation with cascaded latent diffusion models.
+IJCV, pp. 3059–3078.
+Cited by: §2.
+Wang et al. (2026)
+Y. Wang, Y. Zang, F. Han, J. Bu, Y. Zhou, C. Jin, and J. Wang
+Unified personalized reward model for vision generation.
+External Links: 2602.02380,
+Link
+Cited by: §1.
+Wang et al. (2025g)
+Z. Wang, P. Hu, J. Wang, T. J. Zhang, Y. Cheng, L. Chen, Y. Yan, et al.
+ProPhy: progressive physical alignment for dynamic world simulation.
+External Links: 2512.05564,
+Link
+Cited by: §1,
+§2.
+Wei et al. (2024)
+Y. Wei, S. Zhang, Z. Qing, H. Yuan, Z. Liu, Y. Liu, Y. Zhang, J. Zhou, and H. Shan
+Dreamvideo: composing your dream videos with customized subject and motion.
+In CVPR,
+pp. 6537–6549.
+Cited by: §1.
+Wu et al. (2025)
+B. Wu, C. Zou, C. Li, D. Huang, F. Yang, H. Tan, J. Peng, J. Wu, J. Xiong, J. Jiang, et al.
+HunyuanVideo 1.5 technical report.
+CoRR abs/2511.18870.
+External Links: Link,
+2511.18870
+Cited by: §1,
+§2.
+Xi et al. (2025)
+D. Xi, J. Wang, Y. Liang, X. Qiu, Y. Huo, et al.
+OmniVDiff: omni controllable video diffusion for generation and understanding.
+External Links: 2504.10825,
+Link
+Cited by: §2,
+Figure 2.
+Xiao et al. (2025)
+Y. Xiao, J. Wang, N. Xue, N. Karaev, Y. Makarov, B. Kang, X. Zhu, H. Bao, Y. Shen, and X. Zhou
+Spatialtrackerv2: advancing 3d point tracking with explicit camera motion.
+In ICCV,
+pp. 6726–6737.
+Cited by: §1,
+Figure 4,
+§3.3.
+Xie et al. (2024)
+T. Xie, Z. Zong, Y. Qiu, X. Li, Y. Feng, Y. Yang, and C. Jiang
+PhysGaussian: physics-integrated 3d gaussians for generative dynamics.
+In CVPR,
+pp. 4389–4398.
+External Links: Document
+Cited by: §2.
+Xue et al. (2025)
+Q. Xue, X. Yin, B. Yang, and W. Gao
+PhyT2V: llm-guided iterative self-refinement for physics-grounded text-to-video generation.
+In CVPR,
+pp. 18826–18836.
+External Links: Document
+Cited by: §1,
+§2.
+Yang et al. (2025a)
+L. Yang, L. Qi, X. Li, S. Li, V. Jampani, and M. Yang
+Unified dense prediction of video diffusion.
+In CVPR,
+pp. 28963–28973.
+Cited by: §2,
+§3.2.
+Yang et al. (2025b)
+Z. Yang, J. Teng, W. Zheng, M. Ding, S. Huang, J. Xu, Y. Yang, W. Hong, X. Zhang, G. Feng, et al.
+CogVideoX: text-to-video diffusion models with an expert transformer.
+In ICLR,
+Cited by: §4.1.
+Yuan et al. (2026a)
+J. Yuan, X. Zhang, F. Friedrich, N. Beltran-Velez, M. Hall, R. Askari-Hemmat, X. Han, et al.
+Inference-time physics alignment of video generative models with latent world models.
+External Links: 2601.10553,
+Link
+Cited by: §1,
+§2.
+Yuan et al. (2026b)
+Y. Yuan, X. Wang, T. Wickremasinghe, Z. Nadir, et al.
+NewtonGen: physics-consistent and controllable text-to-video generation via neural newtonian dynamics.
+Cited by: §2.
+Zhang et al. (2023)
+L. Zhang, A. Rao, and M. Agrawala
+Adding conditional control to text-to-image diffusion models.
+In CVPR,
+pp. 3836–3847.
+Cited by: §3.2.
+Zhang et al. (2026)
+Q. Zhang, B. Gong, S. Tan, Z. Zhang, Y. Shen, X. Zhu, Y. Li, K. Yao, C. Shen, and C. Zou
+PhysRVG: physics-aware unified reinforcement learning for video generative models.
+External Links: 2601.11087,
+Link
+Cited by: §1.
+Zhang et al. (2025)
+X. Zhang, J. Liao, S. Zhang, F. Meng, X. Wan, J. Yan, and Y. Cheng
+VideoREPA: learning physics for video generation through relational alignment with foundation models.
+External Links: 2505.23656,
+Link
+Cited by: §1,
+§3.2,
+§4.2.
+Zhao et al. (2025a)
+C. Zhao, Y. Sun, M. Liu, H. Zheng, M. Zhu, Z. Zhao, H. Chen, T. He, and C. Shen
+Diception: a generalist diffusion model for visual perceptual tasks.
+External Links: 2502.17157,
+Link
+Cited by: §2.
+Zhao et al. (2025b)
+H. Zhao, X. Liu, M. Xu, Y. Hao, W. Chen, and X. Han
+TASTE-rob: advancing video generation of task-oriented hand-object interaction for generalizable robotic manipulation.
+In CVPR,
+pp. 27683–27693.
+External Links: Document
+Cited by: §1.
+Zhao et al. (2026)
+Y. Zhao, H. Li, X. He, and B. Wu
+PhyRPR: training-free physics-constrained video generation.
+External Links: 2601.09255,
+Link
+Cited by: §1.
+Experimental support, please
+view the build logs
+for errors. Generated by
+L
+A
+T
+E
+xml
+.
+Instructions for reporting errors
+We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile
+support. To report errors in the HTML that will help us improve conversion and rendering, choose any of the
+methods listed below:
+Click the "Report Issue" (
+) button, located in the page header.
+Tip: You can select the relevant text first, to include it in your report.
+Our team has already identified the following issues. We appreciate your time reviewing and reporting rendering errors we
+may not have found yet. Your efforts will help us improve the HTML versions for all readers, because disability
+should not be a barrier to accessing research. Thank you for your continued support in championing open access for
+all.
+Have a free development cycle? Help support accessibility at arXiv! Our collaborators at LaTeXML maintain a list of packages that need conversion, and welcome developer contributions.
+We gratefully acknowledge support from
+our major funders,
+member institutions, ,
+and all contributors.
+About
+·
+Help
+·
+Contact
+·
+Subscribe
+·
+Copyright
+·
+Privacy
+·
+Accessibility
+·
+Operational Status (opens in new tab)
+Major funding support from

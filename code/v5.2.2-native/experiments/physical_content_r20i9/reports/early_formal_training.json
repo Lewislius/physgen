@@ -1,0 +1,81 @@
+{
+  "checked_utc": "2026-11-26T12:18:27.868900+00:00",
+  "common_updates_compared": 87,
+  "same_ids_conditions_sigma_at_each_common_update": true,
+  "scope": "Actual early formal training logs; no proof of video quality or condition-specific benefit",
+  "variants": {
+    "A": {
+      "last_observed_update": 94,
+      "common_last20_updates": [
+        68,
+        87
+      ],
+      "means": {
+        "generation": 0.317157184984535,
+        "weighted_process": 0.008865669649903707,
+        "weighted_physical_concepts": 0.017405162822979037,
+        "total": 0.3434280174574177,
+        "unclipped_gradient_norm": 1.5785083770751953
+      },
+      "mean_gradients": {
+        "native_video_lora": 0.014302233420312404,
+        "metaquery": 0.14613301865756512,
+        "physical_enhancement": 1.5296401977539062,
+        "physical_fusion": 0.025282266642898323,
+        "source_read": 0.19545952193439006,
+        "physical_ffn": 0.019334791856817902,
+        "physical_association": 0.002780752070248127
+      },
+      "all_logged_loss_norm_scalars_finite": true,
+      "joint_law_presence_correct": true,
+      "roles_with_positive_mean_gradient": [
+        "native_video_lora",
+        "metaquery",
+        "physical_enhancement",
+        "physical_fusion",
+        "source_read",
+        "physical_ffn",
+        "physical_association"
+      ]
+    },
+    "B": {
+      "last_observed_update": 87,
+      "common_last20_updates": [
+        68,
+        87
+      ],
+      "means": {
+        "generation": 0.31770879970863464,
+        "weighted_process": 0.008894322407182803,
+        "total": 0.32660312211581743,
+        "unclipped_gradient_norm": 0.1736207477748394
+      },
+      "mean_gradients": {
+        "native_video_lora": 0.015189169440418482,
+        "metaquery": 0.006011740886606276,
+        "physical_enhancement": 0.04560010032728314,
+        "physical_fusion": 0.013018087681848556,
+        "source_read": 0.16332199964672328,
+        "physical_ffn": 0.015014244033955038,
+        "physical_association": 0.002774903918907512
+      },
+      "all_logged_loss_norm_scalars_finite": true,
+      "joint_law_presence_correct": true,
+      "roles_with_positive_mean_gradient": [
+        "native_video_lora",
+        "metaquery",
+        "physical_enhancement",
+        "physical_fusion",
+        "source_read",
+        "physical_ffn",
+        "physical_association"
+      ]
+    }
+  },
+  "interpretation": [
+    "Both variants actually update the seven declared parameter roles; presence and gradients are not reasoning-benefit evidence.",
+    "A has a law concept auxiliary; its physical-enhancement gradient norms are substantially larger than B. Raw group norms mix parameters and loss sources and do not quantify physical strength.",
+    "A-vs-B compares law training plus its actual law-only auxiliary branch. A-law-on vs A-law-off uses exactly one checkpoint to isolate supplied-law inference contribution.",
+    "No running source/config/checkpoint modified; review actual videos and 40/60/16 scores before a further architecture decision."
+  ]
+}

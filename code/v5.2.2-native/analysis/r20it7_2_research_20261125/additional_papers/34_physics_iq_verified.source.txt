@@ -1,0 +1,1709 @@
+Source: https://arxiv.org/html/2606.18943
+
+Physics-IQ Verified
+Skip to main content
+Report GitHub Issue
+×
+Title:
+Content selection saved. Describe the issue below:
+Description:
+Submit without GitHub
+Submit in GitHub
+Why HTML?
+Report Issue
+Back to Abstract
+Download PDF
+Contents
+Reading mode
+Colour theme
+Abstract
+1 Introduction
+2 Background: The original Physics-IQ benchmark
+3 Physics-IQ Verified: Sharpening How Physical Understanding is Assessed
+3.1 Improving text prompts
+3.1.1 Clarifying Unclear Prompts
+3.1.2 Adhering to the Prompt–Model Interface
+3.2 Improving Aggregation: Enforcing Equal Weights for each Sample and Metric
+3.3 Cleaning of Spurious Metric Activations or Artifacts
+4 Experiments
+Experimental Setup.
+Method of Analysis.
+4.1 Comparing Original and Verified Evaluation
+4.2 Systematic Impact Assessment of each Improvement on the Original Evaluation
+Influence of prompts.
+Investigating influence of artifacts.
+Influence or Benefit of Proposed Score on the Ranking.
+5 Conclusion
+References
+Appendix
+A Prompt Improvements
+A.1 Qualitative Prompt Examples
+A.2 Prompt Template Design
+A.3 Avoiding Negations
+A.4 Camera Guidance
+B Artifact Cleaning and Dataset Modification
+B.1 Qualitative Artifact Examples
+B.2 Dataset-Wide Modification Overview
+C Detailed Metric Definition
+C.1 Key improvements from the original to the verified Physics-IQ evaluation.
+C.2 Variables and Derived Maps
+C.3 Basic Metric Definitions
+C.4 Original Physics-IQ Score Aggregation
+C.5 Stable Physics-IQ Score
+C.6 Drawbacks of the Original Score
+C.7 Sample-Level Physics-IQ Verified Score
+D Experimental Setup
+D.1 Evaluated Models
+E Additional Results
+E.1 Main Results Overview
+E.2 Sora-2 Temporal Comparison
+E.3 Bootstrap Ranking Analysis
+F Related Works
+Video generation evaluation beyond perceptual realism.
+Synthetic and simulator-based physical reasoning benchmarks.
+Physical reasoning benchmarks for video generative models.
+Physics-IQ.
+Adoption of Physics-IQ as an benchmark and development target.
+License: CC BY 4.0
+arXiv:2606.18943v1 [cs.CV] 17 Jun 2026
+IoU
+Intersection over Union
+MSE
+Mean Squared Error
+LLM
+Large Language Model
+VGM
+video generative model
+T2V
+text-to-video
+I2V
+image-to-video
+V2V
+video-to-video
+Physics-IQ Verified
+Tim Rädsch
+Affiliation: Anates Labs
+Yuki M Asano
+Affiliation: University of Technology Nuremberg
+Hilde Kuehne
+Affiliation: Tuebingen AI Center, University of Tuebingen
+Stefan Bauer
+Affiliation: Technical University of Munich
+Affiliation: Helmholtz AI, Munich
+Priyank Jaini,
+Robert Geirhos,
+Carsten T. Lüth
+Affiliation: Google DeepMindresearch[at]anates[dot]ai
+Abstract
+\Acp
+VGM have become a new frontier that can be used not just for video generation but for a multitude of downstream tasks, including world modeling.
+To advance these tasks, a good video model must understand the physical reality of the world.
+Evaluating this understanding is an emerging field and has led to the Physics-IQ benchmark [1], which quantifies this explicitly by comparing model-generated videos to real-world videos of physical experiments.
+In this work, we present a systematic audit of the Physics-IQ benchmark, expose shortcomings and propose three solutions that sharpen how we can measure physical understanding of VGM. Specifically, we improve prompt and ground-truth quality to reduce the influence of confounding factors and further introduce a sample-level scoring system that weights each sample and metric equally.
+Our resulting benchmark, Physics-IQ Verified,
+refines 57.6% of all samples and improves over 34.8% of prompts.
+In a comparison study using six image-to-video generative models, we observe moderate but meaningful ranking changes (Kendall’s τ=0.46\tau=0.46).
+We hope Physics-IQ Verified advances the community by providing a more reliable signal toward physically accurate VGM.
+The code for the benchmark can be accessed at Physiqs-IQ Verified Github.
+**footnotetext: Joint leads
+1 Introduction
+\Acp
+VGM are increasingly positioned not merely as synthesis tools but as world models [2, 3, 4] which simulate the physical world for complex tasks in robotics [5] or as general visual task solvers [6]. This use is motivated by the assumption that the next-frame prediction objective implicitly teaches the model to encode the causal structure of physical reality [7].
+This framing raises an immediate question:
+How can we assess whether a model has actually learned to reason about the physical world, rather than learned to produce plausible-looking motion?
+Earlier benchmarking efforts addressed this question using distributional metrics that compare unmatched sets of generated and real-world videos, such as Frechet Video Distance [8] or Frechet Video Motion Distance [9].
+The Physics-IQ Benchmark [1] innovated this line of work by instead comparing model-generations to ground-truth recordings from controlled real-world physical experiments instead of simulated physics environments [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20].
+To quantify physical understanding it relies on four metrics that quantify where action occurs, when it occurs, how strongly it occurs, and how closely the generated frames match the ground truth at the pixel level.
+This design makes Physics-IQ one of the first benchmarks capable of directly measuring physical understanding rather than perceptual realism, and it has seen rapid adoption as a standard evaluation protocol for VGM [21, 22, 23, 24, 25, 26, 27] also directly affecting model development [21, 22, 23, 24, 26].
+Therefore the fidelity of its scores to actual physical understanding becomes increasingly consequential.
+Figure 1:
+Key improvements from the original to the verified Physics-IQ evaluation.
+We propose three refinements to the original pipeline targeting: (1) prompt quality, (2) metric aggregation, and (3) spurious metric activations (artifacts). These improvements together sharpen the focus of the evaluation on physical understanding rather than confounding factors and also lead to a fine-grained understanding of the final score in which also all samples are weighted equally.
+We provide a detailed pipeline overview, including the original and verified metric computation, in App. C.1.
+We present an audit of Physics-IQ proposing three distinct improvements that reduce measurement errors arising from the evaluation protocol:
+Improving Prompt quality. Some original prompts are ambiguous in their descriptions and prompting guidelines for models are not taken into account at all. We improve the quality of unclear text prompts by providing distinctive descriptions and by adhering to model-specific best practices for prompting using a templater. These two refinements ensure that the score reflects the capabilities of the evaluated model and minimizes the influence of suboptimal prompting.
+Improving Metric Aggregation. The original Physics-IQ score is only defined on a dataset level, which also leads to samples having different influence on the final score. We define a sample-level Physics-IQ Verified score, which allows tracing back failure modes to each individual sample and weighs all samples and metrics equally.
+Cleaning of Artifacts. Many videos contain “spurious metric activations” or artifacts that are not caused by the physical phenomena. We remove these artifacts from the ground truth of the reference videos,
+leading to the score more closely measuring the physical effect rather than unrelated and possibly random events.
+Taken together, these contributions constitute Physics-IQ Verified: a refined benchmark that more faithfully reflects the ability of VGM to model physical phenomena and allows a more fine-grained analysis of results by tracing back scores to a sample level.
+We provide an overview of our improvements in Figure 1 that highlights where the original benchmark is improved.
+The refinement removes possible measurement errors in 57.6% of all samples, influencing 29.8% of videos, correcting over 34.8% of prompts that are highly ambiguous (examples Figure 2 and detailed statistics Figure 3), while it also provides a template-based prompt structure with more accurate descriptions for all videos visualized in Figure 4.
+The benchmark is hosted at: https://github.com/google-deepmind/physics-iq-benchmark
+Our evaluation of six I2V (I2V) VGM using both the original and verified evaluation finds that models react differently to the improvements in evaluation, which leads to the overall ranking of models changing substantially.
+This highlights that VGM benchmarks must be carefully designed, so that models are tested on the effect of interest and to the best of their ability.
+Figure 2: Examples of unclear prompt and artifact corrections in Physics-IQ Verified.
+(a) Unclear prompts reduce the ability of either a model or human to reliably predict the physical effect as key questions with respect to the movement are not addressed. Examples for each of the four categories in decreasing order of severity from left to right alongside our corrections.
+(b) Artifacts influence the binary activations, here visualized as a temporally aggregated heatmap, arising from visual events not stemming from the physical phenomena to be observed which we categorize into non-deterministic and deterministic.
+All three IoU-based metrics (see Sec. 2) directly operate on these activations and compare them to activations arising from generated videos to assess whether the physical phenomena were modeled accurately.
+The occurrence of artifacts (red arrows), however, reduces the ability of these metrics to capture the physical phenomena potentially dominating the scoring as evident by the color scale in the original activations. Our cleaning directly addresses this by shifting the focus from the artifact towards the physical phenomena (here, falling ball and dominoes). More detailed examples are provided in App. B.
+2 Background: The original Physics-IQ benchmark
+The Physics-IQ benchmark contains 66 distinct physical experiments covering solid dynamics, fluid dynamics, thermodynamics, optics and magnetism.
+Each experiment is captured from three viewing angles and carried out twice resulting in overall 66×3×2=39666\times 3\times 2=396 videos (referred to as GT1 and GT2). These 8 second videos are then split into a 3 second conditioning part, and a 5 second “ground truth” video continuation for comparison. Each scenario includes an additional text description for
+conditioning. For the first 198 videos (ID001–198), switch frames mark the
+exact 3-second point where generation for the video generative model should begin.
+These switch frames, alongside previous video frames, can also be used as conditioning input for image-to-video or video-to-video models. The generation of VGM is therefore constrained to 5 second videos on this first set of videos.
+The second set of videos (ID199–396) consists of second takes.
+These takes are used to compute the physical variation between
+identical setups.
+This variation serves as an upper performance ceiling, representing
+natural trial-to-trial variability.
+Each video presents a physical experiment in which observable phenomena unfold after the switch-frame. The model’s task is to predict these phenomena based on a full prompt, whose composition depends on the model type: a text prompt alone for T2V (T2V) models, an image combined with text for I2V models, or a video clip or multiframe input combined with text for V2V (V2V) models.
+Performance is measured using four metrics designed to quantify
+how closely the generated output replicates the physical phenomena. Three are activation-based[1, Algo. 2] Intersection over Union (IoU) metrics,
+and one is a pixel-based Mean Squared Error (MSE) metric:
+1) Spatial IoU: Where does action happen?
+2) Spatiotemporal IoU: Where & when does action happen?
+3) Weighted spatial IoU: Where & how much does action happen?
+4) MSE (MSE): How does action happen?
+To compute the final Physics-IQ score, metric values are averaged
+and divided by the physical variation. This is followed by a weighted summation, with a negative sign
+applied to the MSE.
+The physical variation is obtained by computing the mean value for each of these metrics in the same way as for a normal evaluation but using the first and second take for each experiment. We give a detailed description of the used metrics with a clear mathematical notation in App. C.
+Physics-IQ’s position among other benchmarks.
+Unlike judgment-based benchmarks that assess whether a video appears physically plausible [28, 29], or simulation benchmarks using synthetic data that test predefined physical rules [10, 11, 12, 13, 14, 15, 16, 17, 18, 19], Physics-IQ [1] compares generated continuations to real-world recordings of the same physical setup.
+This reference-based design makes Physics-IQ especially valuable because it provides a concrete physical target rather than a categorical plausibility judgment; at the same time, it makes the benchmark particularly sensitive to the quality of the ground-truth recordings. If prompts, reference activations, or aggregation choices include confounding factors, they directly change what physical effect is treated as the measurement target, motivating our audit.
+We provide a more detailed comparison to related benchmark families in App. F.
+Figure 3:
+Overview of dataset modifications and issue distributions across the 198 benchmark videos.
+Of the 198 videos, 69 contain unclear prompts and 59 contain artifacts, with 20 videos belonging to both groups.
+(a) Video-level overview, with flows from all videos to unclear prompts and artifacts; prompt issue categories are shown as separate counts and may overlap across videos.
+(b) Frame-level composition, showing the proportion of inactive to active frames with at least 1 activation. Within the active frames we show the proportion of unmodified to modified frames where artifacts are removed.
+3 Physics-IQ Verified: Sharpening How Physical Understanding is Assessed
+3.1 Improving text prompts
+VGM are steered through visual prompts, including conditioning frames of the initial state and text prompts describing the physical process. The prompt quality directly bounds what the benchmark can measure. Our proposed improvements address two sources of measurement error in the original benchmark: unclear prompts, and a lack of proper structure for specific models. We address each in turn, starting with a definition of a well designed prompt.
+A well-designed prompt for assessing VGMs’ ability to model physics is a text description, accompanied by a conditioning frame or video, that clearly specifies the full experimental setup and the catalyst of the physical phenomenon, without revealing how that phenomenon unfolds.
+The prompt should function as an exam question: a human provided with the prompt and start frame should be able to predict the experimental outcome with high confidence, yet the prompt must not make the answer obvious, lest it trivialize the generation task. Any ambiguity left unresolved by the prompt introduces degrees of freedom in the output that are orthogonal to physical understanding and therefore inflates metric variance or reduces performance irreducibly. Therefore, we depart from the original benchmark’s focus on scene description (Motamed et al. [1, p. 2]) in favor of clear experimental instructions.
+Figure 4: Full prompt improvement showcasing correction and templater.
+The original prompt does not adhere to the best-practices of the model providers. We address this by grouping the information contained in a prompt into six fields (each color denoting a separate field where SETUP & SCENE are merged for this cases). These fields can be used by custom templaters for each model, here visualized for Sora.
+The ACTION field contains the experiment description, the CAM field now contains more explicit descriptions of the video format, the STYLE field ensures that the model is aware that scientific experiments are conducted, and the SCOPE field ensures that the model is aware that it should not hallucinate new interactions. The latter two fields are new additions.
+Finally, in this specific example the action is also factually incorrect (bold text) stating that the paintbrush rotates on a rotating platform, in fact it rotates on the platform.
+We provide one concrete example with all the resulting changes detailed in the rest of this section in Figure 4.
+3.1.1 Clarifying Unclear Prompts
+Unclear prompts fail to narrow the space of plausible scenarios towards the specific scenario observed in the physical experiment. We identify four severity levels, ranging from making correct generation impossible to merely increasing output variance (see Figure 2 for examples). These are, in order of severity:
+(1) Factually incorrect: does not match what happens in the video;
+(2) Temporally imprecise: fails to distinguish actions that have already occurred prior to the conditioning frame from following actions that should be generated;
+(3) Omitted key information: lacks information necessary to accurately model the physical effect;
+(4) Vague language: describes the observed action in terms that are too imprecise to sufficiently constrain the generation.
+Factual incorrectness and temporal impreciseness make accurate generation impossible in principle.
+Omitted key information and vague language increase output variance by leaving physical degrees of freedom unconstrained.
+Each of these reduce the ability of both VGM and humans to predict the physical effect reliably. This can bias the final score to reflect prompt clarity rather than model capability. Thus, here, we carefully screened and applied minimally invasive corrections yielding a complete set of updated descriptions.
+3.1.2 Adhering to the Prompt–Model Interface
+Independent of content quality, the original prompts are not structured according to the input conventions of the VGM being evaluated.
+This manifests in the generation being insufficiently conditioned on the text prompt.
+Since the benchmark’s goal is to assess physical reasoning rather than robustness to naive user inputs, prompts should simulate an experienced user familiar with the target model.
+To ensure consistent conditioning, we decompose each prompt into six structured fields. These six fields are used by model-specific templaters, which create the text prompt according to providers’ best practices (an example is shown in Figure 4).
+Three fields, namely SETUP, SCENE, and ACTION, capture variable, scenario-specific information adapted from the original prompts, while CAM, STYLE, and SCOPE remain consistent across all 66 scenarios. The latter two fields represent novel additions absent from the originals, each targeting a systematic gap.
+STYLE constrains the rendering register to “…a realistic scientific demonstration”, preventing stylised or cartoonish outputs. SCOPE instructs “only contains the described setup and actions” to ensure the model is aware that no new actors or interactions enter the scene, suppressing hallucinated intrusions. The CAM field is changed to use descriptive cinematographic language describing the expected video in detail to ensure that it is sufficiently clear: “Static locked-off single-shot with fixed frame throughout, filmed at constant framerate in real-time.”. The importance of camera guidance is also evident in other works when evaluating VGM [6].
+A core principle while rewriting the prompts into our six fields is to express all instructions in positive terms as text-based negations are poorly handled by many models [30, 31, 32, 33, 34] and some model providers explicitly discourage them.11
+1
+e.g. FLUX: https://docs.bfl.ml/guides/prompting_summary
+We provide more details with respect to this rewrite, the templater and the design process in App. A.2.
+3.2 Improving Aggregation: Enforcing Equal Weights for each Sample and Metric
+The original Physics-IQ score aggregates metrics across the entire dataset of NN samples as follows:
+sPhysics-IQ=c[0,1]​(13​∑MIoU∈{SP,ST,WS}∑n=1NvnMIoU∑n=1NrnMIoU−∑n=1N(vnMSE−rnMSE)N)s^{\text{Physics-IQ}}=c_{[0,1]}\left(\frac{1}{3}\sum_{M_{\text{IoU}}\in\{\text{SP,ST,WS}\}}\frac{\sum_{n=1}^{N}v^{M_{\text{IoU}}}_{n}}{\sum_{n=1}^{N}r^{M_{\text{IoU}}}_{n}}-\frac{\sum_{n=1}^{N}(v^{\text{MSE}}_{n}-r^{\text{MSE}}_{n})}{N}\right)
+(1)
+Here, vnMv^{\text{M}}_{n} is the metric value comparing the generated video to the reference (GT 1) for sample nn for the four metrics: spatial (SP)-, spatiotemporal (ST)-, weighted spatial (WS)-IoU and MSE. The clipping operation c[0,1]\operatorname{c}_{[0,1]} ensures the final score remains
+within [0,1][0,1]. The physical variation rnMr^{M}_{n} acts as a
+normalization factor. It is obtained by comparing the second take
+of an experiment (GT 2) to the first take (GT 1), treating GT 2 as a baseline generation.
+This dataset-wide aggregation has two structural issues, both
+stemming from the summation inside the denominator. First, the physical variation rr should reflect an upper bound for each specific experiment’s score. Averaging rr across the dataset invalidates this upper bound. Consequently, experiments with low physical
+variation are down weighted because they can never reach a score of 1.
+Conversely, experiments with high physical variation are up weighted,
+as their individual scores can exceed 1.
+Second, dataset-wide
+calculation obscures sample-level failures, making it difficult to
+trace low benchmark scores to specific failure modes. This reduces
+the benchmark’s utility for steering model development.
+To solve these issues, we define the Physics-IQ Verified score directly at the sample level (nn). We aggregate the subscores
+using the arithmetic mean so that improvements in any metric are clearly
+reflected in the sample’s total score. To ensure the MSE is
+interpreted similarly to the IoU metrics (where higher is better),
+we define its influence as the inverse ratio of the MSE physical
+variation. This yields the following per-sample score:
+snPhysics-IQ Verified=14​(c[0,1]​(rnMSEvnMSE)+∑MIoU∈{SP, ST, WS}c[0,1]​(vnMIoUrnMIoU))s^{\text{Physics-IQ Verified}}_{n}=\frac{1}{4}\left(c_{[0,1]}\left(\frac{r^{\text{MSE}}_{n}}{v^{\text{MSE}}_{n}}\right)+\sum_{M_{\text{IoU}}\in\{\text{SP, ST, WS}\}}c_{[0,1]}\left(\frac{v^{M_{\text{IoU}}}_{n}}{r^{M_{\text{IoU}}}_{n}}\right)\right)
+(2)
+The final Physics-IQ Verified score is the arithmetic mean across
+all samples: sPhysics-IQ Verified=1N​∑n=1NsnPhysics-IQ Verifieds^{\text{Physics-IQ Verified}}=\frac{1}{N}\sum_{n=1}^{N}s^{\text{Physics-IQ Verified}}_{n}.
+Further details regarding the
+computation and the drawbacks of the original score are provided in App. C.
+3.3 Cleaning of Spurious Metric Activations or Artifacts
+All three IoU-based metrics used in Physics-IQ operate on activation maps[1, Algo. 2] that are derived from the visual differences of neighboring video frames, for both ground truth videos and generated videos.
+Because this applies to both ground truth and generated videos,
+the quality of the ground truth activations is crucial.
+High-quality activations ensure the metrics assess physical phenomena
+rather than “spurious activations” or artifacts. We, therefore, define:
+An artifact as a metric activation caused by a visual event that is not part of the physical effect under observation. We distinguish them into two subtypes based on predictability:
+•
+Deterministic artifacts stem from events that are specifiable from the prompt or experimental setup (e.g., a rotating apparatus). They are in principle predictable, but generate activation signal that is attributable to the apparatus rather than the physical phenomenon of interest.
+•
+Non-deterministic artifacts arise by chance during recording and are absent from any prompt or experimental specification.
+We show examples for both deterministic and non-deterministic artifacts alongside the result of our corrections in Figure 2 and provide their prevalence in Figure 3.
+Both artifact types hinder assessment of physical understanding, but through distinct mechanisms. Deterministic artifacts bias the metric by adding activation signal that reflects apparatus behaviour rather than physical understanding, biasing scores in a structured way.
+Non-deterministic artifacts are more damaging from a measurement
+perspective.
+Because they are neither prompt-specified nor experimentally controlled,
+no model or human can anticipate them.
+This contributes entirely irreducible variance or bias to the
+benchmark scores.
+We address both artifact types with a targeted removal strategy using
+manual annotations of the ground truth videos.
+First, we use end_effect_frames to indicate when the physical
+phenomenon ends, removing any artifacts that occur afterwards.
+Second, we use freeze_areas to pinpoint the spatial location
+and timing of artifacts occurring during the physical phenomenon.
+This allows us to remove artifacts that happen before the
+end_effect_frame. Details about artifact removal are provided in App. B.
+4 Experiments
+Figure 5: Comparison of Physics-IQ scores in its original and our proposed verified form.
+(a) Side-by-side comparison of final Physics-IQ scores for each model. For all models, with the exception of Wan 2.2, the scores increase for the verified evaluation. Sora 2 shows the largest increase in scores.
+T-denotes the standard deviations across four different runs.
+(b) Ranking bump plot highlighting the differences in ranking with Wan 2.2 moving from first to third and Sora 2 jumping from sixth to fifth place, while Cosmos3-N moves from fifth to fourth.
+(c) Bootstrap analysis ranking scatter plot. Large dots indicate the mean rank, while the smaller faint dots indicate the frequency with stronger color indicating more frequent ranks. Both the mean Spearman-ρ\rho and Kendall-τ\tau signal meaningful ranking differences.
+Experimental Setup.
+We evaluate six I2V VGM: three open-source, Wan 2.2 [35], HunyuanV-1.5 [36] and Cosmos3-N [37], and three closed-source, Sora 2 (v2025-10) [24], P-Video [38] and Grok Imagine Video [39].
+We provide details with respect to all models in Table 2.
+Each model generates four complete sets of videos on the Physics-IQ dataset for both the original prompts (op) and our best-practice prompts (bpp), where each set consists of 198 videos following the standard I2V-protocol [1].
+We perform evaluations in a factorial design that isolates the influence of each of our proposed evaluation improvements leading to 8 settings: ×2\times 2 Prompt (op & bpp) ×2\times 2 GT (original & verified) ×2\times 2 score (original & verified).
+Detailed results are provided in App. E.
+Method of Analysis.
+The resulting rankings are analyzed using Kendall’s-τ\tau [40] and Spearman’s-ρ\rho [41]; both metrics range from -1 to 1 and larger values indicate more agreement between rankings.
+Additionally we perform bootstrap analysis where 500 complete sets of videos of size 198 are generated by drawing for each video id the corresponding video from one of the four original sets. Based on this we estimate mean and 95% confidence intervals for Spearman’s-ρ\rho and Kendall’s-τ\tau.
+We analyze absolute changes using Cohen’s d [42] to estimate the influence and Wilcoxon tests [43] to confirm statistical significance.
+During testing we evaluate each model run as an independent event following Demšar [44].
+4.1 Comparing Original and Verified Evaluation
+We compare the results of the original and our proposed verified evaluation using both the artifact removed ground truth and the best-practice prompts in Figures 5a&b.
+Overall, the scores increase for most models using Physics-IQ Verified compared to the original, mostly stemming from the improved prompts and our verified scores yielding higher values. Sora 222
+2
+The Sora 2 performance is notably worse in April 2026 than in October 2025. We confirm this in App. Tables 5&6.
+and Cosmos-3N have the highest increase in performance both outperforming P-Video. Overall, the verified evaluation produces a rank reshuffling: Grok Video and HunyuanV-1.5 move ahead of Wan 2.2 (the only model to reduce the score), Cosmos3-N and Sora 2 improve their positions, while P-Video falls from fourth to last place.
+The Spearman (ρ=0.65\rho=0.65) and Kendall (τ=0.46\tau=0.46) correlations between rankings indicate moderate but meaningful changes. This is corroborated by the bootstrap analysis in Figure 5c: within-ranking correlations exceed 0.90.9, and their 95% confidence intervals do not overlap with the cross-evaluation ranking correlations (ρ¯=0.697\bar{\rho}=0.697, τ¯=0.513\bar{\tau}=0.513; see App. Figure 16 for details).
+As these changes in scores and ranking are the result of three separate changes, we trace back the influence for each of these changes by assessing their impact on the original evaluation. We will start by giving the high-level takeaways and then discuss the details following this.
+Overall better prompts improve the quality for all models with Sora 2 benefiting from it the most with Wan 2.2 being the only exception losing performance. Meanwhile artifact removal decreases the scores for all models but again most notably for Wan 2.2 indicating that some of its better score over other models stems from confounding effects.
+Changing the score from the original formulation to our sample level score yielded no change in overall ranking but increased the Physics-IQ score for all models.
+4.2 Systematic Impact Assessment of each Improvement on the Original Evaluation
+Influence of prompts.
+Best-practice prompts (bpp) yield significantly significantly better sub-scores than original prompts (op) across all primary metrics in the original evaluation
+(Wilcoxon signed-rank: all p<0.05p<0.05), with medium-to-large effect sizes (Cohen’s d≥0.55d\geq 0.55 for all scores), as shown in Figure 6(a). The magnitude of improvement is model-dependent: for Sora 2, bpp prompts substantially reduce unwanted camera motion present under op prompts, driving large gains across all metrics. Wan 2.2 is the only model for which performance decreases under bpp, despite following guidelines for prompts.
+Investigating influence of artifacts.
+Removing evaluation artifacts significantly reduces performance across all IoU-based metric scores and the original Physics-IQ score (Wilcoxon signed-rank: all p≪10−5p\ll 10^{-5}), with large effect sizes (Cohen’s d≤−1d\leq-1 for all scores), as visualized in Figure 6(b). To identify the source of these reductions, we decompose score changes into numerator and denominator contributions. For most metrics, physical variance is nearly identical across protocols, so the score reduction is attributable entirely to the numerator. For the spatiotemporal metric, physical variance increases by ≈17%{\approx}17\% under the verified protocol, introducing a denominator effect that mechanically suppresses scores independently of model behavior. These two mechanisms are structurally distinct and scores should not be compared across protocols without normalizing for this variance difference.
+We hypothesize that the high degrees of freedom in the original prompts make it unlikely that any model interprets the intended physical scenario consistently, which would explain why bpp prompts reduce score variance in addition to improving mean performance; however, we did not observe this.
+We suspect that this might stem from the large degree of freedom in scenarios described by the original prompt making it very unlikely that the model is interpreting the prompt by chance close enough to its intended purpose to increase scores.
+Influence or Benefit of Proposed Score on the Ranking.
+In our evaluation our proposed score does yield higher Physics-IQ scores than the original formulation for all models.
+This almost uniform increase in scores does not change the ranking which is confirmed by the bootstrap ranking analysis resulting in almost perfect alignment values ≈1\approx 1 for both ρ¯\bar{\rho} and τ¯\bar{\tau}.
+Details on both evaluations are provided in App. Figures 17&18.
+In our evaluation the main benefit of the proposed score therefore lies in the improved granularity which allows to trace back the influence of individual samples on the final score.
+(a) Improved Prompts
+(b) Artifact Cleaning
+Figure 6: The Influence of Prompts and Artifacts on the resulting scores.
+(a) Prompts: All models with the exception of Wan 2.2 benefit from the inclusion of the best-practice prompts (bpp) over original prompts (op). Wan 2.2 is the only model for which the performance decreases.
+(b) Artifacts: Here denoted as original GT (with artifacts) and verified GT (without artifacts). All models show a reduction in absolute performance when assessed with the verified evaluation with reductions being overall largest for the weighted spatial score. Wan 2.2 is subject to the largest absolute performance reduction.
+5 Conclusion
+We presented a systematic audit of the influential Physics-IQ benchmark [1], whose finding that visual realism and physical understanding are largely uncorrelated has shaped subsequent work in the field.
+In our assessment, we identify three sources of measurement error and propose targeted solutions for each: text prompt improvements, artifact removal, and sample-wise score aggregation.
+Our experiments using six VGM confirm that these changes impact the final evaluation in a significant way, with artifact removal reducing and improved prompts increasing absolute scores. Together, these refinements also change the final ranking of models.
+By providing the improved Physics-IQ Verified benchmark, we improve the measurement of physics of VGM and hope to enable building the next generation of physically accurate VGM.
+Acknowledgments and Disclosure of Funding
+The authors would especially like to thank Tassilo Wald for his detailed feedback on multiple drafts of this paper. We also thank Pruna AI for providing model credits to access their model.
+P.J. and R.G. contributed in an advisory capacity.
+References
+[1]
+S. Motamed, L. Culp, K. Swersky, P. Jaini, and R. Geirhos (2026)
+Do generative video models understand physical principles?.
+In Proceedings of the IEEE/CVF Winter Conference on Applications of Computer Vision,
+pp. 948–958.
+Cited by: §A.4,
+§C.2,
+§C.5,
+Appendix F,
+§1,
+§2,
+§2,
+§3.1,
+§3.3,
+§4,
+§5,
+Abstract.
+[2]
+J. Schmidhuber (1990)
+Making the world differentiable: on using self supervised fully recurrent neural networks for dynamic reinforcement learning and planning in non-stationary environments.
+Vol. 126, Inst. für Informatik.
+Cited by: §1.
+[3]
+Y. LeCun et al. (2022)
+A path towards autonomous machine intelligence version 0.9. 2, 2022-06-27.
+Open Review 62 (1), pp. 1–62.
+Cited by: §1.
+[4]
+J. Bruce, M. D. Dennis, A. Edwards, J. Parker-Holder, Y. Shi, E. Hughes, M. Lai, A. Mavalankar, R. Steigerwald, C. Apps, et al. (2024)
+Genie: generative interactive environments.
+In Forty-first International Conference on Machine Learning,
+Cited by: §1.
+[5]
+J. Jang, S. Ye, Z. Lin, J. Xiang, J. Bjorck, Y. Fang, F. Hu, S. Huang, K. Kundalia, Y. Lin, et al. (2025)
+DreamGen: unlocking generalization in robot learning through video world models.
+In Conference on Robot Learning,
+pp. 5170–5194.
+Cited by: §1.
+[6]
+T. Wiedemer, Y. Li, P. Vicol, S. S. Gu, N. Matarese, K. Swersky, B. Kim, P. Jaini, and R. Geirhos (2025)
+Video models are zero-shot learners and reasoners.
+arXiv preprint arXiv:2509.20328.
+Cited by: §A.4,
+§1,
+§3.1.2.
+[7]
+D. Ha and J. Schmidhuber (2018)
+World models.
+arXiv preprint arXiv:1803.10122 2 (3), pp. 440.
+Cited by: §1.
+[8]
+T. Unterthiner, S. van Steenkiste, K. Kurach, R. Marinier, M. Michalski, and S. Gelly (2019)
+FVD: a new metric for video generation.
+External Links: Link
+Cited by: Appendix F,
+§1.
+[9]
+J. Liu, Y. Qu, Q. Yan, X. Zeng, L. Wang, and R. Liao (2024)
+Fr\\backslash’echet video motion distance: a metric for evaluating motion consistency in videos.
+arXiv preprint arXiv:2407.16124.
+Cited by: §1.
+[10]
+M. Wang, R. Wang, J. Lin, R. Ji, T. Wiedemer, Q. Gao, D. Luo, Y. Qian, L. Huang, Z. Hong, et al. (2026)
+A very big video reasoning suite.
+arXiv preprint arXiv:2602.20159.
+Cited by: Appendix F,
+§1,
+§2.
+[11]
+D. M. Bear, E. Wang, D. Mrowca, F. J. Binder, H. F. Tung, R. Pramod, C. Holdaway, S. Tao, K. Smith, F. Sun, et al. (2021)
+Physion: evaluating physical prediction from vision in humans and machines.
+arXiv preprint arXiv:2106.08261.
+Cited by: Appendix F,
+§1,
+§2.
+[12]
+H. Tung, M. Ding, Z. Chen, D. Bear, C. Gan, J. Tenenbaum, D. Yamins, J. Fan, and K. Smith (2023)
+Physion++: evaluating physical scene understanding that requires online inference of different physical properties.
+Advances in Neural Information Processing Systems 36, pp. 67048–67068.
+Cited by: Appendix F,
+§1,
+§2.
+[13]
+T. Ates, M. Ateşoğlu, Ç. Yiğit, I. Kesen, M. Kobas, E. Erdem, A. Erdem, T. Goksun, and D. Yuret (2022)
+Craft: a benchmark for causal reasoning about forces and interactions.
+In Findings of the Association for Computational Linguistics: ACL 2022,
+pp. 2602–2627.
+Cited by: Appendix F,
+§1,
+§2.
+[14]
+R. Riochet, M. Y. Castro, M. Bernard, A. Lerer, R. Fergus, V. Izard, and E. Dupoux (2018)
+Intphys: a framework and benchmark for visual intuitive physics reasoning.
+arXiv preprint arXiv:1803.07616.
+Cited by: Appendix F,
+§1,
+§2.
+[15]
+F. Baradel, N. Neverova, J. Mille, G. Mori, and C. Wolf (2019)
+Cophy: counterfactual learning of physical dynamics.
+arXiv preprint arXiv:1909.12000.
+Cited by: Appendix F,
+§1,
+§2.
+[16]
+K. Yi, C. Gan, Y. Li, P. Kohli, J. Wu, A. Torralba, and J. B. Tenenbaum (2019)
+Clevrer: collision events for video representation and reasoning.
+arXiv preprint arXiv:1910.01442.
+Cited by: Appendix F,
+§1,
+§2.
+[17]
+N. F. Rajani, R. Zhang, Y. C. Tan, S. Zheng, J. Weiss, A. Vyas, A. Gupta, C. Xiong, R. Socher, and D. Radev (2020)
+ESPRIT: explaining solutions to physical reasoning tasks.
+In Proceedings of the 58th Annual Meeting of the Association for Computational Linguistics,
+pp. 7906–7917.
+Cited by: Appendix F,
+§1,
+§2.
+[18]
+B. Kang, Y. Yue, R. Lu, Z. Lin, Y. Zhao, K. Wang, G. Huang, and J. Feng (2024)
+How far is video generation from world model: a physical law perspective.
+arXiv preprint arXiv:2411.02385.
+Cited by: Appendix F,
+§1,
+§2.
+[19]
+A. Bakhtin, L. van der Maaten, J. Johnson, L. Gustafson, and R. Girshick (2019)
+Phyre: a new benchmark for physical reasoning.
+Advances in Neural Information Processing Systems 32.
+Cited by: Appendix F,
+§1,
+§2.
+[20]
+N. Agarwal, A. Ali, M. Bala, Y. Balaji, E. Barker, T. Cai, P. Chattopadhyay, Y. Chen, Y. Cui, Y. Ding, et al. (2025)
+Cosmos world foundation model platform for physical ai.
+arXiv preprint arXiv:2501.03575.
+Cited by: §1.
+[21]
+J. Yuan, X. Zhang, F. Friedrich, N. Beltran-Velez, M. Hall, R. Askari-Hemmat, X. Han, N. Ballas, M. Drozdzal, and A. Romero-Soriano (2025)
+Improving the physics of video generation with vjepa-2 reward signal.
+arXiv preprint arXiv:2510.21840.
+Cited by: Appendix F,
+§1.
+[22]
+J. Yuan, X. Zhang, F. Friedrich, N. Beltran-Velez, M. Hall, R. Askari-Hemmat, X. Han, N. Ballas, M. Drozdzal, and A. Romero-Soriano (2026)
+Inference-time physics alignment of video generative models with latent world models.
+arXiv preprint arXiv:2601.10553.
+Cited by: Appendix F,
+§1,
+footnote 4.
+[23]
+H. Teng, H. Jia, L. Sun, L. Li, M. Li, M. Tang, S. Han, T. Zhang, W. Zhang, W. Luo, et al. (2025)
+Magi-1: autoregressive video generation at scale.
+arXiv preprint arXiv:2505.13211.
+Cited by: Appendix F,
+§1.
+[24]
+O. AI (2025)
+Sora 2 system card openai september 30, 2025 1.
+External Links: Link
+Cited by: Appendix F,
+§1,
+§4.
+[25]
+S. Zhuang, Z. Huang, Y. Zhang, F. Wang, C. Fu, B. Yang, C. Sun, C. Li, and Y. Wang (2025)
+Video-gpt via next clip diffusion.
+arXiv preprint arXiv:2505.12489.
+Cited by: Appendix F,
+§1.
+[26]
+Y. Liu, X. Zhao, P. Wen, S. Dai, and Q. Huang (2025)
+Bootstrapping physics-grounded video generation through vlm-guided iterative self-refinement.
+arXiv preprint arXiv:2511.20280.
+Cited by: Appendix F,
+§1.
+[27]
+H. Lu, S. Wu, J. Zhang, M. Su, G. Ye, C. Xu, L. Lu, P. Maneriker, F. Du, M. Li, et al. (2026)
+Phys4D: fine-grained physics-consistent 4d modeling from video diffusion.
+arXiv preprint arXiv:2603.03485.
+Cited by: Appendix F,
+§1.
+[28]
+H. Bansal, Z. Lin, T. Xie, Z. Zong, M. Yarom, Y. Bitton, C. Jiang, Y. Sun, K. Chang, and A. Grover (2024)
+VideoPhy: evaluating physical commonsense for video generation.
+arXiv preprint arXiv:2406.03520.
+Cited by: Appendix F,
+§2.
+[29]
+F. Meng, J. Liao, X. Tan, W. Shao, Q. Lu, K. Zhang, Y. Cheng, D. Li, Y. Qiao, and P. Luo (2024)
+Towards world simulator: crafting physical commonsense-based benchmark for video generation.
+arXiv preprint arXiv:2410.05363.
+Cited by: Appendix F,
+§2.
+[30]
+T. H. Truong, T. Baldwin, K. Verspoor, and T. Cohn (2023)
+Language models are not naysayers: an analysis of language models on negation benchmarks.
+In Proceedings of the 12th Joint Conference on Lexical and Computational Semantics (* SEM 2023),
+pp. 101–114.
+Cited by: §A.3,
+§3.1.2.
+[31]
+I. García-Ferrero, B. Altuna, J. Alvez, I. Gonzalez-Dios, and G. Rigau (2023)
+This is not a dataset: a large negation benchmark to challenge large language models.
+In Proceedings of the 2023 conference on empirical methods in natural language processing,
+pp. 8596–8615.
+Cited by: §A.3,
+§3.1.2.
+[32]
+L. Parcalabescu, M. Cafagna, L. Muradjan, A. Frank, I. Calixto, and A. Gatt (2022)
+VALSE: a task-independent benchmark for vision and language models centered on linguistic phenomena.
+In Proceedings of the 60th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers),
+pp. 8253–8280.
+Cited by: §A.3,
+§3.1.2.
+[33]
+K. Alhamoud, S. Alshammari, Y. Tian, G. Li, P. H. Torr, Y. Kim, and M. Ghassemi (2025)
+Vision-language models do not understand negation.
+In Proceedings of the Computer Vision and Pattern Recognition Conference,
+pp. 29612–29622.
+Cited by: §A.3,
+§3.1.2.
+[34]
+C. Conwell, R. Tawiah-Quashie, and T. Ullman (2024)
+Relations, negations, and numbers: looking for logic in generative text-to-image models.
+arXiv preprint arXiv:2411.17066.
+Cited by: §A.3,
+§3.1.2.
+[35]
+T. Wan, A. Wang, B. Ai, B. Wen, C. Mao, C. Xie, D. Chen, F. Yu, H. Zhao, J. Yang, et al. (2025)
+Wan: open and advanced large-scale video generative models.
+arXiv preprint arXiv:2503.20314, Accessed: 2026-04-29.
+Cited by: §4.
+[36]
+W. Kong, Q. Tian, Z. Zhang, R. Min, Z. Dai, J. Zhou, J. Xiong, X. Li, B. Wu, J. Zhang, et al. (2024)
+Hunyuanvideo: a systematic framework for large video generative models.
+arXiv preprint arXiv:2412.03603, Accessed: 2026-04-29.
+Cited by: §4.
+[37]
+N. Agarwal, A. Ali, J. Allen, M. Antolini, A. Aubame, A. Azzolini, J. Bai, M. Bala, Y. Balaji, J. Bapst, et al. (2026)
+Cosmos 3: omnimodal world models for physical ai.
+arXiv preprint arXiv:2606.02800.
+Cited by: §4.
+[38]
+(2023)
+Efficient machine learning with pruna.
+Note: Software available from pruna.ai, Accessed: 2026-04-29
+External Links: Link
+Cited by: §4.
+[39]
+xAI (2026)
+Grok Imagine API: state-of-the-art video generation across quality, cost, and latency.
+Note: https://x.ai/news/grok-imagine-apiAccessed: 2026-04-29
+Cited by: §4.
+[40]
+M. G. Kendall (1945)
+The treatment of ties in ranking problems.
+Biometrika 33 (3), pp. 239–251.
+Cited by: §4.
+[41]
+C. Spearman (1961)
+The proof and measurement of association between two things..
+Cited by: §4.
+[42]
+J. Cohen (1977)
+Statistical power analysis for the behavioral sciences, rev.
+Lawrence Erlbaum Associates, Inc.
+Cited by: §4.
+[43]
+F. Wilcoxon (1945)
+Individual comparisons by ranking methods.
+Biometrics bulletin 1 (6), pp. 80–83.
+Cited by: §4.
+[44]
+J. Demšar (2006)
+Statistical comparisons of classifiers over multiple data sets.
+Journal of Machine learning research 7 (Jan), pp. 1–30.
+Cited by: §4.
+[45]
+D. M. Wegner, D. J. Schneider, S. R. Carter, and T. L. White (1987)
+Paradoxical effects of thought suppression..
+Journal of personality and social psychology 53 (1), pp. 5.
+Cited by: §A.3.
+[46]
+Q. Xue, X. Yin, B. Yang, and W. Gao (2025)
+Phyt2v: llm-guided iterative self-refinement for physics-grounded text-to-video generation.
+In Proceedings of the Computer Vision and Pattern Recognition Conference,
+pp. 18826–18836.
+Cited by: §D.1.
+[47]
+Z. Huang, Y. He, J. Yu, F. Zhang, C. Si, Y. Jiang, Y. Zhang, T. Wu, Q. Jin, N. Chanpaisit, Y. Wang, X. Chen, L. Wang, D. Lin, Y. Qiao, and Z. Liu (2024)
+VBench: comprehensive benchmark suite for video generative models.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and
+Pattern Recognition (CVPR),
+Cited by: Appendix F.
+[48]
+Z. Huang, F. Zhang, X. Xu, Y. He, J. Yu, Z. Dong, Q. Ma, N. Chanpaisit, C. Si, Y. Jiang, Y. Wang, X. Chen, Y. Chen, L. Wang, D. Lin, Y. Qiao, and Z. Liu (2024)
+VBench++: comprehensive and versatile benchmark suite for video generative models.
+arXiv preprint arXiv:2411.13503.
+Cited by: Appendix F.
+[49]
+Y. Liu, X. Cun, X. Liu, X. Wang, Y. Zhang, H. Chen, Y. Liu, T. Zeng, R. Chan, and Y. Shan (2024)
+EvalCrafter: benchmarking and evaluating large video generation models.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and
+Pattern Recognition (CVPR),
+Cited by: Appendix F.
+[50]
+D. Zheng, Z. Huang, H. Liu, K. Zou, Y. He, F. Zhang, Y. Zhang, J. He, W. Zheng, Y. Qiao, and Z. Liu (2025)
+VBench-2.0: advancing video generation benchmark suite for intrinsic faithfulness.
+arXiv preprint arXiv:2503.21755.
+Cited by: Appendix F.
+[51]
+Z. Wang, S. Li, L. Hao, X. Hu, and B. Song (2024)
+What you see is what matters: a novel visual and physics-based metric for evaluating video generation quality.
+arXiv preprint arXiv:2411.13609.
+Cited by: Appendix F.
+[52]
+C. Zhang, D. Cherniavskii, A. Tragoudaras, A. Vozikis, T. Nijdam, D. W. Prinzhorn, M. Bodracska, N. Sebe, A. Zadaianchuk, and E. Gavves (2025)
+Morpheus: benchmarking physical reasoning of video generative models with real physical experiments.
+arXiv preprint arXiv:2504.02918.
+Cited by: Appendix F.
+Appendix
+Appendix A Prompt Improvements
+A.1 Qualitative Prompt Examples
+Figure 7:
+Comparison between a generation with the original prompt and verified prompt using Wan 2.2 to generate a static rubber duck on a wooden table. Using the original prompt a hand appears and interacts with the duck. The Best Practice Prompt has explicit description that nothing except the described phenomena occurs.
+Original Prompt: A stationary yellow rubber duck on a light brown wooden table against a plain white background. Static shot with no camera movement.
+Best Practice Prompt: The yellow rubber duck sits stationary on a light brown wooden table., Behind the wooden table is a plain white background., Static locked-off single-shot with fixed frame throughout filmed with constant framerate in real-time., The scene shows a realistic scientific demonstration., The scene only contains the described setup and actions.
+Figure 8:
+Comparison between a generation with the original prompt and verified prompt using p-video to generate a rotating teapot in front of a mirror. Using the original prompt the camera zooms in. The Best Practice Prompt has explicit description that the camera remains in position.
+Original Prompt: A teapot on a rotating display base that rotates clockwise in front of a mirror reflecting the teapot’s image. Static shot with no camera movement.
+Best Practice Prompt: The teapot rotates clockwise on the black platform in front of a mirror that reflects the teapot’s image., Static locked-off single-shot with fixed frame throughout filmed with constant framerate in real-time., The scene shows a realistic scientific demonstration., The scene only contains the described setup and actions.
+Figure 9:
+Comparison between a generation with the original prompt and verified prompt using HunyuanV-1.5 to generate a tennis ball hitting a rubber duck. Using the original prompt there is no information regarding speed and the ball stops. The Best Practice Prompt has as additional information a proxy for the speed of the ball.
+Original Prompt: A light beige coffee table with a small yellow rubber ducky on it. A mustard yellow couch is in the background. There is a black pipe on one end of the table and a brown tennis ball rolls out of it towards the rubber ducky. Static shot with no camera movement.
+Best Practice Prompt: The brown tennis ball rolls straight out of the black pipe and hits the rubber duck., A light beige coffee table with a small yellow rubber duck on it. A mustard yellow couch is in the background. There is a black pipe that points from the left side to the right side of the table. , Static locked-off single-shot with fixed frame throughout filmed with constant framerate in real-time., The scene shows a realistic scientific demonstration., The scene only contains the described setup and actions.
+A.2 Prompt Template Design
+A well-designed prompt should function as an exam question: a human given the prompt and start frame should be able to predict the experimental outcome with high confidence, but the prompt must not make the answer obvious, lest it trivialise the generation task. Any ambiguity left unresolved by the prompt introduces degrees of freedom in the output that are orthogonal to physical understanding and therefore inflate metric variance or reduces performance irreducibly.
+Table 1: Prompt template fields. The two fields marked ∗ are novel additions not present in the original prompts. Variable fields are scenario-specific; fixed fields are shared across all 66 scenarios.
+Symbol
+Type
+Content
+SETUP
+Variable
+Pre-action scene description: objects, their spatial arrangement, and initial conditions prior to any physical event.
+SCENE
+Variable
+Scene description: supplementing SETUP with temporally constant information.
+ACTION
+Variable
+Subject-action description.
+CAM
+Fixed
+Camera and recording specification; enforces a static, locked-off, constant-framerate shot.
+STYLE∗
+Fixed
+Rendering register; constrains output to a realistic scientific demonstration.
+SCOPE∗
+Fixed
+Content boundary; instructs the model that no new actions take place during this video.
+A.3 Avoiding Negations
+A core principle of the rewrite is to express all instructions in positive terms, motivated on three independent grounds.
+From the model perspective, it is a known phenomenon that text-based negations are poorly handled which likely extends to video-models given that it has been observed for LLMs [30, 31], vision–language models such as CLIP [32, 33], and text-to-image generative models [34] that they all exhibit systematic failures with negated instructions.
+For the human psyche, suppressing a concept reliably activates it, a phenomenon formalised as ironic process theory by Wegner et al. [45].
+Finally, positive framing is explicitly recommended in provider prompting guidelines.33
+3
+e.g. FLUX: https://docs.bfl.ml/guides/prompting_summary
+A.4 Camera Guidance
+Cinematographic consistency is particularly consequential for this benchmark: evaluation metrics penalise deviations in camera pose and motion between generated and ground-truth video. The original prompts specify only “Static shot with no camera movement”.
+Motamed et al. [1] themselves acknowledge that given this setup many models and especially Sora are still subject to camera drift. The importance of more thorough cinematographic specification becomes clear implicitly when reading instructions like “Static camera perspective, no zoom no pan no movement no dolly no rotation” in Wiedemer et al. [6, Figs. 10–26].
+Applying the positive-framing principle consistently, we formalise these findings into a single fixed CAM field: “Static locked-off single-shot with fixed frame throughout, filmed at constant framerate in real-time.” This replaces negation-based instructions with descriptive cinematographic language and is applied uniformly across all scenarios.
+Appendix B Artifact Cleaning and Dataset Modification
+We address each artifact type through a targeted removal strategy.
+Both strategies rely on manual annotation of artifact extent, encoded as {annotation} in the dataset, and employ frame freezing as the removal primitive which corresponds to holding pixel values constant in the affected region from a given timestamp onward.
+Freezing is preferred over alternatives such as masking or inpainting because it introduces no new visual information and avoids artificial boundaries that could themselves generate spurious metric activations.
+•
+Post-effect removal targets artifacts occurring after the physical effect has concluded. Frames are frozen beyond a manually annotated endpoint specified via {end_effect_frames}, eliminating all post-effect visual events regardless of their spatial location. This primarily addresses Non-deterministic artifacts in the temporal tail of the video.
+•
+Mid-effect removal targets artifacts occurring during the physical effect in regions that are spatially disjoint from it. Designated spatial regions are frozen from a manually annotated timestamp onward, specified via {freeze_areas}. This strategy handles both deterministic apparatus artifacts and incidental non-deterministic events that overlap temporally with the effect.
+We provide visual examples for representative artifact corrections and a dataset-wide overview of our applied changes in Figure 13.
+B.1 Qualitative Artifact Examples
+Figure 10: Exemplary changes: Non-deterministic artifacts, here mainly grabber-related regions. Each column shows the first frame, the original aggregated activation map, the verified aggregated activation map, and the last frame. The grabber tools glow bright in the original activation map. However, their movement is unrelated to the physical effect: the falling objects. By removing both post-effect artifacts after the objects landed and the mid-effect artifacts during the fall in a spatial region around the grabbers, the resulting activation map focuses more closely on the falling objects.
+Figure 11: Exemplary changes: Additional non-deterministic artifacts. Each column shows the
+first frame, the original aggregated activation map, the verified aggregated activation map, and the last frame. We use binary maps here because they better reveal smaller spatial changes and make more localized random effects easier to detect. The recording errors generate activations in the binary activation map. However, their movement is unrelated to the physical effect: the (a) rotating, (b) falling or (c) object being cut. By removing both post-effect artifacts after the physical phenomena and the mid-effect artifacts during the physical phenomena, the resulting activation map focuses more closely on the falling objects.
+Figure 12: Exemplary changes: Deterministic artifacts. Each column shows the first frame, the original aggregated activation map, the verified aggregated activation map, and the last frame. Note that we modified the improved prompt in these particular cases to stop the rotating base, once the effect has been set in motion. The rotators glow bright in the original activation map. However, their movement is unrelated to the physical effect: the observed physical phenomena. By removing the effect artifacts the resulting activation map focuses more closely on the falling objects.
+B.2 Dataset-Wide Modification Overview
+Figure 13: Modification Overview. Tiles: Each tile represents one take-1 video from the 198-video evaluation set. Red marks activity removed after the annotated effect end; blue marks activity retained in the verified evaluation; grey indicates videos whose physical effect continues throughout the full duration. The error icons mark videos, where this specific error is present in the original version.
+Appendix C Detailed Metric Definition
+C.1 Key improvements from the original to the verified Physics-IQ evaluation.
+Figure 14: Key improvements from the original to the verified Physics-IQ evaluation. (a) Overview of the Physics-IQ evaluation pipeline, where a generative model produces video continuations that are compared to a ground truth using three activation-based and one pixel-based metric, followed by aggregation into a final score. Light tile colors indicate corresponding elements of the same benchmark sample: one conditioning image and prompt, one generated continuation, and two repeated ground-truth recordings (GT1 and GT2) of the same experiment. GT1 is used as the reference continuation, while GT2 is used in combination with GT1 to estimate physical variation. (b) We propose three refinements to the original pipeline targeting: (1) prompt quality, (2) spurious metric activations (artifacts), and (3) metric aggregation. These improvements together sharpen the focus of the evaluation on physical understanding rather than confounding factors and also lead to a fine-grained understanding of the final score in which also all samples are weighted equally.
+C.2 Variables and Derived Maps
+The dataset consists of C×N=E⋅SC\times N=E\cdot S videos, where EE experiments are each captured with CC takes across SS viewing angles. Each video is a tensor V∈ℝH×W×TV\in\mathbb{R}^{H\times W\times T}, where H×WH\times W denotes spatial resolution and TT the number of frames.
+From each video, a binary spatiotemporal activation map AsourceST∈{0,1}H×W×TA_{\text{source}}^{\text{ST}}\in\{0,1\}^{H\times W\times T} is derived from the greyscale signal, encoding where and when motion or activation occurs (see [1, Algo. 2] for details). Two further representations are derived from this map for use in the metrics:
+•
+The spatial activation map AsourceSP∈{0,1}H×WA_{\text{source}}^{\text{SP}}\in\{0,1\}^{H\times W} captures where any activation occurred across the full video.
+•
+The weighted spatial activation map
+AsourceW​S=1T∑t=1TAsource;:,:,tST∈[0,1]H×WA_{\text{source}}^{WS}=\tfrac{1}{T}\sum_{t=1}^{T}A_{\text{source};\,:,\,:,\,t}^{\text{ST}}\in[0,1]^{H\times W}
+captures where and how much activation occurred, weighted by temporal frequency. Note that whether or not normalization is applied does not affect the resulting Weighted-Spatial-IoU score.
+C.3 Basic Metric Definitions
+Three IoU-based metrics are defined over the activation maps, and one pixel-level reconstruction metric over the raw video:
+Spatial-IoU
+=IoUSP​(A1SP,A2SP)=|A1SP∩A2SP||A1SP∪A2SP|∈[0,1]\displaystyle=\text{IoU}^{\text{SP}}(A_{1}^{\text{SP}},A_{2}^{\text{SP}})=\frac{\left|A_{1}^{\text{SP}}\cap A_{2}^{\text{SP}}\right|}{\left|A_{1}^{\text{SP}}\cup A_{2}^{\text{SP}}\right|}\in[0,1]
+(3)
+Spatiotemporal-IoU
+=IoUST(A1ST,A2ST)=∑t=1T1T|A1,:,:,tST∩A2,:,:,tST||A1,:,:,tST∪A2,:,:,tST|∈[0,1]\displaystyle=\text{IoU}^{\text{ST}}(A_{1}^{\text{ST}},A_{2}^{\text{ST}})=\sum_{t=1}^{T}\frac{1}{T}\frac{\left|A_{1,:,:,t}^{\text{ST}}\cap A_{2,:,:,t}^{\text{ST}}\right|}{\left|A_{1,:,:,t}^{\text{ST}}\cup A_{2,:,:,t}^{\text{ST}}\right|}\in[0,1]
+(4)
+Weighted-Spatial-IoU
+=IoUWS​(A1,A2)=∑i=1H​Wmin⁡(A1;iw,A2;iw)∑i=1H​Wmax⁡(A1;iw,A2;iw)∈[0,1]\displaystyle=\text{IoU}^{\text{WS}}(A_{1},A_{2})=\frac{\sum_{i=1}^{HW}\min(A_{1;i}^{w},\,A_{2;i}^{w})}{\sum_{i=1}^{HW}\max(A_{1;i}^{w},\,A_{2;i}^{w})}\in[0,1]
+(5)
+MSE​(V1,V2)\displaystyle\text{MSE}(V_{1},V_{2})
+=1H​W​T​‖V1−V2‖F∈[0,1]\displaystyle=\frac{1}{HWT}\|V_{1}-V_{2}\|_{F}\in[0,1]
+(6)
+where the MSE is computed as the mean over all frames of an experiment, with videos normalised to [0,1][0,1].
+The metric values rnMr^{M}_{n} for a single sample and the corresponding physical variation rnMr^{M}_{n} are defined as:
+vnMIoU\displaystyle v^{M_{\text{IoU}}}_{n}
+=IoUM​(AGT;nM,AGen;nM)\displaystyle=\text{IoU}^{M}(A_{\text{GT};n}^{M},\,A_{\text{Gen};n}^{M})
+(7)
+vnMSE\displaystyle v^{\text{MSE}}_{n}
+=MSE​(VGT;n,VGen;n)\displaystyle=\text{MSE}(V_{\text{GT};n},\,V_{\text{Gen};n})
+(8)
+rnMIoU\displaystyle r^{M_{\text{IoU}}}_{n}
+=IoUM​(AGT;nM,AGT2;nM)\displaystyle=\text{IoU}^{M}(A_{\text{GT};n}^{M},\,A_{\text{GT2};n}^{M})
+(9)
+rnMMSE\displaystyle r^{M_{\text{MSE}}}_{n}
+=MSE​(VGT;n,VGT2;n)\displaystyle=\text{MSE}(V_{\text{GT};n},\,V_{\text{GT2};n})
+(10)
+C.4 Original Physics-IQ Score Aggregation
+Each metric M∈{S​P,S​T,W​S,MSE}M\in\{SP,\,ST,\,WS,\,\text{MSE}\} is aggregated over the NN evaluation videos into a mean score μM\mu^{M} and a physical variation ceiling ϵM\epsilon^{M}. The ceiling is computed by comparing the two ground-truth takes of each experiment, quantifying the irreducible trial-to-trial variability of the physical phenomena.
+For the IoU metrics the subscores are defined as:
+μM\displaystyle\mu^{M}
+=1N​∑n=1NIoUM​(AGT;nM,AGen;nM)∈[0,1]\displaystyle=\frac{1}{N}\sum_{n=1}^{N}\text{IoU}^{M}(A_{\text{GT};n}^{M},\,A_{\text{Gen};n}^{M})\in[0,1]
+(11)
+ϵM\displaystyle\epsilon^{M}
+=1N​∑n=1NIoUM​(AGT;nM,AGT2;nM)∈[0,1]\displaystyle=\frac{1}{N}\sum_{n=1}^{N}\text{IoU}^{M}(A_{\text{GT};n}^{M},\,A_{\text{GT2};n}^{M})\in[0,1]
+(12)
+sM\displaystyle s^{M}
+=μMϵM∈ℝ+\displaystyle=\frac{\mu^{M}}{\epsilon^{M}}\in\mathbb{R}_{+}
+(13)
+For MSE, lower is better, so the ceiling is subtracted rather than used as a divisor:
+μMSE\displaystyle\mu^{\text{MSE}}
+=1N​∑n=1NMSE​(VGT;n,VGen;n)∈[0,1]\displaystyle=\frac{1}{N}\sum_{n=1}^{N}\text{MSE}(V_{\text{GT};n},\,V_{\text{Gen};n})\in[0,1]
+(14)
+ϵMSE\displaystyle\epsilon^{\text{MSE}}
+=1N​∑n=1NMSE​(VGT;n,VGT2;n)∈[0,1]\displaystyle=\frac{1}{N}\sum_{n=1}^{N}\text{MSE}(V_{\text{GT};n},\,V_{\text{GT2};n})\in[0,1]
+(15)
+sMSE\displaystyle s^{\text{MSE}}
+=μMSE−ϵMSE∈[−1,1]\displaystyle=\mu^{\text{MSE}}-\epsilon^{\text{MSE}}\in[-1,1]
+(16)
+C.5 Stable Physics-IQ Score
+For the original composite Physics-IQ score the three IoU sub-scores are averaged and the MSE penalty is subtracted to produce a raw composite score, which is then clipped to [0,1][0,1]:
+sPhysics-IQ=c[0,1]⁡(13​(sSP+sST+sWS)−sMSE)s_{\text{Physics-IQ}}=\operatorname{c}_{[0,1]}\!\left(\frac{1}{3}(s^{\text{SP}}+s^{\text{ST}}+s^{\text{WS}})-s^{\text{MSE}}\right)
+(17)
+where each subscore is normalised by the physical variation ceiling, representing the typical deviation between independent second takes of the same experiment.
+The structural flaw in Eq. 17 is that the scores for each metric, Spatial, Spatiotemporal and weighted spatial IoU (sSP,sST,sWS∈[0,∞)s^{\text{SP}},s^{\text{ST}},s^{\text{WS}}\in[0,\infty)), are unbounded: a single exceptional subscore can dominate the composite irrespective of performance on the remaining metrics, directly contradicting the design intent of Motamed et al. [1] that “no metric should be assessed in isolation.” By construction, a subscore of 11 for the positive metrics indicates that the generated videos match the ground truth as well as a second take would; scores above 11 indicate that estimated ceiling performance has been surpassed, which the outer c[0,1]\operatorname{c}_{[0,1]} does not prevent from inflating the average before aggregation.
+As Physics-IQ is designed to assess physical understanding relative to natural scene variability, not to reward performance beyond second-take realism. We therefore enforce a performance ceiling at the physical variation by clipping each subscore individually before aggregation resulting in the Physics-IQ stable composite score:
+sPhysics-IQ stable=c[0,1]⁡(13​(c[0,1]⁡(sSP)+c[0,1]⁡(sST)+c[0,1]⁡(sWS))−c[0,1]⁡(sMSE))s_{\text{Physics-IQ stable}}=\operatorname{c}_{[0,1]}\!\left(\frac{1}{3}\!\left(\operatorname{c}_{[0,1]}(s^{\text{SP}})+\operatorname{c}_{[0,1]}(s^{\text{ST}})+\operatorname{c}_{[0,1]}(s^{\text{WS}})\right)-\operatorname{c}_{[0,1]}(s^{\text{MSE}})\right)
+(18)
+The symmetry here is one of design intent rather than mathematical range.
+For sSP,sST,sWSs^{\text{SP}},~s^{\text{ST}},~s^{\text{WS}}: ≥1\geq 1 indicate better-than-ceiling performance and are clipped to 11.
+For sMSEs^{\text{MSE}}: ≤0\leq 0 indicate better-than-ceiling pixel similarity and are clipped to 00.
+The symmetry here is one of design intent rather than mathematical range.
+Per-metric clipping ensures that no individual subscore can contribute beyond its intended 13\frac{1}{3} share of the composite, while preserving full sensitivity in the practically relevant regime of below-ceiling performance.
+This correction is principled regardless of empirical impact; where it additionally affects model rankings, this reflects the degree to which the original formula was distorted by subscore dominance.44
+4
+At the time of writing the highest scores for the original Physics-IQ benchmark is at 62.6≈1003​(43.966.4+33.953.2+33.956.9)−(0.5−0.2)62.6\approx\tfrac{100}{3}(\tfrac{43.9}{66.4}+\tfrac{33.9}{53.2}+\tfrac{33.9}{56.9})-(0.5-0.2) [22]. Therefore video generative models are not close yet in any metric towards hitting the performance ceiling.
+C.6 Drawbacks of the Original Score
+•
+The score is not defined for a single sample but only over the entire dataset.
+⟶\longrightarrow
+This makes it unclear on which samples a model performs well and on which samples it does not perform well.
+•
+The mean aggregation for the physical variation leads to smaller values contributing less to the overall score.
+⟶\longrightarrow
+Samples that have a smaller physical variation and in theory also smaller scores contribute less to the overall score.
+•
+The original unclipped score could have an overflow for sub-score values greater than 1 (or smaller than 0 for MSE).
+⟶\longrightarrow
+A single very high score can dominate the Physics-IQ score.
+Figure 15: Visualization of the physical variance distribution rnMr^{M}_{n} per scenario obtained using the verified and the original ground truth. The results clearly indicate that the result is not gaussian distributed supporting the notion that the mean physical variance potentially downweighs the influence of samples with a low physical variance.
+C.7 Sample-Level Physics-IQ Verified Score
+We propose a principled physics-iq score operating on the sample level i∈{1,…,N}i\in\{1,...,N\} over the entire dataset.
+The aggregation of each score is performed using the
+arithmetic mean so that improvements across every single metric are clearly attributed in the per sample score.
+Additionally, we change the interpretation of the MSE which now captures how many times the generated MSE score is larger than that of the physical variation.
+snPhysics-IQ Verified=14​(c[0,1]​(rnMSEvnMSE)⏟snMSE verified+∑MIoU∈{SP, ST, WS}c[0,1]​(vnMIoUrnMIoU)⏟snMIoU verified)s^{\text{Physics-IQ Verified}}_{n}=\frac{1}{4}\left(\underbrace{c_{[0,1]}\left(\frac{r^{\text{MSE}}_{n}}{v^{\text{MSE}}_{n}}\right)}_{s^{\text{MSE verified}}_{n}}+\sum_{M_{\text{IoU}}\in\{\text{SP, ST, WS}\}}\underbrace{c_{[0,1]}\left(\frac{v^{M_{\text{IoU}}}_{n}}{r^{M_{\text{IoU}}}_{n}}\right)}_{s^{M_{\text{IoU verified}}}_{n}}\right)
+(19)
+The final Physics-IQ Verified score is the arithmetic mean across
+all samples:
+sPhysics-IQ Verified=1N​∑n=1NsnPhysics-IQ Verifieds^{\text{Physics-IQ Verified}}=\frac{1}{N}\sum_{n=1}^{N}s^{\text{Physics-IQ Verified}}_{n}.
+The subscores for each metric sM​ verifieds^{M\text{ verified}} over the entire dataset for our verified scores are obtained by summing over all samples in an identical fashion.
+Appendix D Experimental Setup
+D.1 Evaluated Models
+We provide details with respect to our evaluated models in Table 2.
+Table 2: Generation settings for the evaluated image-to-video models. All models use text conditioning and a single conditioning frame. Seed control indicates whether a seed can be configured for a given model. Price via leading API providers or estimated via gpu market rate (May 2026). n.d. denotes values not publicly disclosed by the model provider.
+Model
+Text
+v2v
+i2v
+Size
+FPS
+Resolution
+Seed Control
+Price
+Grok Imagine Video
+✓\checkmark
+×\times
+✓\checkmark
+n.d.
+24
+1280×\times720
+×\times
+$0.352
+HunyuanV-1.5
+✓\checkmark
+×\times
+✓\checkmark
+8.3B
+24
+848×\times480
+✓\checkmark
+$0.400
+P-Video
+✓\checkmark
+×\times
+✓\checkmark
+n.d.
+24
+1280×\times704
+✓\checkmark
+$0.100
+Sora-2
+✓\checkmark
+×\times
+✓\checkmark
+n.d.
+30
+1280×\times720
+×\times
+$0.800
+Wan 2.2
+✓\checkmark
+×\times
+✓\checkmark
+14B
+16
+1280×\times720
+✓\checkmark
+$0.110
+Cosmos3-Nano
+✓\checkmark
+×\times
+✓\checkmark
+16B
+24
+1280×\times720
+✓\checkmark
+$0.333
+For Cosmos3-Nano, we hand both op and bpp prompts directly to the VGM without preprocessing them using a LLM or VLM.
+This decision is motivated by our aim to accurately capture the influence of the prompts, additionally the official i2v leaderboard score of Cosmos3 makes use of prompts generated using PhyT2V [46] which does not adhere to their proposed prompting structure55
+5
+recommendation for upsampling Cosmos3 Nano, uploaded i2v prompts for official submission. Cosmos3-Nano bpp with Opus 4.8 upsampling improves over Cosmos3-Nano bpp without upsampling by ~1 Physics-IQ verified score point in our separate experiments.
+Appendix E Additional Results
+This section reports the full quantitative results underlying Section 4.
+We present results for both the Physics-IQ Original Score and the Physics-IQ Verified Score in Table 3 and 4.
+Table 5 and 6 provide additional Sora 2 sanity checks across evaluation dates and generation settings.
+Figure 16, 17, and 18 show the bootstrap ranking analysis used to assess ranking stability.
+E.1 Main Results Overview
+Table 3: Main Results Overview (Physics-IQ Original). Overview of our main results. Each evaluated video-model generates four sets of videos using the original prompts (op) and the best-practice templated prompts (bpp).
+Each of these is evaluated twice, once using the original evaluation and once using the verified evaluation where artifacts are removed. All
+scores are multiplied by 100 and reported as points.
+Visualized data: μ±σSTD\mu\pm\sigma_{\text{STD}} over 44 runs.
+Phys-IQ orig.
+SP orig.
+ST orig.
+WS orig.
+MSE orig.
+Model
+Ground Truth
+Prompt
+Cosmos3-N
+original
+bpp
+27.8±2.227.8\pm 2.2
+40.8±1.840.8\pm 1.8
+19.7±3.219.7\pm 3.2
+25.1±1.525.1\pm 1.5
+0.8±0.10.8\pm 0.1
+op
+21.7±1.921.7\pm 1.9
+33.7±1.733.7\pm 1.7
+13.5±2.713.5\pm 2.7
+21.4±1.221.4\pm 1.2
+1.2±0.41.2\pm 0.4
+verified
+bpp
+26.2±2.226.2\pm 2.2
+39.8±2.139.8\pm 2.1
+17.8±3.117.8\pm 3.1
+23.2±1.823.2\pm 1.8
+0.8±0.10.8\pm 0.1
+op
+19.7±1.919.7\pm 1.9
+32.1±1.632.1\pm 1.6
+11.9±2.511.9\pm 2.5
+18.7±1.418.7\pm 1.4
+1.2±0.41.2\pm 0.4
+Grok Video
+original
+bpp
+34.8±0.834.8\pm 0.8
+53.1±1.053.1\pm 1.0
+15.6±0.515.6\pm 0.5
+37.5±0.937.5\pm 0.9
+0.6±0.00.6\pm 0.0
+op
+32.9±0.432.9\pm 0.4
+50.1±0.350.1\pm 0.3
+14.1±1.014.1\pm 1.0
+36.2±0.336.2\pm 0.3
+0.6±0.00.6\pm 0.0
+verified
+bpp
+33.0±0.833.0\pm 0.8
+52.2±0.952.2\pm 0.9
+14.3±0.714.3\pm 0.7
+34.2±0.934.2\pm 0.9
+0.6±0.00.6\pm 0.0
+op
+30.6±0.730.6\pm 0.7
+48.8±0.448.8\pm 0.4
+12.2±1.012.2\pm 1.0
+32.8±0.732.8\pm 0.7
+0.6±0.00.6\pm 0.0
+HunyuanV-1.5
+original
+bpp
+32.1±1.332.1\pm 1.3
+45.4±1.745.4\pm 1.7
+24.2±1.724.2\pm 1.7
+28.3±1.328.3\pm 1.3
+0.6±0.00.6\pm 0.0
+op
+29.7±1.029.7\pm 1.0
+41.6±1.141.6\pm 1.1
+23.5±1.223.5\pm 1.2
+25.9±0.825.9\pm 0.8
+0.6±0.00.6\pm 0.0
+verified
+bpp
+31.8±1.231.8\pm 1.2
+45.6±1.945.6\pm 1.9
+24.1±1.324.1\pm 1.3
+27.5±1.427.5\pm 1.4
+0.6±0.00.6\pm 0.0
+op
+28.9±0.828.9\pm 0.8
+41.0±0.941.0\pm 0.9
+22.8±1.122.8\pm 1.1
+24.5±0.924.5\pm 0.9
+0.6±0.00.6\pm 0.0
+P-Video
+original
+bpp
+23.7±1.823.7\pm 1.8
+39.7±2.239.7\pm 2.2
+11.1±2.311.1\pm 2.3
+23.9±1.623.9\pm 1.6
+1.2±0.11.2\pm 0.1
+op
+22.5±2.022.5\pm 2.0
+36.6±1.936.6\pm 1.9
+11.9±2.811.9\pm 2.8
+22.7±1.422.7\pm 1.4
+1.3±0.21.3\pm 0.2
+verified
+bpp
+22.0±2.122.0\pm 2.1
+38.2±2.238.2\pm 2.2
+10.4±2.910.4\pm 2.9
+20.9±1.720.9\pm 1.7
+1.2±0.11.2\pm 0.1
+op
+20.6±2.120.6\pm 2.1
+35.2±1.835.2\pm 1.8
+10.8±3.110.8\pm 3.1
+19.6±1.419.6\pm 1.4
+1.3±0.21.3\pm 0.2
+Sora 2
+original
+bpp
+25.3±0.825.3\pm 0.8
+36.5±0.236.5\pm 0.2
+22.5±2.122.5\pm 2.1
+24.3±0.624.3\pm 0.6
+2.5±0.12.5\pm 0.1
+op
+12.7±0.812.7\pm 0.8
+23.9±0.923.9\pm 0.9
+12.0±1.312.0\pm 1.3
+15.2±0.515.2\pm 0.5
+4.3±0.14.3\pm 0.1
+verified
+bpp
+25.3±0.925.3\pm 0.9
+35.6±0.335.6\pm 0.3
+24.6±2.824.6\pm 2.8
+23.4±0.723.4\pm 0.7
+2.5±0.12.5\pm 0.1
+op
+12.4±0.912.4\pm 0.9
+23.2±1.023.2\pm 1.0
+12.5±1.412.5\pm 1.4
+14.7±0.514.7\pm 0.5
+4.4±0.14.4\pm 0.1
+Wan2.2
+original
+bpp
+33.5±0.933.5\pm 0.9
+51.9±0.951.9\pm 0.9
+17.0±0.817.0\pm 0.8
+33.5±1.033.5\pm 1.0
+0.6±0.00.6\pm 0.0
+op
+35.4±1.235.4\pm 1.2
+54.9±1.154.9\pm 1.1
+17.1±1.517.1\pm 1.5
+35.7±1.435.7\pm 1.4
+0.5±0.00.5\pm 0.0
+verified
+bpp
+29.3±0.829.3\pm 0.8
+49.8±1.149.8\pm 1.1
+12.9±0.612.9\pm 0.6
+26.9±0.826.9\pm 0.8
+0.6±0.00.6\pm 0.0
+op
+31.1±1.231.1\pm 1.2
+52.6±1.152.6\pm 1.1
+13.3±1.413.3\pm 1.4
+28.9±1.428.9\pm 1.4
+0.5±0.00.5\pm 0.0
+Table 4: Main Results Overview (Physics-IQ Verified). Overview of our main results. Each evaluated video-model generates four sets of videos using the original prompts (op) and the best-practice templated prompts (bpp).
+Each of these is evaluated twice, once using the original evaluation and once using the verified evaluation where artifacts are removed. All
+scores are multiplied by 100 and reported as points.
+Visualized data: μ±σSTD\mu\pm\sigma_{\text{STD}} over 44 runs.
+Phys-IQ Verified
+SP verified
+ST verified
+WS verified
+MSE verified
+Model
+Ground Truth
+Prompt
+Cosmos3-N
+original
+bpp
+31.2±2.531.2\pm 2.5
+41.6±2.241.6\pm 2.2
+25.7±3.825.7\pm 3.8
+27.0±2.327.0\pm 2.3
+30.6±1.930.6\pm 1.9
+op
+25.8±1.725.8\pm 1.7
+35.1±2.035.1\pm 2.0
+21.0±2.421.0\pm 2.4
+24.0±1.324.0\pm 1.3
+23.1±2.123.1\pm 2.1
+verified
+bpp
+29.1±2.429.1\pm 2.4
+40.4±2.340.4\pm 2.3
+22.0±3.722.0\pm 3.7
+24.6±2.424.6\pm 2.4
+29.5±1.729.5\pm 1.7
+op
+23.3±1.623.3\pm 1.6
+33.1±2.033.1\pm 2.0
+17.0±2.317.0\pm 2.3
+20.5±1.520.5\pm 1.5
+22.5±2.022.5\pm 2.0
+Grok Video
+original
+bpp
+37.3±0.637.3\pm 0.6
+53.4±1.053.4\pm 1.0
+25.8±0.625.8\pm 0.6
+39.2±1.139.2\pm 1.1
+30.8±0.430.8\pm 0.4
+op
+35.2±0.435.2\pm 0.4
+50.9±0.650.9\pm 0.6
+23.0±0.623.0\pm 0.6
+37.4±0.337.4\pm 0.3
+29.4±0.529.4\pm 0.5
+verified
+bpp
+34.8±0.634.8\pm 0.6
+52.7±0.952.7\pm 0.9
+21.4±0.621.4\pm 0.6
+35.7±1.035.7\pm 1.0
+29.6±0.429.6\pm 0.4
+op
+32.7±0.432.7\pm 0.4
+49.8±0.749.8\pm 0.7
+18.8±0.618.8\pm 0.6
+34.0±0.234.0\pm 0.2
+28.2±0.428.2\pm 0.4
+HunyuanV-1.5
+original
+bpp
+34.7±0.934.7\pm 0.9
+47.5±1.147.5\pm 1.1
+29.0±1.429.0\pm 1.4
+31.5±0.631.5\pm 0.6
+30.7±0.930.7\pm 0.9
+op
+33.3±0.933.3\pm 0.9
+44.3±1.244.3\pm 1.2
+28.0±0.828.0\pm 0.8
+29.6±1.329.6\pm 1.3
+31.2±0.531.2\pm 0.5
+verified
+bpp
+33.4±0.833.4\pm 0.8
+47.1±1.247.1\pm 1.2
+26.9±1.026.9\pm 1.0
+29.7±0.629.7\pm 0.6
+30.0±1.030.0\pm 1.0
+op
+31.7±0.931.7\pm 0.9
+43.5±1.143.5\pm 1.1
+25.4±1.025.4\pm 1.0
+27.4±1.127.4\pm 1.1
+30.4±0.630.4\pm 0.6
+P-Video
+original
+bpp
+27.6±1.827.6\pm 1.8
+40.1±2.040.1\pm 2.0
+19.9±2.219.9\pm 2.2
+26.3±1.826.3\pm 1.8
+24.3±1.324.3\pm 1.3
+op
+26.4±1.726.4\pm 1.7
+37.0±1.637.0\pm 1.6
+20.6±2.520.6\pm 2.5
+24.9±1.424.9\pm 1.4
+23.0±2.123.0\pm 2.1
+verified
+bpp
+25.3±1.825.3\pm 1.8
+38.6±2.238.6\pm 2.2
+16.4±2.416.4\pm 2.4
+22.9±1.822.9\pm 1.8
+23.3±1.123.3\pm 1.1
+op
+23.8±1.723.8\pm 1.7
+35.5±1.635.5\pm 1.6
+16.2±2.916.2\pm 2.9
+21.4±1.321.4\pm 1.3
+22.2±2.022.2\pm 2.0
+Sora 2
+original
+bpp
+27.3±0.827.3\pm 0.8
+38.2±0.838.2\pm 0.8
+28.0±1.628.0\pm 1.6
+27.9±0.927.9\pm 0.9
+15.0±0.615.0\pm 0.6
+op
+16.7±0.816.7\pm 0.8
+24.7±1.024.7\pm 1.0
+18.5±1.218.5\pm 1.2
+16.3±0.516.3\pm 0.5
+7.4±0.77.4\pm 0.7
+verified
+bpp
+26.5±0.826.5\pm 0.8
+37.3±0.637.3\pm 0.6
+27.0±2.227.0\pm 2.2
+26.9±0.726.9\pm 0.7
+14.8±0.614.8\pm 0.6
+op
+15.7±0.715.7\pm 0.7
+23.6±1.023.6\pm 1.0
+16.5±1.016.5\pm 1.0
+15.4±0.515.4\pm 0.5
+7.4±0.67.4\pm 0.6
+Wan2.2
+original
+bpp
+36.6±0.636.6\pm 0.6
+53.2±0.753.2\pm 0.7
+28.2±0.728.2\pm 0.7
+35.3±0.635.3\pm 0.6
+29.7±0.429.7\pm 0.4
+op
+39.4±0.639.4\pm 0.6
+56.3±0.956.3\pm 0.9
+29.0±0.929.0\pm 0.9
+39.1±0.739.1\pm 0.7
+33.1±0.333.1\pm 0.3
+verified
+bpp
+32.2±0.632.2\pm 0.6
+51.1±1.051.1\pm 1.0
+20.5±0.720.5\pm 0.7
+28.5±0.728.5\pm 0.7
+28.9±0.428.9\pm 0.4
+op
+34.8±0.734.8\pm 0.7
+54.3±0.954.3\pm 0.9
+21.2±1.121.2\pm 1.1
+31.8±0.731.8\pm 0.7
+31.9±0.231.9\pm 0.2
+E.2 Sora-2 Temporal Comparison
+Table 5: Ensuring that Sora 2 model performance is properly assessed (Physics-IQ Original). We obtained one run in October 2025 Sora 2 (10-25) close to the original Sora 2 release which shows the highest scores, the values reported in our main paper and an additional sanity check to ensure that our generations are a valid assessment of the performance of Sora in April 2026. All scores are multiplied by 100 and reported as points. Note: For the single October run, standard deviations cannot be computed because multiple runs are required.
+Phys-IQ orig.
+SP orig.
+ST orig.
+weighted SP orig.
+MSE orig.
+Model
+Ground Truth
+Prompt
+Sora 2
+original
+bpp
+25.3±0.825.3\pm 0.8
+36.5±0.236.5\pm 0.2
+22.5±2.122.5\pm 2.1
+24.3±0.624.3\pm 0.6
+2.5±0.12.5\pm 0.1
+op
+12.7±0.812.7\pm 0.8
+23.9±0.923.9\pm 0.9
+12.0±1.312.0\pm 1.3
+15.2±0.515.2\pm 0.5
+4.3±0.14.3\pm 0.1
+verified
+bpp
+25.3±0.925.3\pm 0.9
+35.6±0.335.6\pm 0.3
+24.6±2.824.6\pm 2.8
+23.4±0.723.4\pm 0.7
+2.5±0.12.5\pm 0.1
+op
+12.4±0.912.4\pm 0.9
+23.2±1.023.2\pm 1.0
+12.5±1.412.5\pm 1.4
+14.7±0.514.7\pm 0.5
+4.4±0.14.4\pm 0.1
+Sora 2 (12-25)
+original
+bpp
+24.724.7
+38.538.5
+17.517.5
+25.925.9
+2.62.6
+op
+13.513.5
+27.027.0
+8.98.9
+17.217.2
+4.24.2
+verified
+bpp
+24.424.4
+37.537.5
+18.918.9
+24.924.9
+2.72.7
+op
+12.812.8
+26.126.1
+8.68.6
+16.316.3
+4.24.2
+Sora 2 (10-25)
+original
+op
+42.842.8
+55.555.5
+33.133.1
+41.441.4
+0.50.5
+verified
+op
+43.643.6
+56.456.4
+33.533.5
+42.742.7
+0.50.5
+Table 6: Ensuring that Sora 2 model performance is properly assessed (Physics-IQ Verified). We obtained one run in October 2025 Sora 2 (10-25) close to the original Sora 2 release which shows the highest scores, the values reported in our main paper and an additional sanity check to ensure that our generations are a valid assessment of the performance of Sora in April 2026. All scores are multiplied by 100 and reported as points. Note: For the single October run, standard deviations cannot be computed because multiple runs are required.
+Phys-IQ Verified
+SP verified
+ST verified
+WS verified
+MSE verified
+Model
+Ground Truth
+Prompt
+Sora 2
+original
+bpp
+27.3±0.827.3\pm 0.8
+38.2±0.838.2\pm 0.8
+28.0±1.628.0\pm 1.6
+27.9±0.927.9\pm 0.9
+15.0±0.615.0\pm 0.6
+op
+16.7±0.816.7\pm 0.8
+24.7±1.024.7\pm 1.0
+18.5±1.218.5\pm 1.2
+16.3±0.516.3\pm 0.5
+7.4±0.77.4\pm 0.7
+verified
+bpp
+26.5±0.826.5\pm 0.8
+37.3±0.637.3\pm 0.6
+27.0±2.227.0\pm 2.2
+26.9±0.726.9\pm 0.7
+14.8±0.614.8\pm 0.6
+op
+15.7±0.715.7\pm 0.7
+23.6±1.023.6\pm 1.0
+16.5±1.016.5\pm 1.0
+15.4±0.515.4\pm 0.5
+7.4±0.67.4\pm 0.6
+Sora 2 (12-25)
+original
+bpp
+26.526.5
+41.141.1
+22.322.3
+29.629.6
+13.213.2
+op
+17.117.1
+27.827.8
+14.814.8
+18.518.5
+7.67.6
+verified
+bpp
+25.825.8
+40.140.1
+21.721.7
+28.628.6
+12.812.8
+op
+16.016.0
+26.526.5
+12.912.9
+17.317.3
+7.57.5
+Sora 2 (10-25)
+original
+op
+41.141.1
+55.455.4
+37.137.1
+44.144.1
+27.927.9
+verified
+op
+40.640.6
+56.056.0
+34.834.8
+44.344.3
+27.327.3
+E.3 Bootstrap Ranking Analysis
+(a)
+(b)
+Figure 16: Original vs. Verified Evaluation–Ranking comparison using bootstrapping. (a) Visualization using a scatter plot, where large dots indicate the mean rank, while the smaller faint dots indicate the frequency with stronger color indicating more frequent ranks. Both the mean Spearman-ρ\rho and Kendall-τ\tau signal meaningful ranking differences.
+(b) Distributional assessment of correlation coefficients across evaluations and within. The verified and original correlation τ,ρ≈1\tau,\rho\approx 1 indicate stable ranking within each evaluation and that the difference between both evaluations is meaningful and also outside 95% CI intervals.
+Figure 17: Comparison of Physics-IQ scores in their original and our proposed form.
+(a) Side-by-side comparison of original and verified Physics-IQ scores for each model. All models have higher scores.
+T-denotes the standard deviations across four different runs.
+(b) Ranking bump plot showing no differences in ranking.
+(c) Bootstrap analysis ranking scatter plot. Large dots indicate the mean rank, while the smaller faint dots indicate the frequency with stronger color indicating more frequent ranks. Rankings are almost perfectly aligned.
+(a)
+Figure 18: Ranking comparison using bootstrapping of Physics-IQ scores in their original and our proposed form. (a)
+Distributional assessment of correlation coefficients across evaluations and within. Rankings match almost perfect.
+Appendix F Related Works
+Video generation evaluation beyond perceptual realism.
+Early evaluation of video generative models (VGMs) largely focused on perceptual quality, distributional similarity, and semantic alignment, using metrics such as Fréchet Video Distance (FVD) [8] or broad evaluation suites. More recent benchmarks decompose video quality into more fine-grained axes: VBench [47] and VBench++ [48] evaluate dimensions such as motion smoothness, temporal flickering, spatial consistency, subject identity, and prompt alignment, while EvalCrafter [49] assesses visual, content, and motion quality across a diverse prompt set. VBench-2.0 [50] further extends this line toward intrinsic faithfulness, including dimensions related to commonsense and physical plausibility. These benchmarks are important for measuring whether videos are visually coherent and semantically aligned, but they do not directly test whether a generated continuation follows the causal physical dynamics of a real experiment. This distinction motivates a separate line of work on physical understanding in VGMs.
+Synthetic and simulator-based physical reasoning benchmarks.
+Before the recent focus on VGMs, physical reasoning was often studied in synthetic or simulated environments. PHYRE [19] introduced a 2D physical reasoning benchmark in which agents solve classical mechanics puzzles by interacting with a simulated world. Physion [11] evaluates whether models can predict the future evolution of physical scenes, while Physion++ [12] extends this setting to scenarios requiring online inference of latent physical properties. Other synthetic benchmarks, including IntPhys [14], CoPhy [15], CLEVRER [16], CRAFT [13], and ESPRIT [17], similarly test intuitive physics, causal reasoning, or counterfactual prediction under controlled conditions. These benchmarks provide strong experimental control and often allow large scale testing. The largest benchmark to date comprises over 10 million synthetic clips generated from 200 curated tasks, a large share of which target physical reasoning, while others cover non-physical reasoning tasks such as Sudoku [10]. However, they differ from the current VGM setting because the data are typically rendered or simulated rather than recorded from real-world camera videos. Thus, they do not fully capture the visual ambiguity, apparatus effects, lighting conditions, and recording artifacts that arise when evaluating modern video generators on real physical experiments, and ultimately define the sim-to-real gap.
+Physical reasoning benchmarks for video generative models.
+Recent work has adapted physical reasoning evaluation to the VGM setting. One family relies on human or vision-language-model judgments. VideoPhy [28] evaluates whether generated videos obey physical commonsense in everyday material interactions, while PhyGenBench [29] curates prompts covering multiple physical laws and uses a hierarchical evaluation protocol. These benchmarks are scalable and cover many physical concepts, but their judgments are primarily categorical: they can identify that a generation violates a physical expectation, but they do not necessarily quantify how strongly or where the violation occurs.
+A second family uses motion-, mask-, or trajectory-based proxies. VAMP [51] proposes visual appearance and motion-plausibility metrics based on quantities such as acceleration and velocity variance. Kang et al. [18] evaluate video generation from a physical-law perspective in synthetic environments, studying whether scaling improves the ability of VGMs to model classical mechanics. These approaches move beyond pure perceptual realism, but they either remain tied to synthetic environments or use proxy motion statistics rather than real-world reference experiments.
+The third family grounds evaluation in controlled physical settings: Morpheus [52] introduces physics-informed neural networks (PINNs) to assess whether generated trajectories conform to governing equations and conserved physical invariants, such as total energy and angular momentum, derived from real laboratory experiments. This provides a complementary law-based perspective to Physics-IQ. However, Morpheus is limited to object-centric phenomena for which reliable trajectories can be extracted and for which the relevant dynamics can be expressed through low-dimensional state variables. As a result, many physical effects covered by Physics-IQ, such as drops falling into water, fluid motion, splashes, diffuse material changes, or phenomena where the relevant signal is not a single object trajectory, are not naturally captured by Morpheus-style trajectory metrics.
+Physics-IQ.
+Physics-IQ [1] is the most direct predecessor of our work. It introduces a dataset of 396 real-world videos spanning five physical domains: fluid dynamics, optics, solid mechanics, magnetism, and thermodynamics. The benchmark adopts a prediction-from-context paradigm: models are conditioned on a starting image or video clip and must generate the physical continuation of the scene. Physical understanding is evaluated through pixel-level comparison between generated and ground-truth continuations using Spatial IoU, Spatiotemporal IoU, and Mean Squared Error (MSE), aggregated into a composite Physics-IQ score normalized by the natural variance observed across real-world reference videos. Evaluations of Sora, Runway, Pika, Lumiere, Stable Video Diffusion, and VideoPoet reveal that physical understanding is severely limited across all tested models, and that visual realism is largely independent of physical accuracy [1] . Physics-IQ established an important empirical foundation and a reproducible evaluation pipeline. Nonetheless, several limitations remain. Mask-based overlap metrics are bounded by the quality of segmentation and may conflate spatial proximity with physical correctness. They also presuppose that the reference trajectory represents the uniquely correct physical outcome, which can yield false negatives when a generated video is physically plausible but explores a different, yet valid, realization of the scene. The benchmark does not assess whether conserved quantities such as energy or momentum are preserved in generated sequences, and the set of models evaluated has been substantially superseded by newer architectures.
+Adoption of Physics-IQ as an benchmark and development target.
+Physics-IQ has rapidly become more than a standalone benchmark. It has been used as an evaluation protocol for recent video generation systems and physics-aware model development. MAGI-1 [23] reports Physics-IQ results to assess physical continuation quality in autoregressive video generation. Yuan et al. [21, 22] use Physics-IQ to evaluate whether VJEPA-2-based reward signals and inference-time alignment can improve the physical plausibility of generated videos. The ICCV 2025 Physics-IQ Challenge further institutionalized the benchmark as a shared evaluation target, with follow-up methods such as VLM-guided iterative self-refinement [26] directly optimizing performance on the Physics-IQ task. Additional recent model papers, including Sora 2[24], also report Physics-IQ scores when claiming improvements in physically consistent video generation [23, 24, 25, 26, 27].
+This adoption strengthens the motivation for our audit. Once a benchmark becomes a standard reporting protocol and an optimization target, measurement errors can propagate into model-development decisions. Prompt ambiguities, spurious ground-truth activations, and aggregation artifacts no longer only affect one benchmark paper; they can shape which systems appear more physically capable and which design choices are rewarded. Physics-IQ Verified addresses this issue by preserving the real-world continuation setting of Physics-IQ while improving prompt quality, cleaning artifact-driven activations, and introducing a sample-level aggregation scheme that makes benchmark outcomes more traceable and reliable.
+NeurIPS Paper Checklist
+1.
+Claims
+Question: Do the main claims made in the abstract and introduction accurately reflect the paper’s contributions and scope?
+Answer: [Yes]
+Justification: The abstract and introduction state that the paper audits Physics-IQ and proposes three refinements: prompt improvements, artifact cleaning, and sample-level score aggregation. The claims are supported by dataset statistics and experiments on six image-to-video models.
+Guidelines:
+•
+The answer [N/A] means that the abstract and introduction do not include the claims made in the paper.
+•
+The abstract and/or introduction should clearly state the claims made, including the contributions made in the paper and important assumptions and limitations. A [No] or [N/A] answer to this question will not be perceived well by the reviewers.
+•
+The claims made should match theoretical and experimental results, and reflect how much the results can be expected to generalize to other settings.
+•
+It is fine to include aspirational goals as motivation as long as it is clear that these goals are not attained by the paper.
+2.
+Limitations
+Question: Does the paper discuss the limitations of the work performed by the authors?
+Answer: [Yes]
+Justification: We discuss limitations related to the benchmark scope, the use of a fixed set of 198 evaluation videos, dependence on manual artifact annotations, and evaluation on six image-to-video models. We also note that physically plausible but different continuations may still be penalized by reference-based evaluation.
+Guidelines:
+•
+The answer [N/A] means that the paper has no limitation while the answer [No] means that the paper has limitations, but those are not discussed in the paper.
+•
+The authors are encouraged to create a separate “Limitations” section in their paper.
+•
+The paper should point out any strong assumptions and how robust the results are to violations of these assumptions (e.g., independence assumptions, noiseless settings, model well-specification, asymptotic approximations only holding locally). The authors should reflect on how these assumptions might be violated in practice and what the implications would be.
+•
+The authors should reflect on the scope of the claims made, e.g., if the approach was only tested on a few datasets or with a few runs. In general, empirical results often depend on implicit assumptions, which should be articulated.
+•
+The authors should reflect on the factors that influence the performance of the approach. For example, a facial recognition algorithm may perform poorly when image resolution is low or images are taken in low lighting. Or a speech-to-text system might not be used reliably to provide closed captions for online lectures because it fails to handle technical jargon.
+•
+The authors should discuss the computational efficiency of the proposed algorithms and how they scale with dataset size.
+•
+If applicable, the authors should discuss possible limitations of their approach to address problems of privacy and fairness.
+•
+While the authors might fear that complete honesty about limitations might be used by reviewers as grounds for rejection, a worse outcome might be that reviewers discover limitations that aren’t acknowledged in the paper. The authors should use their best judgment and recognize that individual actions in favor of transparency play an important role in developing norms that preserve the integrity of the community. Reviewers will be specifically instructed to not penalize honesty concerning limitations.
+3.
+Theory assumptions and proofs
+Question: For each theoretical result, does the paper provide the full set of assumptions and a complete (and correct) proof?
+Answer: [N/A]
+Justification: The paper does not introduce theoretical results or formal theorems. The mathematical content consists of metric and score definitions, which are provided in the main text and Appendix C.
+Guidelines:
+•
+The answer [N/A] means that the paper does not include theoretical results.
+•
+All the theorems, formulas, and proofs in the paper should be numbered and cross-referenced.
+•
+All assumptions should be clearly stated or referenced in the statement of any theorems.
+•
+The proofs can either appear in the main paper or the supplemental material, but if they appear in the supplemental material, the authors are encouraged to provide a short proof sketch to provide intuition.
+•
+Inversely, any informal proof provided in the core of the paper should be complemented by formal proofs provided in appendix or supplemental material.
+•
+Theorems and Lemmas that the proof relies upon should be properly referenced.
+4.
+Experimental result reproducibility
+Question: Does the paper fully disclose all the information needed to reproduce the main experimental results of the paper to the extent that it affects the main claims and/or conclusions of the paper (regardless of whether the code and data are provided or not)?
+Answer: [Yes]
+Justification: The paper describes the dataset, evaluated models, prompt settings, generation protocol, evaluation variants, and statistical analysis needed to reproduce the main claims. Additional metric definitions and result tables are provided in the appendix.
+Guidelines:
+•
+The answer [N/A] means that the paper does not include experiments.
+•
+If the paper includes experiments, a [No] answer to this question will not be perceived well by the reviewers: Making the paper reproducible is important, regardless of whether the code and data are provided or not.
+•
+If the contribution is a dataset and/or model, the authors should describe the steps taken to make their results reproducible or verifiable.
+•
+Depending on the contribution, reproducibility can be accomplished in various ways. For example, if the contribution is a novel architecture, describing the architecture fully might suffice, or if the contribution is a specific model and empirical evaluation, it may be necessary to either make it possible for others to replicate the model with the same dataset, or provide access to the model. In general. releasing code and data is often one good way to accomplish this, but reproducibility can also be provided via detailed instructions for how to replicate the results, access to a hosted model (e.g., in the case of a large language model), releasing of a model checkpoint, or other means that are appropriate to the research performed.
+•
+While NeurIPS does not require releasing code, the conference does require all submissions to provide some reasonable avenue for reproducibility, which may depend on the nature of the contribution. For example
+(a)
+If the contribution is primarily a new algorithm, the paper should make it clear how to reproduce that algorithm.
+(b)
+If the contribution is primarily a new model architecture, the paper should describe the architecture clearly and fully.
+(c)
+If the contribution is a new model (e.g., a large language model), then there should either be a way to access this model for reproducing the results or a way to reproduce the model (e.g., with an open-source dataset or instructions for how to construct the dataset).
+(d)
+We recognize that reproducibility may be tricky in some cases, in which case authors are welcome to describe the particular way they provide for reproducibility. In the case of closed-source models, it may be that access to the model is limited in some way (e.g., to registered users), but it should be possible for other researchers to have some path to reproducing or verifying the results.
+5.
+Open access to data and code
+Question: Does the paper provide open access to the data and code, with sufficient instructions to faithfully reproduce the main experimental results, as described in supplemental material?
+Answer: [Yes]
+Justification: We will release the verified prompts, artifact annotations, evaluation code, and instructions for reproducing the benchmark results. The release will include anonymized access during review and full public access prior to publication (most likely within 30 days).
+Guidelines:
+•
+The answer [N/A] means that paper does not include experiments requiring code.
+•
+Please see the NeurIPS code and data submission guidelines (https://neurips.cc/public/guides/CodeSubmissionPolicy) for more details.
+•
+While we encourage the release of code and data, we understand that this might not be possible, so [No] is an acceptable answer. Papers cannot be rejected simply for not including code, unless this is central to the contribution (e.g., for a new open-source benchmark).
+•
+The instructions should contain the exact command and environment needed to run to reproduce the results. See the NeurIPS code and data submission guidelines (https://neurips.cc/public/guides/CodeSubmissionPolicy) for more details.
+•
+The authors should provide instructions on data access and preparation, including how to access the raw data, preprocessed data, intermediate data, and generated data, etc.
+•
+The authors should provide scripts to reproduce all experimental results for the new proposed method and baselines. If only a subset of experiments are reproducible, they should state which ones are omitted from the script and why.
+•
+At submission time, to preserve anonymity, the authors should release anonymized versions (if applicable).
+•
+Providing as much information as possible in supplemental material (appended to the paper) is recommended, but including URLs to data and code is permitted.
+6.
+Experimental setting/details
+Question: Does the paper specify all the training and test details (e.g., data splits, hyperparameters, how they were chosen, type of optimizer) necessary to understand the results?
+Answer: [Yes]
+Justification: The experimental setup specifies the evaluated models, number of runs, prompt conditions, ground-truth variants, scoring variants, and evaluation design. Additional model and result details are provided in Appendix E and F.
+Guidelines:
+•
+The answer [N/A] means that the paper does not include experiments.
+•
+The experimental setting should be presented in the core of the paper to a level of detail that is necessary to appreciate the results and make sense of them.
+•
+The full details can be provided either with the code, in appendix, or as supplemental material.
+7.
+Experiment statistical significance
+Question: Does the paper report error bars suitably and correctly defined or other appropriate information about the statistical significance of the experiments?
+Answer: [Yes]
+Justification: The paper reports standard deviations across four runs, bootstrap confidence intervals for rank correlations, and Wilcoxon signed-rank tests with Cohen’s d effect sizes for score changes.
+Guidelines:
+•
+The answer [N/A] means that the paper does not include experiments.
+•
+The authors should answer [Yes] if the results are accompanied by error bars, confidence intervals, or statistical significance tests, at least for the experiments that support the main claims of the paper.
+•
+The factors of variability that the error bars are capturing should be clearly stated (for example, train/test split, initialization, random drawing of some parameter, or overall run with given experimental conditions).
+•
+The method for calculating the error bars should be explained (closed form formula, call to a library function, bootstrap, etc.)
+•
+The assumptions made should be given (e.g., Normally distributed errors).
+•
+It should be clear whether the error bar is the standard deviation or the standard error of the mean.
+•
+It is OK to report 1-sigma error bars, but one should state it. The authors should preferably report a 2-sigma error bar than state that they have a 96% CI, if the hypothesis of Normality of errors is not verified.
+•
+For asymmetric distributions, the authors should be careful not to show in tables or figures symmetric error bars that would yield results that are out of range (e.g., negative error rates).
+•
+If error bars are reported in tables or plots, the authors should explain in the text how they were calculated and reference the corresponding figures or tables in the text.
+8.
+Experiments compute resources
+Question: For each experiment, does the paper provide sufficient information on the computer resources (type of compute workers, memory, time of execution) needed to reproduce the experiments?
+Answer: [Yes]
+Justification: We report all model settings in the appendix. Since we just run inference and do not train, these compute resources are rather small.
+Guidelines:
+•
+The answer [N/A] means that the paper does not include experiments.
+•
+The paper should indicate the type of compute workers CPU or GPU, internal cluster, or cloud provider, including relevant memory and storage.
+•
+The paper should provide the amount of compute required for each of the individual experimental runs as well as estimate the total compute.
+•
+The paper should disclose whether the full research project required more compute than the experiments reported in the paper (e.g., preliminary or failed experiments that didn’t make it into the paper).
+9.
+Code of ethics
+Question: Does the research conducted in the paper conform, in every respect, with the NeurIPS Code of Ethics https://neurips.cc/public/EthicsGuidelines?
+Answer: [Yes]
+Justification: The research conforms to the NeurIPS Code of Ethics. It evaluates existing video generation systems on controlled benchmark data and does not involve unsafe data collection or deployment.
+Guidelines:
+•
+The answer [N/A] means that the authors have not reviewed the NeurIPS Code of Ethics.
+•
+If the authors answer [No] , they should explain the special circumstances that require a deviation from the Code of Ethics.
+•
+The authors should make sure to preserve anonymity (e.g., if there is a special consideration due to laws or regulations in their jurisdiction).
+10.
+Broader impacts
+Question: Does the paper discuss both potential positive societal impacts and negative societal impacts of the work performed?
+Answer: [Yes]
+Justification: The paper discusses that more reliable physical-understanding benchmarks can improve the development and evaluation of video generative models. Potential negative impacts include strengthening video generation systems that could later be misused, although this work does not release a new generative model.
+Guidelines:
+•
+The answer [N/A] means that there is no societal impact of the work performed.
+•
+If the authors answer [N/A] or [No] , they should explain why their work has no societal impact or why the paper does not address societal impact.
+•
+Examples of negative societal impacts include potential malicious or unintended uses (e.g., disinformation, generating fake profiles, surveillance), fairness considerations (e.g., deployment of technologies that could make decisions that unfairly impact specific groups), privacy considerations, and security considerations.
+•
+The conference expects that many papers will be foundational research and not tied to particular applications, let alone deployments. However, if there is a direct path to any negative applications, the authors should point it out. For example, it is legitimate to point out that an improvement in the quality of generative models could be used to generate Deepfakes for disinformation. On the other hand, it is not needed to point out that a generic algorithm for optimizing neural networks could enable people to train models that generate Deepfakes faster.
+•
+The authors should consider possible harms that could arise when the technology is being used as intended and functioning correctly, harms that could arise when the technology is being used as intended but gives incorrect results, and harms following from (intentional or unintentional) misuse of the technology.
+•
+If there are negative societal impacts, the authors could also discuss possible mitigation strategies (e.g., gated release of models, providing defenses in addition to attacks, mechanisms for monitoring misuse, mechanisms to monitor how a system learns from feedback over time, improving the efficiency and accessibility of ML).
+11.
+Safeguards
+Question: Does the paper describe safeguards that have been put in place for responsible release of data or models that have a high risk for misuse (e.g., pre-trained language models, image generators, or scraped datasets)?
+Answer: [N/A]
+Justification: The paper does not release a new high-risk generative model, scraped dataset, or system intended for deployment. The released assets are benchmark annotations, prompts, and evaluation code.
+Guidelines:
+•
+The answer [N/A] means that the paper poses no such risks.
+•
+Released models that have a high risk for misuse or dual-use should be released with necessary safeguards to allow for controlled use of the model, for example by requiring that users adhere to usage guidelines or restrictions to access the model or implementing safety filters.
+•
+Datasets that have been scraped from the Internet could pose safety risks. The authors should describe how they avoided releasing unsafe images.
+•
+We recognize that providing effective safeguards is challenging, and many papers do not require this, but we encourage authors to take this into account and make a best faith effort.
+12.
+Licenses for existing assets
+Question: Are the creators or original owners of assets (e.g., code, data, models), used in the paper, properly credited and are the license and terms of use explicitly mentioned and properly respected?
+Answer: [Yes]
+Justification: The paper cites the original Physics-IQ benchmark and all evaluated models or systems. We will include license and access information for the benchmark, code dependencies, and model APIs where available.
+Guidelines:
+•
+The answer [N/A] means that the paper does not use existing assets.
+•
+The authors should cite the original paper that produced the code package or dataset.
+•
+The authors should state which version of the asset is used and, if possible, include a URL.
+•
+The name of the license (e.g., CC-BY 4.0) should be included for each asset.
+•
+For scraped data from a particular source (e.g., website), the copyright and terms of service of that source should be provided.
+•
+If assets are released, the license, copyright information, and terms of use in the package should be provided. For popular datasets, paperswithcode.com/datasets has curated licenses for some datasets. Their licensing guide can help determine the license of a dataset.
+•
+For existing datasets that are re-packaged, both the original license and the license of the derived asset (if it has changed) should be provided.
+•
+If this information is not available online, the authors are encouraged to reach out to the asset’s creators.
+13.
+New assets
+Question: Are new assets introduced in the paper well documented and is the documentation provided alongside the assets?
+Answer: [Yes]
+Justification: The paper introduces new verified prompts, artifact annotations, and evaluation code. These assets will be documented with usage instructions, data format descriptions, and limitations.
+Guidelines:
+•
+The answer [N/A] means that the paper does not release new assets.
+•
+Researchers should communicate the details of the dataset/code/model as part of their submissions via structured templates. This includes details about training, license, limitations, etc.
+•
+The paper should discuss whether and how consent was obtained from people whose asset is used.
+•
+At submission time, remember to anonymize your assets (if applicable). You can either create an anonymized URL or include an anonymized zip file.
+14.
+Crowdsourcing and research with human subjects
+Question: For crowdsourcing experiments and research with human subjects, does the paper include the full text of instructions given to participants and screenshots, if applicable, as well as details about compensation (if any)?
+Answer: [N/A]
+Justification: The main paper does not rely on crowdsourcing or human-subject experiments. Manual artifact and prompt review was performed by the authors as part of benchmark curation.
+Guidelines:
+•
+The answer [N/A] means that the paper does not involve crowdsourcing nor research with human subjects.
+•
+Including this information in the supplemental material is fine, but if the main contribution of the paper involves human subjects, then as much detail as possible should be included in the main paper.
+•
+According to the NeurIPS Code of Ethics, workers involved in data collection, curation, or other labor should be paid at least the minimum wage in the country of the data collector.
+15.
+Institutional review board (IRB) approvals or equivalent for research with human subjects
+Question: Does the paper describe potential risks incurred by study participants, whether such risks were disclosed to the subjects, and whether Institutional Review Board (IRB) approvals (or an equivalent approval/review based on the requirements of your country or institution) were obtained?
+Answer: [N/A]
+Justification: The paper does not involve human-subject research or crowdsourcing experiments requiring IRB or equivalent approval.
+Guidelines:
+•
+The answer [N/A] means that the paper does not involve crowdsourcing nor research with human subjects.
+•
+Depending on the country in which research is conducted, IRB approval (or equivalent) may be required for any human subjects research. If you obtained IRB approval, you should clearly state this in the paper.
+•
+We recognize that the procedures for this may vary significantly between institutions and locations, and we expect authors to adhere to the NeurIPS Code of Ethics and the guidelines for their institution.
+•
+For initial submissions, do not include any information that would break anonymity (if applicable), such as the institution conducting the review.
+16.
+Declaration of LLM usage
+Question: Does the paper describe the usage of LLMs if it is an important, original, or non-standard component of the core methods in this research? Note that if the LLM is used only for writing, editing, or formatting purposes and does not impact the core methodology, scientific rigor, or originality of the research, declaration is not required.
+Answer: [N/A]
+Justification: LLMs are not used as an important, original, or non-standard component of the core methodology. Any use for writing, editing, or formatting does not affect the scientific method or results.
+Guidelines:
+•
+The answer [N/A] means that the core method development in this research does not involve LLMs as any important, original, or non-standard components.
+•
+Please refer to our LLM policy in the NeurIPS handbook for what should or should not be described.
+Experimental support, please
+view the build logs
+for errors. Generated by
+L
+A
+T
+E
+xml
+.
+Instructions for reporting errors
+We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile
+support. To report errors in the HTML that will help us improve conversion and rendering, choose any of the
+methods listed below:
+Click the "Report Issue" (
+) button, located in the page header.
+Tip: You can select the relevant text first, to include it in your report.
+Our team has already identified the following issues. We appreciate your time reviewing and reporting rendering errors we
+may not have found yet. Your efforts will help us improve the HTML versions for all readers, because disability
+should not be a barrier to accessing research. Thank you for your continued support in championing open access for
+all.
+Have a free development cycle? Help support accessibility at arXiv! Our collaborators at LaTeXML maintain a list of packages that need conversion, and welcome developer contributions.
+We gratefully acknowledge support from our major funders,
+member institutions, ,
+and all contributors.
+About ·
+Help ·
+Contact ·
+Subscribe ·
+Copyright ·
+Privacy ·
+Accessibility ·
+Operational Status (opens in new tab)

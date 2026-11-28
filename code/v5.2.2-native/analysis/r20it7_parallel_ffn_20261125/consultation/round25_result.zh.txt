@@ -1,0 +1,39 @@
+先给结论：**采纳“保留极性”的阅读任务补充，但只作为输入契约的受控修改，不把它当模块或正确性保证；本轮不新增物理提取头。** 当前 source 的全上下文逐词已经比随机 MQ 多出“每词看到完整 R”这一真实信息，但否定、条件、结果是否被执行，仍会在 K/V、逐词共享调制和 FFN 融合处丢失。没有标签时再加一个关系头，很容易变成新的公共 R 捷径。
+
+## 1. 阅读任务：有条件采纳，精确措辞如下
+
+我建议把现有 instruction 改为：
+
+> Read this proposed physical explanation as context. Relate stated conditions and interactions to observable changes; distinguish a demonstrated dependency from an incidental scene attribute or an unsupported claim of necessity. Preserve the polarity and scope of each claim—negation, conditions, and whether an outcome is asserted, prevented, or merely possible; when a change is described as reversible or irreversible, preserve that distinction—without inferring unstated outcomes.
+
+理由：VP002 的正常 R 明写“bend without breaking”“reversible”，swap 的 VP004 R 明写“exceeding elastic limit”“irreversibly”；当前 normal 仍裂成两条交叉片，说明“force/bend”这类正向词可能压过“without/irreversible”的极性。原 instruction 只要求区分无依据必要性，没有明确要求保留否定和结果极性；补这一句合理。
+
+风险也具体：它可能让所有 R 行都带上共同“极性特征”，反而增加公共统计；也可能把“prevented/merely possible”读成一律抑制运动。它经 R 行间接进入 query，不能声称隔离。必须保留同 template 的 instruction-off 对照；若 off 与 on 只差全局锐化、或 normal 木片仍分裂而弯曲被压掉，删除该句，不当作修复。
+
+## 2. 极性还可能在哪里丢失
+
+1. **源表示**：全上下文 \(H_j\) 能让“bend”看到后面的“without breaking”，但 Qwen LoRA 只受 FM/tail/process 梯度，不受极性监督；它可能仍把“breaking”当显著动作词。
+2. **词对齐与注意力**：否定词、条件词往往没有强物理 native 值；softmax 更容易选中“force/bend/crack”等实体/动作词。源 query 即使看到否定，也可能不读它。
+3. **逐词值**：当前 \(V_j=V_{\rm native}(N_j)\odot E_{\rm content}(H_j)\) 对同一词在所有视频 token/帧共享同一个逐通道调制。它能把稠密 native 向量大幅重定向，不是只能做标量，但不能在 native 为零的方向上无中生有；更关键的是，它不能对同一词在不同空间位置表达“这里弯、那里不裂”，空间差异只能来自注意力权重。
+4. **融合**：A 的 conditioned-reference 差分、C 的 LN 差分，都把多词贡献汇成一个逐 token 向量；相反极性的词可相互抵消或被 GELU 放大。过程目标只到最终 clean latent 同帧/相邻 pair，不直接监督“阻止/发生”的语义区别。
+5. **R 本身错误**：VP055 把乳胶写成口香糖、VP056 把“目标必须可预测”当必要条件；无标签时架构不能自动判真。新 source 只能减少“把 breaking 孤立成正向动作”的表示错误，不能保证执行正确物理。
+
+新全上下文逐词增强相对旧随机 MQ+增强器的实际改善是：每个原词保留身份并看到整条 R，因此“bend”有条件把“without breaking”编码进自己的 4096 维；旧随机槽没有词身份，容易把“breaking”整体当动作。但它仍不能保证 softmax 选中该词，也不能保证逐词调制表达出关系极性。
+
+我考虑过一个更直接的关系组合：
+\[
+V_j=V_{\rm native}(N_j)\odot E_j+\sum_{k\ne j}\alpha_{jk}V_{\rm native}(N_k),
+\]
+零初始化 \(\alpha\)，让“bend”借用“without breaking”的 native 锚点。但它只增加新的词值混合路径；无关系标签时，\(\alpha\) 很容易学成全 R 平均，形成另一个公共总结，而且仍不解决执行。**本轮不加入。**
+
+## 3. 当前选择：保留新 source + A 作受控测试，不加新模块
+
+已实现的新 source 是合理的内容上限方向：R-only、固定阅读任务、28 层冻结、原词 h28 查询、五套私有尾层、同词 native 锚点；它不是“保留词身份”本身的新发明，而是把预训练全上下文关系接到逐词执行。当前暂接 A；A 的 off16 有混合正负，不能因 VP002 一条木片就定罪私有 FFN。C 仍是条件备选：只有剩余 swap/mean/MQoff 显示 source 被用、且 A 在 normal 下多出 off 消失、swap 不能解释的对象/几何错误时，才测 C。caption Q/K 不默认混入；若 VP011/017/012/046 类原生名词错误主导且 swap R 无效，才做 caption-off 对照。
+
+## 4. 本轮最窄结论
+
+- MQoff 只有固定 16，不是 40；不能说物理分支在 40 无收益。
+- off16 的 normal 相对 off 只是 SA−1、PC+1、Joint+2，逐例正负混合；VP002 normal 多出交叉第二木片却 PC 更高，VP038 off 更好，VP018 双方都无链条拖载却 normal SA 高。**整包有混合作用，不能分离 source 与私有 FFN。**
+- VP002/VP004 的 donor swap 显示源条件确实改变形态/运动，但 whole-donor 仍含 donor request 语境，不能作纯 R 因果；且 normal 违反自己 R 的“不折断/可逆”，说明源内容存在不等于极性被执行。
+- 新视频不同于“16 分相同所以输出相同”；同一分数不能当同一输出。source 无效也不意味着永远不能改融合。
+- 下一步必须等剩余 swap/mean/MQoff 与完整 40；不以 16 分替代。未达 PC≥3.9、SA≥3.25、Joint≥13 且画面/过程通过，不跑 600/HARD180。

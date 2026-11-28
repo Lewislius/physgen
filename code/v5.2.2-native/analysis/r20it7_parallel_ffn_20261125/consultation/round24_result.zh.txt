@@ -1,0 +1,40 @@
+结论：**现阶段保留 A，作“新 source + A”的单一受控版本；C 不并版，只作条件备选；第三融合（完整交互块/QK 支路）不采纳。** 理由不是 A 已验证，而是现有 off16 只支持“整包有混合作用、未全面崩塌”，不足以判 A 坏；同时换 C 会把 source 改动和融合改动混在一起，且 C 未测。不能因为 C 参数少或更易归因就换。
+
+## A. 保留 A 的决定性理由与反例
+
+off16：normal SA3.3125/PC3.9375/J6，off3.375/3.875/J4。normal 相对 off 只是 SA 少 1 总分、PC 多 1、Joint 多 2；逐例正负混合。VP002 normal 多出交叉第二木条却 PC 更高，VP038 off 反而两项更好，VP018 双方都无链条拖载但 normal SA 高，VP027 双方都不是圆面包却都 5/5。这说明评分、画面、物理过程并不一致，不能用 PC 单分或“off 未崩”证明 A 有效。A 矩阵仅偏官方 1.53%–1.96%，也不能说它已灾难性漂移。off 还保留训练后的 native LoRA，不是官方原生，整包 off 无法分离 source 与私有 FFN。
+
+因此 A 保留的意义是：新 source 是唯一预期改动，A 是当前已接通的执行器；先测“更好的内容能否经现有私有 FFN 产生真实过程”，再谈 C。A 的最强反例是：normal 在相同 R 下多出第二根木片、错误宽景或主体混合，off 消失，且 swapped R 不改变这些错误——这说明私有 FFN 在造对象/几何，而不是执行 R；此时转 C。
+
+C 的最强反例同样明确：共享 native FFN 仍可让公共 \(r\) 把 14336 维隐藏整体推离工作点，造成全局改色、擦除或重复主体；它不是安全定理。第三融合不采纳：完整交互块虽内存可行，但同时引入私有 FFN 差分和全视频 Q/K 混合，当前证据无法把“缺交互”与“私有 FFN 写错”分开，且有旧 DT QK/全视频混融亲缘。
+
+## B. 新 source 是否足够，缺什么
+
+新 source 是合理的内容上限方向：随机 MQ+419M 增强器要从零学词关系，新 source 用预训练 Qwen 全上下文、每原词身份、同词 native 锚点，R-only 去掉 donor request 内容旁路。它增加的是“每个 Wan 深度如何选择完整 R 中的条件/作用/结果词”，全宽 4096→3072，不压槽，不是“保留词身份”本身。
+
+但它只改善内容表示，不解决执行绑定。完整 R 能否变成画面过程，仍取决于视频 token/帧是否读到正确词、native caption 是否把对象画对、FFN 是否把 \(r\) 变成动作。VP017 独轮车、VP012 木槌、VP046 socket 在 native 也错，source 不能替 caption 造对象；VP051 球不滚、VP055 泡泡不破，source 也不能保证时序执行。固定 instruction、更多 attention 或再加语义头没有可靠学习来源，不应堆。
+
+**源模块本身我不再加关键设计；当前已足够作受控改动。** 唯一有依据的下一执行候选是 C：
+\[
+u_0=\mathrm{LN}(h)(1+fc)+fs,\quad
+du=[\mathrm{LN}(h+r)-\mathrm{LN}(h)](1+fc),
+\]
+\[
+a_0=W_1u_0+b_1+\mathrm{LoRA}_1(u_0),\quad
+s=W_1^{\rm base}du+\mathrm{LoRA}_1(du),
+\]
+\[
+d=\mathrm{GELU}(a_0+s)-\mathrm{GELU}(a_0),\quad
+\delta=W_2^{\rm base}d+\mathrm{LoRA}_2(d),
+\]
+\(y=y_{\rm native}+\delta fg\)。bias 只在原生一次，源乘与 delta 乘用同一当前 base+LoRA，FP32 累加，\(E_{\rm content}=0\) 唯一零入口。它让 \(r\) 推动同一原生 FFN 的隐藏激活，不另造第二视觉基底；但公共 \(r\) 仍可造成全局偏移。C 不并版，只有 A 被证据定位为“第二基底造错”时才测。caption Q/K-only 不默认混入；若 VP011/012/046 类原生名词错误主导，且 source swap 无效，才用 caption-off 对照测它，不能当物理改进。
+
+## C. 哪些实际结果会改变选择
+
+1. **swap R 对目标帧/目标词无可见改变，或 normal≈off/mean 且 Joint 无优势**：source 未被有效使用，不改 A/C；先判 source 或停，不靠换融合救。
+2. **normal 相对 off/mean 有可见过程/Joint 正收益，swap 改变具体词，但 A 在 normal 下多出对象/几何而 off 消失，swap 不能解释**：选 C 作受控融合。
+3. **normal 有收益，但错误集中在独轮车/木槌/socket 等原生 caption 名词，swap R 不改变**：A/C 都不修；只测 caption Q/K-only，且必须有 caption-off。
+4. **C 测后只减少多对象，却 PC/过程/Joint 不升，或出现公共 \(r\) 全局改色/擦除**：拒绝 C，不因更易归因保留。
+5. **MQoff 在完整 40 与 normal 相当或更好**：当前物理分支无净收益，不加 source/融合；不以 16 分替代 40。
+
+本轮最窄结论：off16 显示整包物理分支有混合影响，normal 只在容易 16 略优，且评分与画面过程不一致；不能归因 A、reader 或 source，也不能宣布新 source 会提高上限。必须等剩余 swap/mean/MQoff 和完整 40；未达 PC≥3.9、SA≥3.25、Joint≥13 且画面/过程通过，不跑 600/HARD180。

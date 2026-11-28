@@ -1,0 +1,44 @@
+先纠正 round62 措辞：**Q 决定查询方向，K 决定匹配哪些地址，V 才是被取回的内容。** 只改 Q 可以改变选哪些 V，但不改变 V 本身；不能由“只改 Q”推出“必须开 K”。新的 caption 文本真变了，必须真实 T5 重编码，不能声称不新增缓存就信息已删。53/55/56 的扩写修订先于视频/分数查看，不能把所有错误推给物理分支；未来 baseline/normal/controls 必须用同一修订 caption，当前 A/B 不变。
+
+## A. 复用 \(c_i\) 与 caption Q/O，只选一个
+
+**优先复用 \(c_i\)，不默认加 caption Q/O LoRA。** \(c_i\) 是原生 caption cross-attn 已经算出的每个视频位置对原 caption 的读取内容，3072 宽，显式进入物理 reader 的 query：
+
+\[
+q_{\rm phys}=Q_l(\mathrm{norm}(h))+W_{\rm cap,l}(c_i)+\text{contextual query addition}.
+\]
+
+\(W_{\rm cap,l}\) 五层独立、3072→3072，可复制同层 native Q 初始化，但不宣称它天生懂角色；执行 V 仍只来自 R，E 零入口，初始 read=0、生成等于原生，第二步 \(c_i\) 才影响选哪些 R 词。它不是第二 reader，不新增 caption 值，不改 caption logits。
+
+它可能补的是：球、灯柱、人、工具这些 token 的物理 query 带上“当前 caption 认为自己是什么”的依据，减少人物 token 去读“撞/反弹”而球 token 不读。但它不能保证：\(c_i\) 可能只是全局 caption 偏置，所有 token 都被拉向同一实体；\(c_i\) 与 post-caption h、contextual64 可能冗余；\(c_i\) 可能让 caption 压过 R，source_mean/swap 变差。A57 是“物理作用落错对象”，caption Q/O 只改 caption 读取，不直接决定物理 read 落到谁，所以不作为首选；若 \(c_i\) 无效，再加 caption Q/O 只会堆叠。
+
+**取舍**：先只加 \(c_i\) 到物理 query，caption Q/O 留可关闭候选。若 \(c_i\) 置零、跨样本 \(c_i\)、source_mean、swap 显示无词级变化或 R 依赖下降，删 \(c_i\)，不补 caption Q/O。若 \(c_i\) 改善角色但仍不够，再单变量加 caption Q/O 或物理 K 的 \(c_i\) 更新，不并版。不加对象 slot、硬 mask、框/轨迹。
+
+## B. 保留裂口收益、处理双影与 A57
+
+B off 前3条：VP004 normal 裂口更开，off 也有裂纹，两者都材质变浅/半透明；VP002 都弯；VP005 normal 双影，off 更短促模糊换位。可推出：私有 FFN 对裂口有局部贡献，关物理不修复材质变色；双影不能全归 FFN。不能一刀切删 FFN，也不能强开 K。
+
+用三格：
+
+- normal 优于 association_off 且裂口更好：Q 关联可能贡献裂口/接触；若 association_off 双影减轻而裂口保留，Q 关联是双影来源，IT10 可考虑去掉 Q 关联、保留 FFN；若 association_off 裂口也减少，Q 关联贡献裂口，不能删，改用 \(c_i\) 绑定正确对象。
+- association_off≈off：物理 reader/FFN 净贡献小，先改 source/融合，不加 Q/K。
+- off 材质仍变浅/半透明：材质问题来自共同 LoRA/原生，不是物理 FFN；不应继续加物理模块修材质。
+- A57：若加 \(c_i\) 后人物仍飞出、球近地，说明物理 read 的 V/K 绑定或原生角色绑定仍错；此时先看 read 是否在人物/球 token 上有词级差异。若 read 有差异但作用落错，才单变量测物理 K 加入 \(c_i\) 的 key_update；K 修改影响所有查询，零初始化、与 Q 分开，不在本版默认加。若 read 本身公共，加 K 无用，先改 source/融合。
+
+不恢复 NativeContentInteraction、局部执行、全视频混合、FFN 自由写入、σ 门。
+
+## C. 收敛候选
+
+下一版 IT10 可执行候选：
+
+1. 完整 R 子词状态直接双向增强，不先压 64 再回词；每轮：R 双向 self-attn 残差 → 可选 R 读完整 law cross-attn 残差（law 缺席直接没有）→ 一次预训练 SwiGLU 残差；\(\Phi\) 自带残差，外面不加 H；保留真实源位置、GQA、RMS、SwiGLU；索引按原 chat 位置→保留子集→原词最后子词逐级映射。law 最终经 R 载体进入一个 video reader；不默认独立 law 视频 V、不加来源门、第二 reader、新 CE 头。
+2. 执行仍当前接口：\(K_j=\mathrm{norm}_k(K(N_{R,j}+\mathrm{key\_update}(C_{R,j})))\)，\(V_j=V_l(N_{R,j}*E_l(C_{R,j}))\)，E 零初始化；read 进本层私有物理 FFN 条件差分，并调下一真实原生 block 的 Q；原生 caption、视觉 LoRA、视频 K/V/O、FFN 不变。
+3. 加 \(c_i\) 到物理 reader query，\(W_{\rm cap,l}\) 同层 native Q 复制初始化，五层独立；不加 caption Q/O 默认；不加 K 默认。
+4. caption Q/O 只作可关闭候选；物理 K 的 \(c_i\) 更新只作 \(c_i\) 无效/角色仍错后的单变量，不并版。
+5. 不加新 CE 头；不加新评测矩阵；现有 B 无 law 与 A law-on/off、16/60 继续。
+
+**还缺什么**：完整文本增强仍可能输出公共语法；law 动作不匹配；\(c_i\) 可能全局 caption 偏置、与 h/contextual64 冗余；双影/材质变色来源未完全隔离；A57 物理作用错对象是否 \(c_i\) 能修未知；FFN/Q 关联交互缺 FFN0/assoc1 格；私有 FFN 可能造额外肢体；原生也失败的动作未必修好。
+
+**最强反例**：\(c_i\) 让所有 token 的物理 query 更 caption 化，人/球都读同一“撞/反弹”词，角色错位更重；双影由 Q 关联导致，\(c_i\) 无法修；删 Q 关联丢失裂口收益；材质变色来自原生/共同 LoRA，不在物理；C_R 公共、law 高频词被所有 token 读、E 公共，read 成全局偏移。此时拒绝，不加模块，先改 read 形成或执行器。
+
+本轮不提交 IT10，不承诺 SA≥3.25、PC≥3.9、Joint≥13；现有 16 仍在生成，后续据 B 无 law、A law-on/off、source_mean、swap、association_off/off 和画面再定。

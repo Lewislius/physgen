@@ -1,0 +1,79 @@
+{
+  "status": "small_model_integration_passed",
+  "scope": "Actual small 30-layer Wan with CPU attention, synthetic data; not full-size or visual evidence",
+  "injection_layers_observed": [
+    0,
+    7,
+    14,
+    21,
+    28
+  ],
+  "initial_native_error": 0.0,
+  "phase_policy": {
+    "physical_only": [
+      1,
+      200
+    ],
+    "joint": [
+      201,
+      400
+    ]
+  },
+  "actual_disposable_updates": 3,
+  "temporarily_frozen_lora_present_in_optimizer": true,
+  "joint_null_trains_native_lora_without_physical_content": true,
+  "generation_gradients": [
+    {
+      "phase_setting": 1,
+      "phase": "physical_generation",
+      "gradients": {
+        "physical_blocks.0.source_update.weight": 0.02323753573000431,
+        "physical_blocks.4.source_update.weight": 0.010605218820273876,
+        "physical_blocks.0.q.weight": 0.0,
+        "source.blocks.0.q.weight": 0.0,
+        "wan.blocks.0.ffn.0.lora_b": 0.0,
+        "wan.blocks.28.ffn.2.lora_b": 0.0
+      },
+      "process_gradients": null
+    },
+    {
+      "phase_setting": 2,
+      "phase": "physical_generation",
+      "gradients": {
+        "physical_blocks.0.source_update.weight": 0.02326357737183571,
+        "physical_blocks.4.source_update.weight": 0.010610510595142841,
+        "physical_blocks.0.q.weight": 8.044913556659594e-06,
+        "source.blocks.0.q.weight": 3.0068056275922572e-06,
+        "wan.blocks.0.ffn.0.lora_b": 0.0,
+        "wan.blocks.28.ffn.2.lora_b": 0.0
+      },
+      "process_gradients": null
+    },
+    {
+      "phase_setting": 201,
+      "phase": "joint",
+      "gradients": {
+        "physical_blocks.0.source_update.weight": 0.024207554757595062,
+        "physical_blocks.4.source_update.weight": 0.010782123543322086,
+        "physical_blocks.0.q.weight": 1.6633568520774134e-05,
+        "source.blocks.0.q.weight": 6.178729563544039e-06,
+        "wan.blocks.0.ffn.0.lora_b": 0.02093282714486122,
+        "wan.blocks.28.ffn.2.lora_b": 0.008094577118754387
+      },
+      "process_gradients": {
+        "physical_blocks.0.source_update.weight": 0.001218727556988597,
+        "physical_blocks.4.source_update.weight": 0.00037968752440065145,
+        "physical_blocks.0.q.weight": 9.468019470659783e-07,
+        "wan.blocks.0.ffn.0.lora_b": 0.0010593971237540245
+      }
+    }
+  ],
+  "checkpointing_gradient_max_error": 0.0,
+  "off_matches_current_adapted_native": true,
+  "language_reconstruction_loss_removed": true,
+  "output_process_supervision_in_backward": true,
+  "original_experiment_modified": false,
+  "training_submitted": false,
+  "visual_quality_improved": null,
+  "reasoning_causal_benefit_proven": false
+}

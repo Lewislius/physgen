@@ -1,0 +1,42 @@
+先撤回和修正三点。
+
+**1. 撤回law错误率偷换。** 上轮8条是训练R及源视频，没有给我这8条的law文本；我把R质量观察写成“6条law明确错误”，是把旧咨询小样本移到现在。撤回。law中位80/p90 95如无本轮文件依据，也不用于决策。
+
+**2. 撤回 \(C_{R,j}+D_j\) 式子。** \(C_R\) 是4096，\(D_j\) 是3072，维度不对；用Wan 3072的Q复制去处理4096也不成立。更关键：即使补桥接，\(V(N_R*E(C_R+D))\) 仍经 \(N_R\) 载体，law原生值没有独立进入执行。我不再把它包装成“law载体问题已解决”。
+
+**3. 撤回过程KL秩不足论证。** spatial半径3有49 key、48通道，中心化最大秩48；joint pair 96通道、147 key最大96；marginal 48通道、125 key可达48。内容可退化，但不能先验说维度不足；不机械恢复direct MSE或加大权重。
+
+## 语义路径：caption Q/O LoRA
+
+与IT6.5的区别是实质的：IT6.5是R生成caption logits bias、改变caption路由；这里是原生caption cross-attn的Q/O低秩适配，K/V保持原生语言映射，没有R→caption logits，没有第二套caption value，不是路由。Q改“当前视频位置读哪些原caption词”，O改“读完后的视觉输出适配”。95/5 joint-null和真实空T5仍对齐两路CFG。
+
+但我不说它天然安全。具体反例：O是输出投影，训练后可以改颜色/质感，不只改实体绑定；训练数据缺某类动作时，Q/O不能创造动作；长caption下Q可能仍依赖高频词；与现有视觉LoRA可能冗余，11.8M在1600/400步有过拟合风险；IT8的caption Q/K 40 SA3.025低于MQ3.150，Q/K没证明有效，Q/O是新组合，没有同协议证据。学习路径是Q/O从第一步与视频LoRA、物理模块共同受FM/tail/process训练；是否真提高SA，必须看同权重caption-off，不能因K/V原生就宣称安全。
+
+## 物理主线统一方案：R/law各自同源载体，一次视频读取
+
+保留“R/law各有同源native载体、单次视频物理读取”。接口改成：
+
+- R行：地址 \(R_j\)、原生值 \(N_{R,j}\)、整段条件 \(C_{R,j}\)（4096→3072桥接后）。
+- law行：地址 \(L_m\)、原生值 \(N_{L,m}\)、整段条件 \(C_{L,m}\)。
+- R和law分别用各自完整文本做原生T5编码，不拼成一条长文本，不截断、不摘要；各自地址与原生值一一对应。law较长时按现有native载体完整映射，不偷换摘要。
+- 执行值：
+\[
+V_{R,j}=V_\phi(N_{R,j}\odot E(C_{R,j})),\quad
+V_{L,m}=V_\phi(N_{L,m}\odot E(C_{L,m})).
+\]
+- 视频查询只有一次，读拼接序列：
+\[
+K=[K_R;K_L],\quad V=[V_R;V_L],
+\]
+\[
+\mathrm{read}_i=O\Big(\mathrm{softmax}\big(q_i[K_R;K_L]^T\big)[V_R;V_L]\Big).
+\]
+同一 \(q_i\)、同一 V/O、同一 softmax；law原生值直接参与执行，不再经R行。K_R保留R地址+key_update，K_L保留law地址；不交叉相乘，不做第二视频reader，不设gate/均分。
+
+**为什么可能补过程**：R行讲“脚接触地面”“手握住手柄”，law行带压力/摩擦/材料接触的原生语言值；视频query按当前状态同时读两者，law的力/材料细节不必挤进短R。它不创造R和law都没有的动作。
+
+**最强反例**：law行更长、高频词更多，softmax被law主导，R行被忽略；错误law（若overlay未修）直接进入执行，强行倒液/浮力错；E/V/O共享下，\(V_R\) 和 \(V_L\) 都学成各自native的公共缩放，平行载体没有带来具体条件；视频query仍只按画面选常见词，不按过程阶段选。控制：law-off、law文本修正overlay、\(V_L\) 均值广播、R-only vs R+law单变量、干净R交换、association_off；联合画面和分数，不能由单一控制绝对判断。
+
+**还需解决什么**：如果平行law在16中显示law主导或错误law进执行，需要更细的law质量控制，而不是架构门控；如果显示law补充无效，说明R行地址/视频query没有选到主动作，问题在内容形成或视频状态使用，不在law载体。执行FFN/Q关联是否改，由normal/association_off/off三格决定：association_off≈off则物理reader+FFN净贡献小，先改source/融合；normal明显优于association_off但多腿，需FFN0/assoc1单变量才能分交互。当前不预设删FFN或恢复全套。
+
+caption Q/O LoRA和R/law平行载体可以同版，但必须各自可关闭：caption-off、law-off。两项都不保证SA≥3.25、PC≥3.9、Joint≥13；原生40已是3.050/3.850/7，A/B PC分别降到3.675/3.750，说明物理分支目前没有PC净收益，不能以“更像目标动作”替代PC/画面共同判断。完整60/16未出，本轮不定稿、不写代码、不提交IT10。

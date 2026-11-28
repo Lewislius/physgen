@@ -1,0 +1,55 @@
+{
+  "status": "source_module_prepared_only",
+  "prospective_version": "R20IT8",
+  "formal_architecture_finalized": false,
+  "formal_training_submitted": false,
+  "current_MQ_preserved": 72115,
+  "source_module": "source_encoder.py",
+  "learned_Qwen_tail_parameters_full_configuration": 76021760,
+  "base": {
+    "model": "existing official Qwen3-VL-8B language foundation",
+    "frozen_prefix_layers": 28,
+    "private_tail_layers": 8,
+    "private_depths": [
+      0,
+      7,
+      14,
+      21,
+      28
+    ],
+    "shared_trainable_parameters": false,
+    "immutable_base_storage_shared": true
+  },
+  "source": {
+    "text": "complete unchanged reasoning plus a fixed physical reading task; no request input",
+    "native_values": "existing per-relation T5/Wan complete word cache",
+    "alignment": "last-subtoken prefix state initializes one full-context query per original word",
+    "cached_request_feature_normalization_reused": false,
+    "new_cache_preparation": false,
+    "schema": "R20-full-context-source-word-queries-v1",
+    "reading_instruction": "Read this proposed physical explanation as context. Relate its stated conditions and interactions to observable changes; distinguish a demonstrated dependency from an incidental scene attribute or an unsupported claim of necessity.",
+    "query_position": "post-R monotonically increasing positions",
+    "query_reads": "all reasoning body tokens; no instruction/query direct values",
+    "instruction_context_is_not_semantically_isolated": true,
+    "whole_source_feature_caches_prepared": false
+  },
+  "numerics": {
+    "base_matrix_storage": "BF16",
+    "adapter_storage": "FP32",
+    "adapter_product_and_residual": "FP32",
+    "tail_QKV_and_SDPA": "FP32",
+    "frozen_SwiGLU_gate_retained": true
+  },
+  "checks": {
+    "source_only": "source_encoder_checks.json",
+    "existing_text_alignment": "source_alignment_checks.json"
+  },
+  "remaining": [
+    "MQ actual40/60/16 plus video interpretation",
+    "final fusion decision and full model implementation",
+    "actual8B/full-Wan RTX6000 generation backward, initial-equivalence, update and roundtrip checks",
+    "real normal/off/swapped/mean efficacy; no numerical check is quality proof",
+    "full-model recipe persistence and deliberate reading-instruction-off inference identity"
+  ],
+  "updated_utc": "2026-11-25T16:16:03.989782+00:00"
+}

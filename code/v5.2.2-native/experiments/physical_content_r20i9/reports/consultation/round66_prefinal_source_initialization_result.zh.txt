@@ -1,0 +1,56 @@
+先接受纠正：现有 `fine_tail` 是高误差局部区域，不是末段时间；现有 query 也不是只有全局 contextual64，q 本身逐视频位置，contextual64 也是每个 q 分别查询；\(c_i\) 的价值只能是更明确复用原生当前 caption 更新、去掉重复的全局语义中转，不是把全局 query 变成位置 query。A off16 不是净正，A/B 又是不同训练，不能拿 B 的 SA/Joint 正收益外推 A。
+
+## 一、prefinal 设计：方向对，但不能说过头
+
+用冻结 Qwen 对完整 R-only、无 MQ 后缀运行，取**最后一个 decoder block 的真实输入 hidden**，不是最终 RMSNorm 后的 last_hidden_state；law 也同样取 prefinal 输入。增强块复制同一最后层的 input_layernorm、post_attention_layernorm、Q/K/V/O、q/k norms、SwiGLU。R 自注意力保留原 R 的绝对源位置和 Qwen RoPE；双向 mask 只改可见性，不改位置。两轮，每轮：R 双向 self-attn 残差 → 可选 R 读 law cross-attn 残差 → **只一次** SwiGLU 残差；\(\Phi\) 自带残差，外面不再加 H。最后经复制的 Qwen 最终 norm 输出，再按“原 chat 位置→保留子集→原词最后子词”映射回 R 地址。
+
+这比把 final-norm 后的 H 再塞进复制最后层更接近该层输入分布，但**仍不是原生函数**：双向、两轮、law cross-attn 都是新行为，不能声称严格继承预训练。R self-attn 用 Qwen RoPE；law cross-attn 是新的跨文本读取，R 与 law 没有天然位置对应，我建议**跨源不做 Qwen RoPE**，只用两边各自原始 token 状态和 mask，不硬造 R 词号与 law 词号的一一位置。law 只作为 R 查询的知识，不单独变成 video V；law 不跑自己的 FFN，避免每轮重复 FFN。最终 norm 复制后**冻结**，只作源编码尺度校准；若后续实际检查显示尺度明显不匹配，再单变量解冻，不在本版把最终 norm 也变成未验证的全局缩放。
+
+可做的初始化检查：用 causal mask、单层、最终 norm，跑一遍应能近似复现原 Qwen 最后层输出；这只证明 prefinal 取值和模块对齐，不是生成收益。
+
+## 二、\(W_{\rm cap}\) 初始化：选零初始化，不加 RMSNorm
+
+\(c_i\) 是原生 caption cross-attn 的输出，3072 宽；Wan Q 原本输入是归一化视频状态，二者分布不同。复制 Q 给 \(c_i\) 用，会施加一个没有依据的预训练变换，可能把本来较小或噪声较大的 caption 更新放大；再加冻结 RMSNorm 强行等幅，是把未验证假设包装成校准。不建议。
+
+物理 query 写成：
+
+\[
+q_{{\rm phys},i}=Q_l(\mathrm{norm}(h_i))+W_{{\rm cap},l}c_i.
+\]
+
+\(W_{{\rm cap},l}\) 五层独立、3072→3072、无 bias、**零初始化**；\(c_i\) 直接用原生幅度，不 RMSNorm。零初始化不是死路：第一步 \(E=0\)，read=0，生成损失对物理 query 没有梯度，\(W_{\rm cap}\) 不更新；第二步 \(E\) 非零、read 非零，q 影响 reader 的注意力权重，生成损失对 q 有梯度，\(W_{\rm cap}\) 得到 \(dL/dq_{\rm phys}\cdot c_i\)，开始学习。它比复制 Q 起步慢，但不会用错误尺度把角色信息强推进 query。若真实第二步检查发现 \(W_{\rm cap}\) 长期极小、\(c_i\) 没被用，再单变量换成复制 Q、仍不加 RMSNorm；不在本版默认。
+
+## 三、A/B/C 取舍
+
+**选 B：完整 R 直接增强 + 用 \(c_i\) 替换 contextual64；physical64 压缩也撤下。** 理由：contextual64 和 \(c_i\) 都在给物理 query 语义条件，\(c_i\) 是当前视频位置已经实际读到的原生 caption 更新，更直接、去重；physical64 再回词是文本状态的中转瓶颈，完整 R prefinal 状态直接双向增强，保留原词地址和完整表述。两套 MQ 中转都撤，冻结 Qwen 仍分别提供 R-only 完整上下文和原生 caption 局部读取；不新增 Qwen 缓存，不需要对 Qwen 回传 MQ 梯度。
+
+**不选 A**：完整 R + contextual64 + c_i 是两套语义条件叠加，h 已含 \(c_i\)，contextual64 也含 caption/request 语义，再挂 \(W_{\rm cap}c_i\) 冗余最大，小数据下互相竞争。
+
+**C 作单变量回退，不并版**：若 B 的 16 显示 SA 净降、swap/source_mean 变差，回 C（保留 contextual64、不加 c_i），不再三版同时跑。
+
+## 四、执行与学习信号
+
+执行仍当前接口：
+
+\[
+K_j=\mathrm{norm}_k(K(N_{R,j}+\mathrm{key\_update}(C_{R,j}))),\quad
+V_j=V_l(N_{R,j}*E_l(C_{R,j})),
+\]
+
+\(E\) 零初始化，是唯一零执行入口；read 进本层私有 FFN 条件差分：
+
+\[
+F_\phi(A_\phi(h+\mathrm{read}))-F_\phi(A_\phi(h)),
+\]
+
+同一 read 调下一真实原生 block 的 Q；原生 caption、视觉 LoRA、视频 K/V/O、FFN 不变。不加 caption Q/O、不加物理 K 调制、不加新 CE、不加来源门、不加第二 reader。
+
+学习信号仍只有 FM、fine_tail、process；process 是最终 clean latent 同帧/相邻 pair，不监督“接触先于碎裂”。完整 R 直接增强和 \(c_i\) 都只是让条件表达更完整、角色定位更直接，**不保证“锤未落石先散”的先后被执行**。FM/tail 约束每帧外观和局部误差，process 约束相邻 clean 状态；若训练视频中接触与碎裂时序一致，模型可能学到；若原生先验强、\(c_i\) 角色错、\(C_R\) 公共，文字条件仍可能不足。不能承诺光靠更多文字层解决。
+
+## 五、现有控制与反例
+
+私有 FFN 和 Q 关联先不删，等 B 无 law 的 normal/off、association_off/off、source_mean、swap、physical_vo_initial、physical_iterations_off。association_off≈off 则物理 reader/FFN 净贡献小，先改 source/融合；normal 明显优于 association_off 则 Q 关联有贡献，保留；source_mean≈normal 则内容公共，先改完整 R 增强；swap 弱则 R 依赖弱，先改 source。A off16 已说明 A 正常不是净正，A/B 不同训练，不能外推。
+
+**最强反例**：prefinal 双向增强后 \(C_R\) 仍公共；\(c_i\) 把人物和球搞错，\(W_{\rm cap}\) 学成 caption 全局偏置；law 高频词被所有 token 读；E 公共，read 成全局偏移；VP050 锤仍高举、石先散，VP057 人物仍飞出，VP038 栏杆空隙仍被涂成连续绿面；SA 净降。此时拒绝 B，回 C 或先改 read 形成/执行器，不加 K、不加 caption LoRA、不加更多模块。
+
+K 决定匹配地址，V 才是被取回内容；新 caption 文本真变了必须真实 T5 重编码。不提交 IT10，不承诺 SA≥3.25、PC≥3.9、Joint≥13；现有 source/association 控制决定执行部分，单候选充分检查后才谈训练。

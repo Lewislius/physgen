@@ -1,0 +1,47 @@
+{
+  "summary": {
+    "count": 1,
+    "sa_mean": 3.0,
+    "pc_mean": 4.0,
+    "sa_pass_count": 0,
+    "sa_pass_rate": 0.0,
+    "pc_pass_count": 1,
+    "pc_pass_rate": 1.0,
+    "joint_pass_count": 0,
+    "joint_pass_rate": 0.0
+  },
+  "hard": null,
+  "cases": [
+    {
+      "id": "PV0001",
+      "caption": "A yo-yo is tossed against a brick wall; it bounces back without sustaining visible damage.",
+      "is_hard": "0",
+      "source_case": "PV0001",
+      "sa": 3,
+      "pc": 4
+    }
+  ],
+  "scope": "R20IT3-400 request-only T2V on the official expanded VideoPhy2 prompts. Published ProPhy Table 1 uses expanded prompts and describes DDIM50. This run uses the trained IT3 two-arm CFG5 with its shifted Euler sampler. The local AutoEval scores SA against the original VideoPhy2 captions.",
+  "model": {
+    "name": "r20it3_step0400_upsampled",
+    "checkpoint": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i3/runs/r20it3_centered_value400/step0400.pt",
+    "checkpoint_bytes": 18898151338,
+    "checkpoint_mtime_ns": 1795106990461373441,
+    "design_hash": "cb5e3df360dfa0ece7d75e48d61e070cbc1cf7e2edbb41bb2fb586c15d493540",
+    "revision": "R20-centered-value-write-20261119",
+    "step": 400,
+    "source": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i3/snapshots/20261119T104418Z",
+    "base_checkpoint": "/home/liuzhirui/model/Wan2.2/Wan2.2-TI2V-5B",
+    "qwen_checkpoint": "/home/liuzhirui/model/Qwen3-VL/Qwen3-VL-8B-Instruct",
+    "task": "t2v",
+    "precision": "bf16",
+    "prompt_extension": false
+  },
+  "definitions": {
+    "sa": "SA>=4",
+    "pc": "PC>=4",
+    "joint": "SA>=4 and PC>=4",
+    "threshold": 4
+  },
+  "prompt_source": "https://arxiv.org/pdf/2512.05564 (ProPhy) + https://github.com/zijunwa/ProPhy + https://github.com/Hritikbansal/videophy/tree/main/VIDEOPHY2"
+}

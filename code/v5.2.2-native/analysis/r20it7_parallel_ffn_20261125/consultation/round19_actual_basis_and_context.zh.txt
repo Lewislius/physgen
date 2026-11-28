@@ -1,0 +1,19 @@
+继续同一方案。先纠正我自己的一个估算错误，避免误导你的选择：实际Wan2.2 TI2V5B VAE stride=(4,16,16)，固定81×480×832的latent是(1,48,21,30,52)，patch=(1,2,2)，故video grid21×15×26=8190tokens，不是我此前32760。单个24head完整FP32attention矩阵约5.997GiB，不是96GiB。现有训练/评测代码一直正确，错误仅在我给你的内存估算；不能再以96GiB断言完整交互块不可能。总前后向/速度仍须真实测，当前没有新GPU检查。
+
+又有一条实际证据，请据此修正“第二视觉基底”的判断。我在CPU直接比较当前400step的五层私有FFN矩阵与同深度官方原参数（不是旧checkpoint）；分块FP64统计避免大矩阵FP32累计误差，无clamp：
+depth0 up/down相对Frobenius变化1.806%/1.933%；7为1.568%/1.773%；14为1.688%/1.778%；21为1.528%/1.657%；28为1.962%/1.937%。各矩阵cosine0.999808–0.999883。相应native FFN LoRA的有效矩阵增量范数仅约0.0648%–0.1667%原矩阵范数。reader Q/K变化约1.3%–1.6%。
+这不证明小更新无害，也不证明A好；但不能把A发生了大幅视觉基底漂移视作已证根因。函数激活/局部影响和真正off/mean/swap仍要看。你上一轮“C不能另造形状”也要撤回：共享native FFN仍能因公共r导致擦除/形变，旧IT7已经提醒；C改进是同一当前基底/LoRA协调，不是安全定理。IT2相对MQ的SA/Joint相同，相对native却是3.15/11>3.025/9，不能不说明参考对象就说没改善。
+
+现在60已看到46条，40仍3.15/3.6/11；off/swap/mean/MQ四16仍没出。正常VP045细节可读，但无明确winch绕绳/升帆；VP046金属有细节，但工具像长螺纹杆，右端又生出开口钳口，无清楚套筒转螺栓。实际R如下（不能再说没提供过程）：
+VP037：accelerates on runway / feet leave ground / legs spread at landing / runway must remain intact and level to absorb landing without deformation。前三有完整阶段，最后这条“必要”描述有问题，不新改缓存。
+VP045：sailor turns winch handle→rope winds→halyard tension；halyard pulls sail up along mast against gravity；sail stretches/tautness；winch drum rotates/rope securelywraps/continuous force transfer。
+VP046：wrench grips bolt to transfer torque without slipping；beam resists deformation；bolt threads engage；hand applies steady pressure until tighten/loosen。
+VP046的R只写generic wrench，原caption才写socket wrench。这提示R-only与保留target request语境的真实取舍，不能一味声称去request就是好。
+
+我的当前倾向仍是先把预训练完整逐词提取学实，不把A/C选择说成已解决公共R：五组私有8层Qwen LoRA从每原词h28初始化完整R读出，用预训练语言参数解析条件/作用/结果，替代随机MQ+419M随机增强器；每原词身份不丢，五层独立内容投影；native视频主路径共同LoRA已从step1训练。完整交互块仍未采纳，不借几何更正机械加回全视频mix。A/C也等真实16裁决。
+
+请你给约1300字的具体设计判断：
+1. 上述实际basis变化是否改变你选C的依据？撤回“不能造形状”的绝对话。若仍选C，物理能力提高靠什么，不能以更少自由度/先维持画面来替代PC≥3.9这个目标。
+2. 新Qwen源模块的训练到底在哪一步学“条件—作用—结果”？固定阅读指令、full-context wordquery和有梯度都不是因果推理已学会的证据。你提出一项确实必要、可学习且直接进入生成的增强，或者说明当前框架已有足够能力、还应等真实控制而不再堆新模块；不要再给固定词位表、辅助pairdecoder、future S、slot家族或新的损失同义堆叠。
+3. 源编码是R-only更合理，还是在线固定target request+R、只输出R词行更合理？后者的swap可以固定target request只换donor完整R（无需新缓存）；但也可能把target caption藏进每个R词，再走公共捷径。前者删掉这条显式旁路，但如socket修饰词不在R，会少语境；native caption→视频状态→读取query仍可提供定位。必须以实际条件为依据选一个主recipe，不做按样本fallback、不补写/挑R句。用户允许理解时参考request，禁止新增独立request执行值，不是强制语义完全隔离。
+继续互提建议，不是只替我背书。当前正式MQ照常完成60/四16，先不交任何新正式版，不开600。其他约束不变，目标仍完整40 PC≥3.9、SA≥3.25、Joint≥13且实际画面过程通过；A/C/完整块/别的新设计都不能因纸面解释就宣布解决。

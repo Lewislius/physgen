@@ -1,0 +1,49 @@
+{
+  "experiment_id": 72422,
+  "training_experiment_id": 72421,
+  "checkpoint_update": 100,
+  "run": "fresh400_1600_joint_blk96_20261127T185145Z",
+  "scope": "4 original-prompt normal generations from the saved100-update checkpoint, compared with existing official Wan2.2 original-prompt videos; not final400 results or branch ablations.",
+  "review_method": "Actually inspected chronological contact sheets containing every frame0-80 for both sources, plus six larger frames0/16/32/48/64/80. This is reduced-resolution visual inspection, not real-time playback or a quality certificate.",
+  "comparison_directory": "runs/fresh400_1600_joint_blk96_20261127T185145Z/evaluation/step0100_visual4/comparison_with_native",
+  "dense_comparison_directory": "runs/fresh400_1600_joint_blk96_20261127T185145Z/evaluation/step0100_visual4/early_review/dense",
+  "cases": [
+    {
+      "id": "VP001",
+      "visible_content": "运动员、跑道、看台和沙坑持续可辨；衣着与主体轮廓比本例原生对照更容易连续辨认。",
+      "remaining_problem": "序列从腾空状态开始，更像翻滚后落入沙坑，未清楚表现跳远的起跳和常规飞行过程。不能把有落地当作跳远物理已修好。",
+      "physical_process_gain_established": false,
+      "caption_qualification": "原提示词要求错误跳远技术和失衡落地；未展示起跳不是独立失败标准。这里需关注可见人体连续性和接触自然性，不能把非标准技术本身判为物理错误。"
+    },
+    {
+      "id": "VP004",
+      "visible_content": "塑料尺、手指和刻度保留，没有重现旧版本把尺子与手抹掉的现象。",
+      "remaining_problem": "中段先出现局部凸起，约54-60帧出现不自然的拉伸/波纹，之后重新变成较平直的尺子；受压弯曲、裂纹扩展及断裂后的状态保持均不清楚。原生对照也缺少清楚的弯曲过程，不能当作正确物理真值。",
+      "physical_process_gain_established": false
+    },
+    {
+      "id": "VP016",
+      "visible_content": "细探针、虫体和叶脉可辨；探针逐渐靠近虫体，后段针尖与头部附近接近。",
+      "remaining_problem": "在此次检查分辨率下，接触是否引发了正确的最小幅度触动仍不足以确认；不能仅凭针尖接近就认定因果过程完成。",
+      "physical_process_gain_established": false
+    },
+    {
+      "id": "VP034",
+      "visible_content": "气球表面与边缘可辨，整体构图与原生对照接近。",
+      "remaining_problem": "气球从开始就占据几乎整个画面，充气导致的轮廓增长与拉伸未被清楚展示；早段表面还有少量短暂杂点。不能因为未见明显物理违规就把此例记为物理提升。",
+      "physical_process_gain_established": false
+    }
+  ],
+  "observed_full_frame_snow_or_subject_erasure": false,
+  "overall_quality_goal_established": false,
+  "official_scores_computed": false,
+  "branch_contribution_established": false,
+  "goal_achieved": false,
+  "decision": "继续当前已冻结的400步正式训练及原提示词40/60和配对16。此预览未出现足以说明整版数值崩坏的画面，但过程完成、状态保持和物理可见性仍未解决；不得据此提前定稿或扩大到600。",
+  "next_iteration_evidence": [
+    "区分主体保留与动作正确：跳远和尺子说明细节可见不代表作用过程已学会。",
+    "区分同一生成结果里的视觉适配收益与reasoning贡献：需使用同checkpoint的off、swap及两个执行分量控制，原生对照另列。",
+    "将过程完成与变化后的状态保持作为下一版架构/监督选择的依据；不把最终形状出现、整数PC变高或输出发生变化直接当成因果收益。",
+    "100步早期现象不代替400步结论；IT11-13尚未据此定型或提交。"
+  ]
+}

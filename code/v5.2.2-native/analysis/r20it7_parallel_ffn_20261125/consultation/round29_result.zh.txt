@@ -1,0 +1,33 @@
+先读MQoff全16：normal 3.3125/3.9375/J6，MQoff 3.1875/3.9375/J3。normal相对MQoff是SA总分+2、PC总分0、Joint+3；相对off是SA−1、PC+1、Joint+2；相对mean是SA+2、PC0、Joint+2。结论不是“物理分支无用”，而是**当前物理分支在容易16上主要带来语义/Joint收益，没有PC净收益**；mean仍出第二横条/碎片，说明不只是位置/时间选择；whole-donor swap仍带donor request，不能作纯R因果。
+
+## 最终选择
+
+**新预训练逐词source + 现有A融合 + 30层caption Q/K-only LoRA，同一版本训练；不加B0、不加C、不加时钟/反对称/新关系头。** 这是性能优先，不是“改动少好归因”。理由：source解决R内容的全上下文与极性；A是当前唯一有实际Joint+3证据的执行器；caption Q/K是唯一能补“unicycle/mallet/socket”这类目标名词的合规通路。R-only source不能替caption造出R里没有的对象，VP017/012/046的失败也不能靠A修。
+
+caption Q/K：30层、每层独立、rank16、仅Q/K、零初始化、V/O冻结、无bias、无Qwen→caption logits bias、无第二套value。它从第一步与视觉LoRA、source、A共同训练同一FM/tail/process。它可能强化高频词或压倒R，V/O冻结不保证画质；所以必须同checkpoint做caption-off推理对照：若caption-on使R swap失效，或caption-off只降目标名词而R依赖不变，保留；若caption压倒R，删，不用gate/clamp救。旧r11a是全QKVO、I2V、不同训练调度，不能直接证明此处有效，也不是否定依据。
+
+source保持已实现：R-only、官方chat模板、固定阅读任务并要求保留否定/条件/可能性/可逆性；28层冻结只算一次；每个原词末子词h28作自己的查询，读完整R；五个Wan深度各一套独立8层Qwen尾层LoRA，所有原词4096维；无随机MQ、无419M从头增强、无request缓存统计、无新标签/教师/重建。同词native锚点保留，空R显式\(p=0\)。
+
+A保持：
+\[
+y=h+F_{\rm native}(A_{\rm native}(h))+F_\phi(A_\phi(h+r))-F_\phi(A_\phi(h)),
+\]
+\(\phi\)同层官方初始化，原生FFN独立执行，\(E_{\rm content}=0\)唯一零执行入口，FP32差分。A在理想同函数下近似\(h+F_{\rm native}(h+r)\)，所以它不是安全定理；但当前私有FFN只偏1.5%–2%，没有证据判它是主要根因。C与A在此偏差下机制接近，换C不会凭空增加0.3 PC；B0改原生Q/K关联，旧PWCA证据弱，BF16小增量风险未解，且会与source/caption同版混测。故不并版。
+
+## 物理信息怎样变成可见收益
+
+完整R→每词预训练尾层表示→同词native锚点×Qwen内容→source reader按当前视频h和时间选词→逐token \(r\)→A只在原生FFN旁改变该token的隐藏响应。GELU的14336维隐藏可把“bend without breaking”“crack propagates”变成局部材料/形变差异；后续原生self-attn、caption和去噪再把局部变化传到相邻区域/帧。它不能凭空造V里没有的物体，也不直接改接触关系；主体/目标名词靠caption Q/K和原生V/O/视觉LoRA，细节靠原生路径。source只负责“读什么物理条件/结果”，A负责“在该token上执行多少”，caption Q/K负责“把目标对象/动作词选进来”。三者分工明确，但都不保证正确。
+
+## 最强反例
+
+source仍学成公共“force/bend/must”，caption Q/K只强化高频“bicycle/racket”，A把原生FFN推成第二视觉基底；normal≈MQoff/off，clean swap不改变具体内容，mean仍出第二横条；VP002仍多交叉木片、VP004仍无清楚弯曲、VP017仍自行车、VP057人体仍收缩成球；PC仍3.6，只Joint虚高。此时拒绝整版，不靠门控/限幅/更强CFG，也不把PC降下来换SA。
+
+## 为什么不是旧负收益
+
+没有local_execution的邻居video值混合或局部video delta；source只进FFN，不新造视频value。caption Q/K不是caption bias routing：无Qwen生成logits、无新caption value、不改变R的softmax；但它是caption适配家族，必须如实标注，不冒充全新。没有free visual/detail head、没有新全视频attention、没有未来S、没有teacher/RL/标签/margin/帧差分/RGB。
+
+## 唯一GPU实现检查
+
+完整5B + 五个8B尾层LoRA、8190 token、batch4、FP32 source QKV/SDPA与A差分的整步显存/吞吐/恢复检查。若OOM或FP32路径不可行，不缩成全宽以外的内容、不降rank蒙混，先修分块/并行；这是实现问题，不是质量证据。
+
+最终判据仍是同一normal checkpoint完整40同时SA≥3.25、PC≥3.9、Joint≥13且主体/细节/过程通过；未过不跑600/HARD180。不能用16均分、单条好例或梯度接通替代。

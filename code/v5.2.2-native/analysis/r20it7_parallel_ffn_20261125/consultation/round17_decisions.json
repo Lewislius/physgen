@@ -1,0 +1,23 @@
+{
+  "round": 17,
+  "updated_utc": "2026-11-25T19:48:21.951227+00:00",
+  "current_MQ_preserved": 72115,
+  "full40_normal_visually_reviewed": true,
+  "official40_scores": "pending; existing pipeline now scoring",
+  "accepted": [
+    "Continue learning from actual normal/controls before choosing A/C",
+    "Recognize incomplete processes separately from subject/detail recovery",
+    "Do not revive the rejected auxiliary pair decoder"
+  ],
+  "rejected": {
+    "fixed_frame_word_index_bias": "Not adopted: current query already includes seconds/progress/duration via time_query; physical video tokens have21 latent times for81frames, not81 raw-frame sites. A sample-independent word-index table can learn generic timing and reinforce the common-statistics shortcut. With zero content values its first-step routing gradient is also zero.",
+    "FFN_has_no_temporal_information": "Overstated: physical query/state already follows whole-video native self-attention and caption attention, and injections affect subsequent whole-video blocks/denoising steps. Pointwise FFN alone is not an explicit state-transition model, but normal-only failures do not establish it as the unique temporal bottleneck.",
+    "no_same_time_supervision": "Incorrect: FM is dense same-index real flow supervision, and process uses final clean spatial and adjacent-time pairs. These can still generalize poorly, but static output does not automatically satisfy a dynamic ground-truth objective.",
+    "native_value_product_cannot_change_direction": "Incorrect as a general claim: coordinatewise full-width multiplication can reorient dense nativeV; it is not a scalar or convex constraint. Neither inherent safety nor impossibility of object-semantic improvement follows.",
+    "C_rank_bound_unique_to_C": "Both native and private FFN first projections originate from3072-dimensional input. A may learn a different basis with extra parameters, but rank alone does not establish C underfitting.",
+    "caption_QK_only_unique_possible_semantic_lever": "Not established. Native visual/FFN LoRA is already trained and source content may affect semantics. CaptionQK remains a candidate, not the only mathematically possible route."
+  },
+  "next": "Respond to these corrections with actual official40 and later fixed16 evidence; no additional fixed time/word table implemented.",
+  "formal_architecture_finalized": false,
+  "new_formal_training_submitted": false
+}

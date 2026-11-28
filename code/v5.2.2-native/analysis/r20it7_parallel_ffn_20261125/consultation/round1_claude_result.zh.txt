@@ -1,0 +1,75 @@
+先定共同输入与约束：词 i 有 Qwen 上下文 \(q_i\in\mathbb R^{4096}\)、Wan 原生语言值 \(n_i\in\mathbb R^{3072}\)，均用已缓存数据；文本只做 O(L) 的确定性词索引，不新增模型/API/下载。五个站点 0/7/14/21/28 各层参数独立，基座、VAE、原生 T5 接口和原视觉 LoRA 全部冻结，只训练新低秩模块；不换基座、不做 best-of-N、不用 PC 奖励、不用 RGB/帧差/光流/轨迹/框/mask/对象槽/事件摘要。
+
+共同词级关系路径：对站点 l，
+\[
+r_i^l=n_i+A_lB_lq_i,\quad A_l\in\mathbb R^{3072\times64},B_l\in\mathbb R^{64\times4096},
+\]
+\(r_i^l\in\mathbb R^{3072}\)。pair 集 P 取相邻词对，加上被因果连接词（然后/所以/导致/变成/最终/after/because/leads to…）分隔且距离≤12 的有序词对；这不是事件摘要，只是词索引，每个 pair 保留全宽向量。关系 token：
+\[
+z_{ij}^l=W_{s,l}(r_i+r_j)+W_{d,l}(r_i-r_j)+W_{p,l}(r_i\odot r_j)/\sqrt{3072}+e_{j-i}^l
+\]
+\(z_{ij}^l\in\mathbb R^{3072}\)，三个 W 均为秩 64 的独立低秩矩阵。\(r_i-r_j\) 编码“作用→结果”的方向，\(r_i\odot r_j\) 编码词间绑定；这里只有文本特征差，不是视频帧差。
+
+方案A（主推）PR-FFN：当前 FFN 激活查询 pair 关系。
+站点 l 的隐状态 \(h_l\in\mathbb R^{N\times3072}\)，原生 FFN 的
+\[
+U_l=\mathrm{up}_l(h_l)\in\mathbb R^{N\times14336}.
+\]
+令 pair 记忆 \(Z_l\in\mathbb R^{M\times3072}\)，只训练：
+\[
+Q_l=U_lW_Q^l,\ K_l=Z_lW_K^l,\ V_l=Z_lW_V^l
+\]
+其中 \(W_Q^l\in\mathbb R^{14336\times64}\)，\(W_K^l,W_V^l\in\mathbb R^{3072\times64}\)。注意力
+\[
+A_l=\mathrm{softmax}(Q_lK_l^\top/\sqrt{64}),\quad C_l=A_lV_l\in\mathbb R^{N\times64}.
+\]
+实际注入在原生 FFN 隐藏层内：
+\[
+U'_l=U_l+C_lW_O^l,\quad W_O^l\in\mathbb R^{64\times14336},
+\]
+\[
+y_l=\mathrm{down}_l(\mathrm{GELU}(U'_l)),\quad h_l'=h_l+y_l.
+\]
+up/down 原生权重冻结。推理时正支路始终使用完整 \(Z_l\)；负支路用每层一个可学习 null-pair 记忆 \(Z_\varnothing^l\in\mathbb R^{1\times3072}\)，训练时 5% 空 pair、95% 完整 pair，仍走原两路 CFG。null-pair 只定义空文本条件，不是门控、限幅或关闭物理；正支路没有回退。无需新监督，只做标准 FM：
+\[
+\mathcal L=\mathbb E\|\epsilon_\theta(z_t,t,\text{text},Z)-\epsilon\|_2^2.
+\]
+可选训练期 pair dropout 10%–20%，让模型不能只靠一个公共 pair。
+
+方案B CA-BF：文本读视频、再双线性进 FFN。相同 \(r_i,z_{ij}\)。先用 pair 查询当前隐状态：
+\[
+E=\mathrm{Attn}(ZW_{Q1},hW_{K1},hW_{V1})\in\mathbb R^{M\times64},
+\]
+再用视频 token 查询 E：
+\[
+C=\mathrm{Attn}(hW_{Q2},EW_{K2},EW_{V2})\in\mathbb R^{N\times64}.
+\]
+取 \(U=\mathrm{up}(h)\)，\(P=UA\in\mathbb R^{N\times64}\)，\(R=CB\in\mathbb R^{N\times64}\)，注入
+\[
+U'=U+(P\odot R)W_C,\quad W_C\in\mathbb R^{64\times14336},
+\]
+\[
+y=\mathrm{down}(\mathrm{GELU}(U')),\quad h'=h+y.
+\]
+这是当前激活与条件上下文的全宽低秩二阶绑定；没有 sigmoid/tanh 标量门、没有 clamp。它比 A 多一次“条件读状态”，理论上更能避免公共词统计，但参数/计算更大，\(P\odot R\) 也可能退化成全局调制。
+
+方案C DV-DM：双视图差分记忆，注入层输入。构造 \(Z^Q\) 用 \(q_i,n_i\)，\(Z^N\) 只用 \(n_i\)（把 \(q_i\) 置零），pair 相同、层参数独立。站点 l：
+\[
+C^Q=\mathrm{Attn}(h_l,Z^Q),\quad C^N=\mathrm{Attn}(h_l,Z^N),
+\]
+\[
+h_l'=h_l+(C^Q-C^N)W_O,\quad W_O\in\mathbb R^{64\times3072},
+\]
+然后走原生 FFN：
+\[
+h_l''=h_l'+\mathrm{down}(\mathrm{GELU}(\mathrm{up}(h_l'))).
+\]
+它用同一条件下的两个编码视图相减，抵消原生 T5 已能解释的公共统计，不是“错误条件 margin”，也没有用 donor/负样本文本。风险是差分过小或被当噪声，可能把有用 Qwen 推理也抵消。
+
+主推 A。原因：注入点在 FFN 隐藏层，\(U_l\) 已经包含当前画面的具体激活，每个视频 token 用不同的 \(U_l\) 查询同一组 pair 记忆，输出是 M 个全宽关系 token 的加权和，不是学习一个全局条件向量加到 h；不碰原生 attention 的 Q/K，不是 R20DT 式对 native Q/K 乘性调制；没有把 reasoning 拼进 caption，也没有把 query 压成公共槽，M 个词对全部保留。与 MQ 的同词 native V 乘 Qwen 内容、独立完整 FFN 复制不同：A 不复制 FFN，不改同一词的值，而是让当前 FFN 激活选择有序 action→result pair。参数量约：A 19M、B 20M、C 16M（rank64，五站点）。400 更新=1600 样本，只够学低秩路由和粗修正，不足以学新物理定律；因此依赖冻结基座已有视觉/语言知识。若欠拟合用 rank32；若出现空白，不允许用限幅/门控补救，只能靠 pair dropout、null-pair 和对照判断机制是否失败。
+
+对 SA/主体/连续性/PC 的机制与反例：SA 的收益来自对象、动作、结果词仍作为 pair 记忆存在，且基座冻结、低秩注入不替换原生语义；反例是注意力塌成均匀分布，\(C_l\) 退化成公共向量，又变成自由写入。主体细节靠不改 VAE/decoder、不改原生 attention；反例是 \(C_lW_O\) 幅度大时仍可抹掉主体，不能保证。连续性靠同一适配器用于所有帧/所有 t，无 sigma 幅度调度，pair 方向保留“先作用后结果”；反例是去噪步间 attention 抖动，产生纹理漂移。PC 的收益只能是“当前状态×动作结果关系”产生可见变化；但 IT7 已显示 PC4.125/Joint6 可伴随空白墙，PC5 也可来自灰糊背景，所以 PC 单独绝不作为成功，必须先过主体完整/空白检查。经验依据只说明：全局自由写入和公共统计捷径危险（IT7 空白、source_cycle 近无信息基线、IT6.5 关闭部分路由更好），不能证明 A 有效；A 是理论动机+待验证假设。
+
+推理时真正执行的是：每个 prompt 先算一次 \(Z_l\)（M×3072，五层），每个去噪步在每个站点做上述 cross-attn，然后一次原生 FFN 前向；不是重复 FM，不额外跑教师/评分器，不按 40/60 改结构。60 帧同一套参数，只增加 N。正常/off/swapped/mean 控制中，off 仅诊断；swapped 用 donor 的 \(Z_l\)，mean 用平均 \(Z_l\)，正常用自身 \(Z_l\)。
+
+最少证伪对照：固定同 checkpoint、同 40，先看 A 对 IT7/原生；再做 (1) pair 顺序打乱但词多重集不变，(2) 全局平均 pair 向量替代 \(Z_l\)，(3) Qwen-only/native-only/双视图，(4) 16 paired 与全 40/60 的 normal/off/swapped/mean，(5) 人工拒绝任何空白/主体消失的高 PC 点。若顺序打乱和 mean 不掉，说明 A 仍在走公共统计；若 400 步后 cross-attn 近均匀，A 退化为自由向量，应判失败。

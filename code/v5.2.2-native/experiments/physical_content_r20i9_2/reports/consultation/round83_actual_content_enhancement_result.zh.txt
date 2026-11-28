@@ -1,0 +1,34 @@
+先纠正两处：旧 IT9 的 law 全文本来就作为完整文本可读，不是先压成 64 再读；旧源模型也没有“先全帧池化”，只是物理内容在视频前向之前静态形成。把未采用或不存在的缺点说成创新对比，我撤回。
+
+## 1. 是否从 query refinement 转成 content enhancement
+
+方向是实质变化，但**按你写的链条，它可能仍停在 query refinement**。
+
+`enhanced = evidence + FFN(norm(state+evidence)) - FFN(norm(state))`，然后 `state += enhanced`，最终 `content = read_R(state) + read_L(state+read_R)`。如果最终执行值仍是 `read_R(state)+read_L(...)`，那 enhanced 只改了 state，state 再改的是“读固定文本 V 的查询”；FFN 的非线性响应没有进入执行值，只是更间接地影响了查询。这和原来 `state += ffn(norm(state))` 的区别是“FFN 现在看 evidence”，但执行值仍是固定文本 V 的读取。
+
+要成为真正的 content enhancement，必须让最后一轮的 enhanced 进入执行值，例如 `C_t,j = enhanced`（按 R 词地址取），而不是再 `read_R(state)` 一次。这样执行值里包含“当前状态 × 本次 R/law”的非线性加工，不只是文本 V 的读取。若担心丢掉文本 V，可以用现成的融合权重把 enhanced 和 `read_R(state)` 合成，但必须明确二者的比例来源，不能靠再加一个自由系数。
+
+和旧 IT7 的区别：IT7 直接改原生 FFN 输入；这里用私有增强器的 FFN 差分，evidence=0 时为零，没有 state 单独过 FFN 的直通旁路，不替换原生 FFN。这条区别成立。
+
+## 2. 最可能的逻辑/数值/泛化问题
+
+- **state 主导时差分弱**：state 经过多轮累加，幅度可能大于 evidence，`norm(state+evidence)-norm(state)` 很小，FFN 差分也小；训练后可能仍然接近“只改查询”。这不是靠 gate/clamp 解决，应检查 state 和 evidence 的实际幅度，必要时让 state 也经过同一 norm、避免多轮无界累加；这是实现检查，不是新模块。
+- **两轮累加不稳定**：每轮 enhanced 都加进 state，第二轮基于更大的 state 再算差分，可能放大或抵消；没有证据两轮稳定。首版先看一轮和两轮的差分幅度、梯度，若两轮明显不稳，先一轮，不靠缩幅度。
+- **common evidence 仍可做通用修正**：evidence 公共时，差分仍是 state 的非线性函数，会变成通用视觉修正；这不是结构能排除的，只能靠 swap/off/mean 和 V 增量关闭判断。
+- **最终执行值路径不清**：如第 1 点，若 enhanced 不进 C_t,j，修改名不副实。
+
+## 3. 更合理的具体改法
+
+保留你的差分 FFN，但把最后一轮 enhanced 直接作为 `C_t,j` 进入现有“按 R 词地址融合 → 同词 native_R 载体 → reader V/O → 物理 FFN / 下一层 Q+V”链条，不再用 `read_R(state)` 当最终执行值。首轮 enhanced 用于更新 state 和反馈；最后一轮 enhanced 就是执行内容。这样：
+
+- evidence=0 时 enhanced=0，没有独立旁路；
+- 执行值包含 FFN 条件响应，不是纯文本 V 读取；
+- 不新增参数组，不复制 FFN，不加输出系数。
+
+若实际小模型发现 enhanced 与 state 尺度不匹配，先调 norm 和轮数，不加 gate。
+
+## 4. KL 是否需要额外一项
+
+**不需要。** 现有最终状态空间/时间 KL 对真实 GT VAE latent 的关系做监督，梯度经执行值回到 enhanced、FFN、evidence；它能训练“这个条件响应是否让最终状态关系更接近 GT”。它不能证明哪句 R 正确，也不能区分“正确内容响应”和“公共修正”；加“因果 KL”“接触 KL”没有真实目标，会变成编标签。现有 KL 已能训练这条实际响应，不需要新项，也不把 loss 下降当 PC 收益。
+
+不承诺 PC3.9/SA3.25；已提交 v1 仍 QUEUED，无全尺寸/正式更新证据；不改冻结源码，先小模型验证再谈替换。

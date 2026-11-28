@@ -1,0 +1,349 @@
+{
+  "status": "passed",
+  "scope": "disposable full-size integration, not quality evidence",
+  "gpu": "NVIDIA RTX A6000",
+  "seconds": 137.39807690610178,
+  "peak_gib": 38.38074445724487,
+  "source_contract": {
+    "version": "R20IT6_5-v5",
+    "backbone": "/home/liuzhirui/model/Wan2.2/Wan2.2-TI2V-5B",
+    "model": {
+      "qwen_width": 4096,
+      "q_heads": 32,
+      "content_rounds": 2,
+      "injection_layers": [
+        0,
+        7,
+        14,
+        21,
+        28
+      ],
+      "execution_layers": [
+        14,
+        21,
+        28
+      ],
+      "local_query_chunk": 64,
+      "local_checkpointing": true,
+      "routing_layers": [
+        0,
+        7
+      ],
+      "spatial_only_layers": [
+        28
+      ],
+      "source_value_mapping": "frozen_same_depth_native_word_values",
+      "source_local_routes": "per_word_local_and_directed_time_softmax_then_source_mixture",
+      "source_time_layers": [
+        14,
+        21
+      ]
+    },
+    "base": {
+      "video_lora_rank": 32,
+      "video_lora_alpha": 32,
+      "freeze_text_qkvo": true
+    },
+    "train": {
+      "seed": 42,
+      "max_updates": 600,
+      "gradient_accumulation": 4,
+      "interface_updates": 200,
+      "sample_sequence": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_4/preparation/sample_sequence2400_unique.json",
+      "sigma_min": 0.001,
+      "sigma_max": 0.999,
+      "physics_warmup": 13,
+      "video_lora_warmup": 51,
+      "peak_end_update": 400,
+      "minimum_lr_ratio": 0.2,
+      "peak_lrs": {
+        "wan_video_lora": 2e-05,
+        "enhancement": 5e-05,
+        "physics_read": 2e-05,
+        "physics_write": 3e-05,
+        "physics_interaction": 2e-05
+      },
+      "grad_clip_per_group": 1.0,
+      "save_every": 100,
+      "matrix_weight_decay": 0.01,
+      "condition_probabilities": {
+        "joint": 0.95,
+        "text_only": 0.05
+      },
+      "gradient_checkpointing": true,
+      "unique_samples": 2400
+    },
+    "loss": {
+      "generation": {
+        "tail_weight": 0.2,
+        "tail_fraction": 0.25
+      },
+      "process_weight": 0.1,
+      "auxiliary_warmup": 32,
+      "state_energy_floor": 0.02,
+      "state_query_chunk": 64,
+      "spatial_cell": 2,
+      "temporal_cell": 4,
+      "temporal_gaps": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "relation_cells": [
+        2,
+        4,
+        8
+      ],
+      "relation_weight": 0.0,
+      "route_structure_weight": 0.0,
+      "route_structure_status": "disabled_spatial_appearance_target_not_validated",
+      "route_structure_sites": [],
+      "process_gradient_scope": "physical_branch",
+      "spatial_weight": 0.25,
+      "temporal_weight": 0.25,
+      "process_noise_weighting": "velocity_units",
+      "process_reference_sigma": 0.5
+    }
+  },
+  "source_layers": [
+    0,
+    7,
+    14,
+    21,
+    28
+  ],
+  "execution_layers": [
+    14,
+    21,
+    28
+  ],
+  "initial_native_error": 0.0,
+  "gradients": {
+    "enhancement.word_update.weight": 0.0033166580833494663,
+    "enhancement.blocks.0.attention.q.weight": 6.632086297031492e-06,
+    "physical_blocks.0.reader.q.weight": 1.3422552001429722e-05,
+    "physical_blocks.0.reader.k.weight": 1.4075321814743802e-05,
+    "physical_blocks.0.caption_route.read_query.weight": 0.0025242024566978216,
+    "physical_blocks.1.reader.q.weight": 2.1979372831992805e-05,
+    "physical_blocks.1.reader.k.weight": 1.3632541595143266e-05,
+    "physical_blocks.1.caption_route.read_query.weight": 0.0014883404364809394,
+    "physical_blocks.2.reader.q.weight": 8.172421803465113e-05,
+    "physical_blocks.2.reader.k.weight": 4.218413232592866e-05,
+    "physical_blocks.2.execution.q.weight": 2.5849169105640613e-05,
+    "physical_blocks.2.execution.k.weight": 1.6006537407520227e-05,
+    "physical_blocks.2.execution.key_condition.weight": 3.646419645519927e-05,
+    "physical_blocks.2.execution.condition.weight": 0.0006350367912091315,
+    "physical_blocks.2.execution.visual.weight": 0.0007919261115603149,
+    "physical_blocks.2.execution.output.weight": 0.015960970893502235,
+    "physical_blocks.2.execution.time_condition.weight": 7.24036965493724e-07,
+    "physical_blocks.3.reader.q.weight": 0.00018947177159134299,
+    "physical_blocks.3.reader.k.weight": 9.605588275007904e-05,
+    "physical_blocks.3.execution.q.weight": 3.154977093799971e-05,
+    "physical_blocks.3.execution.k.weight": 2.3569687982671894e-05,
+    "physical_blocks.3.execution.key_condition.weight": 3.164242662023753e-05,
+    "physical_blocks.3.execution.condition.weight": 0.0005960892885923386,
+    "physical_blocks.3.execution.visual.weight": 0.0007641888805665076,
+    "physical_blocks.3.execution.output.weight": 0.016020609065890312,
+    "physical_blocks.3.execution.time_condition.weight": 1.8010182429861743e-06,
+    "physical_blocks.4.reader.q.weight": 0.00032240047585219145,
+    "physical_blocks.4.reader.k.weight": 0.00012439070269465446,
+    "physical_blocks.4.execution.q.weight": 8.065502333920449e-05,
+    "physical_blocks.4.execution.k.weight": 0.00010010791447712108,
+    "physical_blocks.4.execution.key_condition.weight": 4.408706081449054e-05,
+    "physical_blocks.4.execution.condition.weight": 0.0014927993761375546,
+    "physical_blocks.4.execution.visual.weight": 0.002262722235172987,
+    "physical_blocks.4.execution.output.weight": 0.025376148521900177
+  },
+  "parameter_count": 791507968,
+  "iterations": [
+    {
+      "step": 1,
+      "update": 1,
+      "phase": "physical_generation",
+      "sigma": 0.8462600708007812,
+      "losses": {
+        "generation": 0.16742555797100067,
+        "fm": 0.15895873308181763,
+        "tail": 0.20129284262657166,
+        "process": 0.03136128559708595,
+        "weighted_process": 3.4211818274343386e-05,
+        "experimental_spatial_route": 0.0,
+        "weighted_experimental_spatial_route": 0.0,
+        "spatial_state": 0.0975734069943428,
+        "temporal_pair": 0.027871739119291306,
+        "spatial_relation": 0.0,
+        "state_kl": 0.0627225711941719,
+        "layer0_caption_routing_rms": 0.0,
+        "layer0_local_execution_rms": 0.0,
+        "layer7_caption_routing_rms": 0.0,
+        "layer7_local_execution_rms": 0.0,
+        "layer14_caption_routing_rms": 0.0,
+        "layer14_local_execution_rms": 0.0,
+        "layer21_caption_routing_rms": 0.0,
+        "layer21_local_execution_rms": 0.0,
+        "layer28_caption_routing_rms": 0.0,
+        "layer28_local_execution_rms": 0.0
+      },
+      "gradients": {
+        "wan_video_lora:1": 0.0,
+        "enhancement:1": 0.0,
+        "physics_read:0": 0.0,
+        "physics_read:1": 0.0,
+        "physics_write:1": 0.045258779078722,
+        "physics_interaction:1": 0.0,
+        "physics_interaction:0": 0.0
+      }
+    },
+    {
+      "step": 2,
+      "update": 2,
+      "phase": "physical_generation",
+      "sigma": 0.5,
+      "losses": {
+        "generation": 0.16556747257709503,
+        "fm": 0.15721501410007477,
+        "tail": 0.1989772915840149,
+        "process": 0.005338403861969709,
+        "weighted_process": 3.3365024137310684e-05,
+        "experimental_spatial_route": 0.0,
+        "weighted_experimental_spatial_route": 0.0,
+        "spatial_state": 0.017907917499542236,
+        "temporal_pair": 0.0034456979483366013,
+        "spatial_relation": 0.0,
+        "state_kl": 0.010676807723939419,
+        "layer0_caption_routing_rms": 0.013068761676549911,
+        "layer0_local_execution_rms": 0.0,
+        "layer7_caption_routing_rms": 0.00932894553989172,
+        "layer7_local_execution_rms": 0.0,
+        "layer14_caption_routing_rms": 0.0,
+        "layer14_local_execution_rms": 0.0038905912078917027,
+        "layer21_caption_routing_rms": 0.0,
+        "layer21_local_execution_rms": 0.0035389855038374662,
+        "layer28_caption_routing_rms": 0.0,
+        "layer28_local_execution_rms": 0.004631602205336094
+      },
+      "gradients": {
+        "wan_video_lora:1": 0.0,
+        "enhancement:1": 0.0028013901319354773,
+        "physics_read:0": 9.184387454297394e-05,
+        "physics_read:1": 0.0004332341777626425,
+        "physics_write:1": 0.033140044659376144,
+        "physics_interaction:1": 2.781153489195276e-05,
+        "physics_interaction:0": 9.145787771558389e-07
+      }
+    },
+    {
+      "step": 3,
+      "update": 201,
+      "phase": "joint",
+      "sigma": 0.5,
+      "losses": {
+        "generation": 0.16474157571792603,
+        "fm": 0.15642079710960388,
+        "tail": 0.1980246752500534,
+        "process": 0.005475954152643681,
+        "weighted_process": 0.0005475954385474324,
+        "experimental_spatial_route": 0.0,
+        "weighted_experimental_spatial_route": 0.0,
+        "spatial_state": 0.018350165337324142,
+        "temporal_pair": 0.003553651040419936,
+        "spatial_relation": 0.0,
+        "state_kl": 0.010951908305287361,
+        "layer0_caption_routing_rms": 0.016746239736676216,
+        "layer0_local_execution_rms": 0.0,
+        "layer7_caption_routing_rms": 0.01552706677466631,
+        "layer7_local_execution_rms": 0.0,
+        "layer14_caption_routing_rms": 0.0,
+        "layer14_local_execution_rms": 0.008065094240009785,
+        "layer21_caption_routing_rms": 0.0,
+        "layer21_local_execution_rms": 0.00683053582906723,
+        "layer28_caption_routing_rms": 0.0,
+        "layer28_local_execution_rms": 0.007555308286100626
+      },
+      "gradients": {
+        "wan_video_lora:1": 0.004532768856734037,
+        "enhancement:1": 0.007301300764083862,
+        "physics_read:0": 3.414650564081967e-05,
+        "physics_read:1": 0.0006114935385994613,
+        "physics_write:1": 0.030379312112927437,
+        "physics_interaction:1": 7.96396125224419e-05,
+        "physics_interaction:0": 3.2362015645048814e-06
+      }
+    },
+    {
+      "step": 4,
+      "update": 202,
+      "phase": "joint",
+      "sigma": 0.5,
+      "losses": {
+        "generation": 0.1639191210269928,
+        "fm": 0.15564514696598053,
+        "tail": 0.1970149576663971,
+        "process": 0.0056206234730780125,
+        "weighted_process": 0.0005620623705908656,
+        "experimental_spatial_route": 0.0,
+        "weighted_experimental_spatial_route": 0.0,
+        "spatial_state": 0.018821019679307938,
+        "temporal_pair": 0.003661473747342825,
+        "spatial_relation": 0.0,
+        "state_kl": 0.011241246946156025,
+        "layer0_caption_routing_rms": 0.02097131311893463,
+        "layer0_local_execution_rms": 0.0,
+        "layer7_caption_routing_rms": 0.026144782081246376,
+        "layer7_local_execution_rms": 0.0,
+        "layer14_caption_routing_rms": 0.0,
+        "layer14_local_execution_rms": 0.013903876766562462,
+        "layer21_caption_routing_rms": 0.0,
+        "layer21_local_execution_rms": 0.010435065254569054,
+        "layer28_caption_routing_rms": 0.0,
+        "layer28_local_execution_rms": 0.012168385088443756
+      },
+      "gradients": {
+        "wan_video_lora:1": 0.004286190960556269,
+        "enhancement:1": 0.003319408046081662,
+        "physics_read:0": 2.9887783966842107e-05,
+        "physics_read:1": 0.0006363284192048013,
+        "physics_write:1": 0.03425297513604164,
+        "physics_interaction:1": 0.00015257933409884572,
+        "physics_interaction:0": 6.295854745985707e-06
+      }
+    }
+  ],
+  "objective_gradient_norms": {
+    "0.1": {
+      "generation": {
+        "enhancement.word_update.weight": 0.008832400664687157,
+        "physical_blocks.2.reader.q.weight": 9.785869769984856e-05,
+        "physical_blocks.2.execution.key_condition.weight": 3.138774627586827e-05,
+        "physical_blocks.2.execution.time_condition.weight": 1.4734260957993683e-06,
+        "physical_blocks.2.execution.output.weight": 0.043229226022958755
+      },
+      "weighted_process": {
+        "enhancement.word_update.weight": 7.790982635924593e-05,
+        "physical_blocks.2.reader.q.weight": 3.42538646691537e-06,
+        "physical_blocks.2.execution.key_condition.weight": 1.0124349500983953e-06,
+        "physical_blocks.2.execution.time_condition.weight": 5.868687935617345e-08,
+        "physical_blocks.2.execution.output.weight": 0.000671273679472506
+      }
+    },
+    "0.5": {
+      "generation": {
+        "enhancement.word_update.weight": 0.0027991419192403555,
+        "physical_blocks.2.reader.q.weight": 7.211088086478412e-05,
+        "physical_blocks.2.execution.key_condition.weight": 4.2326202674303204e-05,
+        "physical_blocks.2.execution.time_condition.weight": 9.512675660516834e-07,
+        "physical_blocks.2.execution.output.weight": 0.015718284994363785
+      },
+      "weighted_process": {
+        "enhancement.word_update.weight": 0.00014133178046904504,
+        "physical_blocks.2.reader.q.weight": 1.0295236279489473e-05,
+        "physical_blocks.2.execution.key_condition.weight": 3.103522658420843e-06,
+        "physical_blocks.2.execution.time_condition.weight": 8.566654940977969e-08,
+        "physical_blocks.2.execution.output.weight": 0.0013126919511705637
+      }
+    }
+  },
+  "weights_saved": false,
+  "quality_improvement_proven": false
+}

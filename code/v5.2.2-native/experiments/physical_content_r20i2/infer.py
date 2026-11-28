@@ -21,12 +21,16 @@ from guidance import description
 from physical_content.common import REVISION, atomic_json
 from physical_content.model import PhysicalModel
 from physical_content.interventions import MODES, fixed_content, physics_evidence, velocity_mode
+from pwca_ablation import disable_pwca_updates
+from c_ablation import disable_c_updates
 
 
 @torch.no_grad()
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--checkpoint', type=Path, required=True)
+    parser.add_argument('--checkpoint-step', type=int,
+                        help='Expected saved optimizer step (defaults to the configured final step)')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--suite', choices=['videophy40', 'videophy60'], required=True)
     parser.add_argument('--cases', nargs='+', required=True)
@@ -34,7 +38,19 @@ def main(argv=None):
     parser.add_argument('--all-controls', action='store_true')
     parser.add_argument('--controls', nargs='+', choices=MODES)
     parser.add_argument('--control-cache', type=Path)
+    parser.add_argument('--pwca-off', action='store_true',
+                        help='Same checkpoint: zero word_query_update and '
+                             'word_key_update after loading; normal mode only')
+    parser.add_argument('--c-off', action='store_true',
+                        help='Same checkpoint: zero query_update and key_update '
+                             'after loading (C physical read removed, PWCA kept); '
+                             'normal mode only')
     args = parser.parse_args(argv)
+    if args.pwca_off and args.c_off:
+        raise ValueError('PWCA-off and C-off are separate ablations')
+    if (args.pwca_off or args.c_off) and (
+            args.control != 'normal' or args.controls or args.all_controls):
+        raise ValueError('Same-checkpoint ablations are normal mode only')
     saved = torch.load(args.checkpoint, map_location='cpu', weights_only=False, mmap=True)
     cfg = saved['config']
     task = cfg['task']
@@ -53,8 +69,9 @@ def main(argv=None):
     if expected_revision != REVISION:
         raise ValueError('Checkpoint revision differs from the NoChunks-v2 design')
     maximum = int(cfg['train']['max_updates'])
-    if step != maximum:
-        raise ValueError(f'Use the final step{maximum:04d} checkpoint')
+    expected_step = maximum if args.checkpoint_step is None else args.checkpoint_step
+    if not 1 <= expected_step <= maximum or step != expected_step:
+        raise ValueError(f'Expected checkpoint step {expected_step} within 1–{maximum}, found {step}')
     random.seed(42)
     np.random.seed(42)
     torch.manual_seed(42)
@@ -74,6 +91,38 @@ def main(argv=None):
             buffers[name].copy_(value)
     del saved
     model.eval().requires_grad_(False)
+    if args.pwca_off:
+        zeroed = disable_pwca_updates(model)
+        atomic_json(dict(
+            kind='pwca_off', checkpoint=str(args.checkpoint),
+            intervention='zero every word_query_update and word_key_update '
+                         'projection after checkpoint load; C branch and all '
+                         'other parameters unchanged',
+            targets=list(zeroed), zeroed=zeroed,
+            nonzero_before_total=sum(row['nonzero_before_zero']
+                                     for row in zeroed.values()),
+            all_zero_after=True,
+        ), args.output / 'pwca_off.json')
+        print(json.dumps(dict(kind='pwca_off', zeroed=len(zeroed),
+                              nonzero_before=sum(row['nonzero_before_zero']
+                                                 for row in zeroed.values()))),
+              flush=True)
+    if args.c_off:
+        zeroed = disable_c_updates(model)
+        atomic_json(dict(
+            kind='c_off', checkpoint=str(args.checkpoint),
+            intervention='zero every query_update and key_update projection '
+                         'after checkpoint load; PWCA, native Wan, video LoRA '
+                         'and all other parameters unchanged',
+            targets=list(zeroed), zeroed=zeroed,
+            nonzero_before_total=sum(row['nonzero_before_zero']
+                                     for row in zeroed.values()),
+            all_zero_after=True,
+        ), args.output / 'c_off.json')
+        print(json.dumps(dict(kind='c_off', zeroed=len(zeroed),
+                              nonzero_before=sum(row['nonzero_before_zero']
+                                                 for row in zeroed.values()))),
+              flush=True)
     from physgen_native.decoder import VideoDecoder
     decoder = VideoDecoder(cfg).eval()
     cache = InferenceCache(cfg['paths']['inference_evidence'], task)
@@ -121,6 +170,21 @@ def generate_selected(model, decoder, cache, cfg, protocol, selected, args,
                       if task == 't2v' else
                       'first-image/request frozen Qwen physical evidence'),
     )
+    if args.pwca_off:
+        plan.update(
+            pwca_off=True,
+            pwca_off_intervention='same checkpoint; zero '
+                                  'physical_blocks.*.word_query_update.weight and '
+                                  'physical_blocks.*.word_key_update.weight after load',
+        )
+    if args.c_off:
+        plan.update(
+            c_off=True,
+            c_off_intervention='same checkpoint; zero '
+                               'physical_blocks.*.query_update.weight and '
+                               'physical_blocks.*.key_update.weight after load; '
+                               'PWCA path retained',
+        )
     if mode != 'normal':
         plan.update(intervention=mode, null_arm='own original condition; module control applied to both arms',
                     request_preserved=True, native_input_preserved=True,
@@ -141,6 +205,10 @@ def generate_selected(model, decoder, cache, cfg, protocol, selected, args,
         provenance = dict(checkpoint=str(args.checkpoint), step=step, case=case['id'],
                           seed=42, guidance=description(5.0, task), suite=args.suite,
                           task=task)
+        if args.pwca_off:
+            provenance['pwca_off'] = True
+        if args.c_off:
+            provenance['c_off'] = True
         if mode != 'normal':
             provenance['intervention'] = mode
             if prepared:
@@ -227,6 +295,8 @@ def generate_selected(model, decoder, cache, cfg, protocol, selected, args,
         atomic_json(dict(status='running', completed_cases=len(completed)),
                     output / 'summary.json')
         del sample, positive, negative, content, null_content, x, pos, neg, velocity, frames
+        if args.pwca_off or args.c_off:
+            torch.cuda.empty_cache()
     atomic_json(dict(status='completed', checkpoint=str(args.checkpoint),
                      completed_cases=len(completed)), output / 'summary.json')
     atomic_json(dict(status='completed', checkpoint=str(args.checkpoint),

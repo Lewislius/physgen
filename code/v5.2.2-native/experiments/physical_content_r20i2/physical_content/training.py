@@ -111,7 +111,8 @@ def train(cfg, run, *, resume=None, stop_after=None, log=None):
             draws = torch.rand(
                 2, generator=torch.Generator().manual_seed(
                     cfg['train']['seed'] * 1000003 + cursor))
-            drop = bool(draws[0] < cfg['train']['condition_dropout'])
+            drop = (data.selected_drops[cursor] if data.fixed_sequence
+                    else bool(draws[0] < cfg['train']['condition_dropout']))
             sigma = (cfg['train']['sigma_min'] + (cfg['train']['sigma_max'] - cfg['train']['sigma_min']) * draws[1]).to('cuda')
             with torch.autocast('cuda', dtype=torch.bfloat16, cache_enabled=False):
                 evidence = teacher.input(sample, drop=drop)
@@ -189,10 +190,6 @@ def main(argv=None):
     run.mkdir(parents=True, exist_ok=True)
     if args.resume is None and (run / 'latest.pt').exists():
         raise ValueError('Fresh initialization refuses an existing run; use --resume or a new run id')
-    if args.resume is not None:
-        saved = torch.load(args.resume, map_location='cpu', weights_only=False)
-        if saved.get('revision') != cfg['revision']:
-            raise ValueError('Resume checkpoint revision differs')
     atomic_json(cfg, run / 'config.json')
     train(cfg, run, resume=args.resume, stop_after=args.stop_after)
 

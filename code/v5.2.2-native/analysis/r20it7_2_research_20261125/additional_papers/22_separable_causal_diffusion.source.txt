@@ -1,0 +1,1512 @@
+Source: https://arxiv.org/html/2602.10095
+
+Causality in Video Diffusers is Separable from Denoising
+Report GitHub Issue
+×
+Title:
+Content selection saved. Describe the issue below:
+Description:
+Submit without GitHub
+Submit in GitHub
+arXiv is now an independent nonprofit!
+Learn more
+×
+Back to arXiv
+Why HTML?
+Report Issue
+Back to Abstract
+Download PDF
+Abstract
+1 Introduction
+Contributions.
+2 Related Work
+3 Preliminaries: Causal Diffusion Models
+Teacher Forcing and Diffusion Forcing.
+4 Uncovering Causal Separability
+4.1 Repetitive Computation across Denoising Steps
+4.2 Deep Layers are Separable in Time
+5 Separable Causal Diffusion
+5.1 Temporal Causal Encoder
+5.2 Frame‑wise Diffusion Decoder
+5.3 Training and Inference Framework
+Supervision.
+Corrupting causal context.
+6 Experiments
+Setting.
+6.1 Training from Scratch on Small Video Datasets
+6.2 Fine-Tuning Pretrained T2V Diffusion Model
+Architecture Adaptation.
+Training and Distillation.
+Results and analysis.
+7 Conclusion
+Limitations
+References
+A Additional Analysis of Uncovering Causal Separability
+A.1 Redundancy across Denoising Steps
+Feature similarity across denoising steps and depth.
+A.2 Evidence on Other Models
+Observations.
+Evidence on Diffusion Forcing with 3D UNet.
+B Ablation Studies
+B.1 Encoder-Decoder Interface
+B.2 Training Noisy Batches: Amortized Multi‑Sample Decoding
+Training-time comparison.
+B.3 Noisy Context Latent: Context Corruption and CFG
+C Additional Experimental Setup
+C.1 Datasets
+TECO-Minecraft[78].
+UCF-101[68].
+RealEstate10K[96].
+Tokenizer.
+D Model and Training Details
+D.1 Design Details of Separable Causal Diffusion
+D.2 Architectures and Model Variants
+D.3 Algorithmic Pipeline
+E SCD Fine-tuning Details
+Bidirectional Teacher.
+Datasets.
+Training Specifications.
+E.1 Architecture Adaptation for Decoupling
+(i) Input reparameterization for the encoder.
+(ii) Layer decomposition.
+E.2 Hyperparameters
+Throughput and latency.
+E.3 Flexibility of Separable Causal Diffusion
+License: arXiv.org perpetual non-exclusive license
+arXiv:2602.10095v1 [cs.CV] 10 Feb 2026
+Causality in Video Diffusers is Separable from Denoising
+Xingjian Bai
+††thanks: Work done while Xingjian was interning at Adobe.
+Affiliation: Massachusetts Institute of Technology
+Affiliation: Adobe Research
+Guande He
+Affiliation: Morpheus AI
+Zhengqi Li
+Affiliation: Adobe Research
+Eli Shechtman
+Affiliation: Adobe Research
+Xun Huang
+Affiliation: Morpheus AI
+Zongze Wu
+Affiliation: Adobe Research
+Abstract
+Causality — referring to temporal, uni-directional cause-effect relationships between components — underlies many complex generative processes, including videos, language, and robot trajectories.
+Current causal diffusion models entangle temporal reasoning with iterative denoising, applying causal attention across all layers, at every denoising step, and over the entire context.
+In this paper, we show that the causal reasoning in these models is separable from the multi-step denoising process.
+Through systematic probing of autoregressive video diffusers, we uncover two key regularities:
+(1) early layers produce highly similar features across denoising steps, indicating redundant computation along the diffusion trajectory; and
+(2) deeper layers exhibit sparse cross-frame attention and primarily perform intra-frame rendering.
+Motivated by these findings, we introduce Separable Causal Diffusion (SCD), a new architecture that explicitly decouples once-per-frame temporal reasoning, via a causal transformer encoder, from multi-step frame‑wise rendering, via a lightweight diffusion decoder.
+Extensive experiments on both pretraining and post-training tasks across synthetic and real benchmarks show that SCD significantly improves throughput and per-frame latency while matching or surpassing the generation quality of strong causal diffusion baselines.
+1 Introduction
+Modeling causality11
+1
+In this paper we use causality narrowly to mean the temporal arrow-of-time—the past determines the future, not vice versa. is a core problem in diffusion generation modeling.
+Starting from fitting image distributions [60, 57, 59, 54, 5, 61, 13, 17],
+diffusion models [30, 43] have achieved great success across modalities such as videos [31, 29, 83, 6, 24, 74, 73], audio [38, 44], and language [28, 49, 53].
+In its basic form, diffusion models denoise all tokens simultaneously, generating the entire output all at once. This is still the design of many state-of-the-art video diffusion models. However, this formulation overlooks the temporal evolution inherent in sequential data—allowing the future information to influence the past, and preventing crucial applications such as long-term, real-time video streaming [79, 37, 87, 33].
+To incorporate temporal causal dependencies and enable autoregressive video generation, researchers have attempted to replace bidirectional full attention inside the denoiser with causal attention [87, 22, 33], as commonly used in the LLM community. This mechanism applies bidirectional attention within a frame (or chunk of frames) and causal attention across frames (or chunks). When combined with the diffusion process, every token within a frame must pass through the entire network iteratively, computing both intra-frame and cross-frame attention at every layer and every denoising step.
+Figure 1:
+Causality in autoregressive video diffusion models is separable from the denoising process.
+The prevailing design of causal diffusion models for visual generation performs causal attention densely across all layers and all denoising steps (left).
+However, we uncover two important observations (right): 1) early denoiser layers share highly repetitive computation across denoising steps (blue); 2) deep layers primarily attend to intra-frame tokens, with sparse cross-frame connections (red).
+While causal attention is essential for modeling temporal evolution, directly transplanting it from LLMs overlooks a key difference: diffusion models typically perform multi-step refinement for each frame, rather than generating in a single pass. The current design of causal diffusion tightly entangles temporal reasoning with iterative denoising, with each layer at every step repeatedly performing causal reasoning. This raises a fundamental question: Is multi-step refinement truly required for temporal reasoning?
+To answer this question, we conduct detailed probing analysis and finetuning experiments on autoregressive (AR) video diffusion models. We consistently observe that temporal reasoning in AR models is separable from the denoising process (Fig. 1).
+In particular, we find that causal reasoning in early layers is highly redundant across denoising timesteps, as indicated by the high similarity in middle-layer output features across denoising steps. We also observe that temporal computation in deeper layers is far less frequent: careful attention visualizations reveal that deeper layers predominantly perform intra-frame attention while rarely attending across frames.
+Motivated by the sparsity and redundancy we uncover, we introduce Separable Causal Diffusion (SCD), a novel decoupled causal architecture in which a temporal causal-reasoning module operates once per frame, while a lightweight frame‑wise diffusion renderer handles visual refinement. Concretely, a causal transformer reads the historical clean frame tokens through KV cache and produces a latent that summarizes the entities, layout, and expected motion from its context. This context latent is then reused across all denoising steps for that frame.
+A diffusion module receives both the current noisy frame tokens and the context latent, and performs a frame‑wise iterative denoising process without any cross-frame computation.
+Taken together, our design mirrors next-token prediction in LLMs (except that we perform next-frame prediction here followed by continuous rendering), reallocating compute from repeated cross-frame operations to per-frame refinement, thereby reducing latency and memory while preserving generation quality.
+We conduct extensive experiments at both pretraining and post-training stages for causal video diffusion models across synthetic and real datasets. We show that SCD trained from scratch matches or surpasses causal diffusion baselines in generation quality while achieving 2–3× lower latency.
+Furthermore, to demonstrate scalability, we finetune SCD from a pretrained bidirectional teacher diffusion model, achieving strong video generation quality with substantially higher throughput compared with AR baselines.
+Contributions.
+In summary, we make the following contributions: 1) Through careful probing and finetuning experiments, we observe that causal reasoning in existing causal video diffusion models is redundant across denoising steps and sparse across time. 2) We introduce a novel Separable Causal Diffusion (SCD) architecture that fully leverages these observations. On both pretraining and post-training tasks, SCD demonstrates strong effectiveness across multiple datasets compared with baseline models.
+2 Related Work
+From Bidirectional to Autoregressive Video Diffusion.
+Diffusion-based video generative models have achieved remarkable fidelity by employing spatio-temporal Transformers with bidirectional attention over entire video sequences. Recent methods [25, 6, 58, 12, 21, 73, 20, 11, 16] advance this paradigm through careful architectural design and large-scale training, achieving state-of-the-art visual quality. However, their non-causal design requires generating all frames simultaneously, resulting in high latency and preventing real-time streaming or interactive applications.
+To enable online, low-latency generation, recent efforts have shifted toward autoregressive (AR) video generation, particularly using diffusion models with causal transformers. Instead of producing all frames at once, AR diffusion models generate videos in a causal manner, conditioning each frame only on past frames. This causal dependence not only aligns with the arrow of time but also enables efficient inference via KV caching, making it attractive for interactive settings. Pioneering AR approaches include models trained from scratch [22, 11, 8, 55, 37] and techniques that distill a causal generator from a pretrained video diffusion model [10, 80, 33, 87, 15].
+AR-Diffusion Hybrid Models.
+To leverage the strengths of both paradigms, a growing body of work combines an AR module with a diffusion module. In the image domain, several recent works [40, 18] have demonstrated that an AR transformer can operate on continuous tokens to generate a coarse layout, which is then refined by a diffusion module to produce high-fidelity images.
+In the video domain, MarDini [45] and VideoMAR [88] both employ an AR module to produce a context representation of the video, which is subsequently used by a diffusion module to generate visual tokens.
+Notably, VideoPoet [37] also adopts a frame‑wise autoregressive strategy, but it uses a single-pass decoder operating on discrete tokens and lacks a diffusion module for refinement, leading to low-quality generation.
+In parallel, another line of work aims to unify understanding and generation tasks through hybrid AR transformers paired with diffusion heads [18, 69, 95, 51, 64].
+Separability and Sparsity in Video Models.
+Separability and sparsity have long been central themes in video modeling: because the space-time dimension is dense, naively porting image architectures becomes prohibitive, motivating early/late fusion and factorized designs that decouple spatial and temporal processing [36, 66, 9, 70, 41, 7, 1, 47]. In video diffusion models, researchers have recently leveraged inherent 3D attention patterns from pretrained video models to accelerate generation [77, 81, 91, 90]. Our work can be viewed as a continuation of this discussion on separability and sparsity in video models, specifically in the context of temporally causal video diffusion.
+Beyond video, separability in diffusion models has likewise been studied and exploited in other modalities, including images [75] and language [3].
+3 Preliminaries: Causal Diffusion Models
+In this section, we review the causal diffusion paradigm, a variant of diffusion models that generates a step-indexed sequence in a causal manner. This is the predominant pipeline for frame-autoregressive video generation [22, 10, 33, 87]. We formalize the continuous-time objective and highlight why it embeds causal dependence throughout the entire diffusion trajectory. Finally, we briefly introduce Teacher Forcing and Diffusion Forcing [10]
+as training techniques for causal diffusion models.
+A causal generator models the joint distribution of a sequence x1:N=(x1,…,xN)x_{1:N}=(x_{1},\dots,x_{N}) by predicting each element from its past. With optional per-step controls a1:Na_{1:N}22
+2
+Global controls (e.g., a text prompt) can be treated as constant per-step conditioning., the joint distribution factorizes as
+pθ(x1:N∣a1:N)=∏i=1Npθ(xi∣Ci=(x<i,a≤i)),p_{\theta}(x_{1:N}\mid a_{1:N})\;=\;\prod_{i=1}^{N}p_{\theta}\!\big(x_{i}\mid C_{i}=(x_{<i},\,a_{\leq i})\big),
+(1)
+where each conditional probability is implemented by a diffusion renderer that attends to its context,
+CiC_{i}.
+We adopt a continuous notion of time, t∈[0,1]t\in[0,1] and define a forward diffusion path, connecting the data distribution with a standard Gaussian 𝒩⁡(0,I)\mathcal{N}(0,I):
+xit=(1−t)​xi+t​ϵi​, where ​ϵi∼𝒩⁡(0,I).x_{i}^{t}\;=\;(1-t)\,x_{i}\;+\;t\,\epsilon_{i}\text{, where }\epsilon_{i}\sim\mathcal{N}(0,I).
+(2)
+A causal diffusion network takes the noisy samples as input, and vθv_{\theta} predicts its velocity on the diffusion path, conditioning on (t,Ci)(t,C_{i})
+v^i,θ=vθ​(xit,t,Ci),\hat{v}_{i,\theta}\;=\;v_{\theta}(x_{i}^{t},\;t,\;C_{i})\,,
+while the ground-truth velocity is the time derivative of the diffusion path
+u⁡(xit,t∣xi)=dd​t​xit=ϵi−xi.u(x_{i}^{t},\,t\mid x_{i})\;=\;\frac{d}{dt}x_{i}^{t}\;=\;\epsilon_{i}-x_{i}.
+(3)
+Training loss is defined on the gap between the predicted and ground-truth velocity under a time-weighted expectation:
+L⁡(θ)=𝔼x,i,t,ϵ​[w⁡(t)​‖u⁡(xit,t∣xi)−vθ​(xit,t,Ci)‖2],L(\theta)=\mathbb{E}_{\,x,\,i,\,t,\,\epsilon}\!\Big[\,w(t)\,\big\|\,u(x_{i}^{t},\,t\mid x_{i})-v_{\theta}(x_{i}^{t},\,t,\,C_{i})\,\big\|^{2}\Big],
+(4)
+where w⁡(t)w(t) is a standard time weighting.
+Crucially, because vθ​(⋅,t,Ci)v_{\theta}(\cdot,t,C_{i}) is conditioned on CiC_{i} for every t∈[0,1]t\in[0,1] and L⁡(θ)L(\theta) integrates over tt, the model must repeatedly consult the context along the whole reverse trajectory: causal reasoning is therefore entangled with the entire diffusion path (and, in common implementations of the denoiser, propagated across all denoiser layers at each step).
+Teacher Forcing and Diffusion Forcing.
+Teacher Forcing (TF) trains next-frame prediction with clean history: at each step the denoiser predicts the current frame while attending to ground-truth context frames.
+This provides a standard causal diffusion training recipe but induces a train–test mismatch: at inference, the model conditions on its own imperfect past outputs, resulting in severe error accumulation during roll-out [10, 67].
+Diffusion Forcing (DF) [10] addresses this by noising the context during training: each context frame is independently perturbed to a sampled noise level, and the denoiser predicts the current frame while attending to these partially noised contexts. This simple augmentation better matches inference-time erroneous conditions. However, diffusion forcing conditions on noisy ground truth inputs during training but relies on clean past rollout at inference, leading to another form of mismatch between training and test conditions.
+Figure 2:
+Strong middle-block feature consistency across denoising steps.
+(a) When denoising the same frame over 50 steps, the middle-block (15th block out of 30) features exhibit consistently high cosine similarity (above 0.95), suggesting that the features generated in the middle block are mostly shared across different diffusion steps.
+(b) PCA analysis further confirms that the middle-block features at the first and later diffusion steps are highly aligned, indicating that structures are effectively established even in the first step.
+4 Uncovering Causal Separability
+In this section, we study where the main causal reasoning actually occurs inside AR video diffusers. As a testbed, we adopt WAN‑2.1 T2V‑1.3B [73], one of the most capable open‑source text‑to‑video models, and convert it to a frame‑wise AR generator via teacher forcing [87, 73].
+To ensure that our findings do not hinge on this particular choice, we repeat similar observations on autoregressive video models trained from scratch and on other conditioning; consistent behaviors are summarized in Appendix A.2. For all probing experiments, we fix prompts/seeds and capture per‑layer, per‑step activations and attention maps.
+4.1 Repetitive Computation across Denoising Steps
+In causal video diffusion models, the historical context is typically attended at every denoising step. We investigate whether this repeated use of history is necessary in AR video generation.
+Prior work on accelerated sampling suggests that useful structure can be established early in the denoising trajectory of image diffusion models [50, 63, 23, 89]. We identify a similar but distinct phenomenon in AR video diffusion models: middle-layer activations within the same frame show extremely high cosine similarity (above 0.950.95), as illustrated in Fig. 2. Given the high dimensionality of each feature vector (1536-d in Wan 2.1 1.3B [73]), such consistently high cosine similarity indicates that the features are nearly identical across denoising steps. The effect is already visible at the earliest denoising steps, suggesting that the activations at early denoising steps stabilize quickly during the diffusion process.
+The PCA visualization in Fig. 2 corroborates this finding: the principal components derived from the first denoising step closely align with those from later steps and successfully capture the object’s global shape, pose, and fine structural details (e.g., the curved, hook-like tail in the last frame) in the corresponding generated frame.
+We attribute this pronounced feature similarity to the redundancy inherent in AR video generation—the features of the current frame are largely determined by historical contextual frames. Consequently, content and motion dynamics are effectively established in a single step, while subsequent denoising iterations primarily refine low-level pixel details and rendering quality (see Appendix Fig. 10 for extended analysis across layers).
+To further verify the redundancy observation, we finetune the baseline with a skip-layer design (detailed in Fig. 3 caption). Specifically, except for the first few denoising steps that run all 30 layers, subsequent steps skip layers 8–22 (15 middle layers), directly connecting early-layer outputs to late-layer inputs via residual connections.
+As shown in Fig. 3, the skipped model successfully generates high-quality videos that faithfully preserve the object identities, spatial layout, and motion dynamics of the baseline model. This demonstrates that the new architecture does not learn a new generative manifold but instead operates within the same manifold as the baseline model.
+Figure 3: Skipping the middle layers across denoising steps.
+To take advantage of the repetitive computation, we finetune with a skip-layer design: except for the starting denoising steps, the denoiser skips a large chunk of 15 (out of 30) middle layers during diffusion. After short finetuning, semantics, layout, and motion are preserved and visual fidelity is restored. Full details on the design of this finetuning are provided in Appendix A.1.
+4.2 Deep Layers are Separable in Time
+Figure 4:
+Cross‑frame attention becomes sparse with depth.
+For a newly denoised frame ii, we aggregate, for each transformer layer and attention head, the attention mass that query tokens at ii assign to keys from its context frames. Results indicate that deeper layers allocate markedly less mass to past frames, indicating they focus on intra‑frame refinement, and cross-frame attention is largely unnecessary.
+To quantify how much temporal context is actually read at each layer, we compute the cross-frame attention mass across the AR video diffuser: for each transformer layer, we sum the attention from queries at frame ii to keys in frames j<ij<i (Fig. 4).
+This observation reveals a functional split in the model: early layers perform most temporal reasoning, while late layers focus on per‑frame rendering with little long‑range attention. Notably, although training uses a standard frame‑wise causal mask that permits dense cross‑frame attention, long‑range sparsity nonetheless emerges in deeper layers as an intrinsic property of the learned model.
+Figure 5: Removing deep cross‑frame attention.
+We switch the last 55 (of 3030) layers from a frame‑causal mask to a frame‑diagonal mask, removing their access to context‑frame KV caches. A brief 55k‑step finetune with the frame-diagonal mask stabilizes the semantics, layout, and motion and restores visual fidelity.
+Motivated by the observed long‑range sparsity, we investigate
+whether cross‑frame attention in deep layers can be removed in the architecture.
+As shown in Fig. 5, a brief 5K-step finetuning on our partially frame-diagonal model effectively recovers the baseline visual generation quality.
+We validate these observations on additional model families, including a 4-step block-autoregressive Self-Forcing model (Appendix Figs. 11, 12) and a 3D UNet trained with Diffusion Forcing (Appendix Fig. 13), demonstrating that the separability patterns hold across different architectures and training objectives.
+5 Separable Causal Diffusion
+The analyses of causal video diffusion models in §4.1 and §4.2 reveal two complementary regularities—step-wise invariance in early layers and temporal independence across frames in deeper layers. Together, these findings imply a functional separation within causal video diffusion models, whose operations consist of (1) producing and reasoning over clean context tokens, and (2) leveraging these context priors for iteratively denoising corrupted video-frame tokens.
+As a result, applying fully causal attention throughout the entire AR diffusion process leads to substantial redundant computation. Pruning these inactive paths naturally reduces both computational and memory overhead, motivating our efficient decoupled architecture, Separable Causal Diffusion (SCD), an encoder–decoder–style design that disentangles temporal causal reasoning from iterative denoising. Specifically, SCD comprises a causal-reasoning encoder, which performs AR computations to produce context tokens without requiring iterative denoising, and a lightweight frame‑wise diffusion decoder, which focuses on synthesizing and refining the current frame conditioned on the context tokens from the encoder.
+5.1 Temporal Causal Encoder
+Motivated by the step-wise redundancy observed in early layers (§4.1), we design a causal transformer encoder ℰϕ\mathcal{E}_{\phi} that runs once per generated frame, outside the diffusion process, using causal attention over historical contexts stored as KV caches. Specifically, it computes a compact causal context for the next frame:
+ci=ℰϕ​(x<i,a≤i),c_{i}\;=\;\mathcal{E}_{\phi}\!\left(x_{<i},\,a_{\leq i}\right),
+(5)
+where x<ix_{<i} are the previously generated frames before time ii, and a≤ia_{\leq i} denotes conditioning signals (e.g., actions). The context cic_{i} is a sequence of latent tokens with the same spatial dimensions as the frame tokens (e.g., H/p×W/pH/p\times W/p tokens for patch size pp), produced by the final layer of the encoder ℰϕ\mathcal{E}_{\phi}. The causal context tokens cic_{i} summarize the history and are reused by the diffusion decoder across all denoising steps when generating the current video frame xix_{i} at time ii.
+Intuitively, cic_{i} encodes entities, layout, and motion cues anticipated for the generated frame at time ii. Note that within ℰϕ\mathcal{E}_{\phi}, attention among spatial tokens within each frame is bidirectional, whereas temporal attention across frames is causal.
+5.2 Frame‑wise Diffusion Decoder
+Motivated by the cross-frame temporal independence observed in deep layers (§4.2), we introduce a lightweight frame‑wise diffusion decoder 𝒟θ\mathcal{D}_{\theta} that denoises noisy tokens corresponding to a video frame conditioned on the fixed contexts cic_{i} from ℰϕ\mathcal{E}_{\phi}. In particular, 𝒟θ\mathcal{D}_{\theta} learns to predict velocity v^it\hat{v}^{t}_{i} for a frame at time ii and denoising time step t∈{T,…,1}t\!\in\!\{T,\dots,1\}
+v^it=𝒟θ​(xit,t,ci),\hat{v}^{t}_{i}\;=\;\mathcal{D}_{\theta}\!\big(x_{i}^{t},\,t,\,c_{i}\big),
+(6)
+The learned velocity v^it\hat{v}^{t}_{i} is used to iteratively denoise the corrupted video-frame tokens xitx_{i}^{t} (starting from Gaussian noise) into a clean latent xix_{i}. The context cic_{i} and noisy frame xitx_{i}^{t} are combined via frame-wise token concatenation along the sequence dimension, forming a joint input sequence that the decoder processes with bidirectional self-attention. The diffusion decoder uses bidirectional attention within each frame and does not propagate information across frames; all historical context information is provided through the learned cic_{i} produced by the encoder ℰϕ\mathcal{E}_{\phi}.
+Figure 6: Separable Causal Diffusion. Once‑per‑frame causal reasoning produces a compact prior cic_{i}, which the frame‑wise diffuser reuses across TT denoising steps to render xix_{i}.
+5.3 Training and Inference Framework
+Supervision.
+Our encoder and decoder are trained jointly in an end-to-end manner, with the next-frame prediction objective (Fig. 6). In particular, the encoder ℰϕ\mathcal{E}_{\phi} takes in ground truth video frame tokens, processes them in parallel with causal attention, and generate a sequence of context tokens {ci}i=1N\{c_{i}\}_{i=1}^{N} corresponding to next frames, following Teacher Forcing training paradigm. The decoder 𝒟θ\mathcal{D}_{\theta} then takes the noisy video-frame tokens {xit}i=1N\{x^{t}_{i}\}_{i=1}^{N} together with {ci}i=1N\{c_{i}\}_{i=1}^{N} to predict the corresponding velocities v^it\hat{v}^{t}_{i}. The predicted velocities are supervised against the ground-truth conditional flow field (Equation 3) using the loss defined in Equation 4.
+Since our diffusion decoder operates independently for each frame, we can improve token utilization during training by repeating each video-frame latent and sampling multiple noise scales per frame in the training sequence, similar to prior work [40, 93].
+Inference. Because ℰϕ\mathcal{E}_{\phi} runs once per frame and 𝒟θ\mathcal{D}_{\theta} runs TT times within the frame, the amortized per‑frame time complexity is
+𝒪⁡(ℰϕ)⏟once per frame+T⋅𝒪⁡(𝒟θ)⏟per denoising step,\underbrace{\mathcal{O}(\mathcal{E}_{\phi})}_{\text{once per frame}}\;+\;\underbrace{T\cdot\mathcal{O}(\mathcal{D}_{\theta})}_{\text{per denoising step}},
+with 𝒪⁡(ℰϕ)≫𝒪⁡(𝒟θ)\mathcal{O}(\mathcal{E}_{\phi})\gg\mathcal{O}(\mathcal{D}_{\theta}) since ℰϕ\mathcal{E}_{\phi} performs inter‑frame causal attention with KV cache, whereas 𝒟θ\mathcal{D}_{\theta} operates on each video frame latent independently .
+Moreover, prior AR video diffusion models require an extra pass to cache the current generated frame content after its generation [87, 33].
+In contrast, as illustrated in Figure 6, our model follows a next-frame denoising paradigm, in line with the design in autoregressive language models, which eliminates the need for an extra model invocation for KV caching.
+Corrupting causal context.
+To improve model robustness and context-following capability during inference, we inject noise to the historical context as done in prior work [11, 67].
+Because our architecture separates temporal reasoning from frame‑wise denoising, we can perturb their interface, the causal context cic_{i}, as a means to inject corruption.
+We adopt a simple Gaussian corruption,
+c~i=ci+η​𝜻,𝜻∼𝒩⁡(0,I).\tilde{c}_{i}=c_{i}+\eta\,\boldsymbol{\zeta},\qquad\boldsymbol{\zeta}\sim\mathcal{N}(0,I).
+(7)
+Applying it during training, it acts as an augmentation to reduce exposure bias. At inference, it can also be used as a negative guidance signal.
+Compared with injecting noise to the frame tokens, corruption cic_{i} does not require extra passes of the network and is thus very efficient.
+Empirically, we observe that modest noise corruption improves model robustness and context-following; full ablations are deferred to Appendix B.3.
+6 Experiments
+Setting.
+We evaluate our proposed Separable Causal Diffusion (SCD) architecture in two complementary settings: 1) training from scratch on low-resolution video datasets, and 2) fine-tuning a high-resolution pretrained text-to-video diffuser to our architecture.
+To study the effect of model capacity, we follow the DiT parameterization scheme (B/M/L) [56] and decompose the total transformer depth into a causal encoder and a diffusion decoder. We use the superscript E to denote variants with increased encoder depth and D to denote variants with increased decoder depth. Full hyperparameter specifications for all SCD variants are provided in Appendix D.2. We additionally benchmark a fully causal video diffusion baseline trained through teacher-forcing, denoted as Causal-DiT.
+6.1 Training from Scratch on Small Video Datasets
+Table 1: Comparison & Ablation on TECO–Minecraft 128×{\times}128.
+Model
+Sec/F
+144→\rightarrow156
+36→\rightarrow264
+LPIPS↓\downarrow
+SSIM↑\uparrow
+PSNR↑\uparrow
+FVD↓\downarrow
+Latent FDM [52]
+non-causal
+0.429
+0.349
+13.4
+167
+FAR-M-Long [22]
+2.2
+0.251
+0.448
+16.9
+39
+Causal DiT-M
+2.4
+0.196
+0.512
+18.9
+38.7
+SCD-M
+0.52
+0.179
+0.524
+19.3
+37.6
+SCD-ME
+0.52
+0.175
+0.525
+19.3
+36.1
+SCD-MD
+1.6
+0.168
+0.535
+19.5
+34.9
+Table 2: Comparison & Ablation on UCF-101 64×\times64.
+Model
+Sec/F
+4→\rightarrow12
+LPIPS↓\downarrow
+SSIM↑\uparrow
+PSNR↑\uparrow
+FVD↓\downarrow
+RaMViD [32]
+non-causal
+0.090
+0.639
+21.37
+396.7
+MCVD-cp [72]
+non-causal
+0.088
+0.658
+21.82
+468.1
+FAR-B [22]
+3.2
+0.037
+0.818
+25.64
+194.1
+Causal DiT-B
+3.9
+0.038
+0.827
+25.85
+187.6
+SCD-B
+1.1
+0.038
+0.824
+25.78
+174.7
+SCD-BE
+1.1
+0.037
+0.829
+25.98
+171.1
+SCD-BD
+2.8
+0.036
+0.829
+26.00
+158.7
+We evaluate pretraining performance on the widely used small-scale video generation benchmarks, TECO–Minecraft [78] and UCF-101 [68], as shown in Tables 1 and 2 (see also Appendix Table 7 for RealEstate10K results).
+We focus our comparison on diffusion-based methods, as non-diffusion baselines [4, 62, 27] yield substantially poorer visual quality on these datasets.
+On TECO–Minecraft, SCD-M attains the strongest overall generation quality—surpassing prior methods in LPIPS [92], SSIM, PSNR, and FVD [71]—while delivering more than a 4× reduction in inference latency, measured as wall-clock seconds per frame (Sec/F, lower is better) on a single H100 GPU.
+Similarly, on UCF-101 dataset, SCD-B attains better or on par performance on all metrics and delivers more than 2× inference speedup relative to existing approaches.
+Furthermore, we observe that having more layers for the causal encoder yields modest latency overhead but consistently improves generation quality, as shown by SCD-ME{}^{\text{E}} in Table 1 and SCD-BE{}^{\text{E}} in Table 2 (see Appendix Table 8 for detailed model configurations).
+In addition, enlarging the diffusion decoder further boosts quality but incurs a substantial drop in inference speed. See SCD-MD{}^{\text{D}} Table 1 and SCD-BD{}^{\text{D}} in Table 2.
+We further ablate the design choices of SCD and draw three conclusions. (1) Amortizing computation with a single once-per-frame encoder pass and multiple denoising passes significantly accelerates training (see Appendix Table 5 and Fig. 14).
+(2) When providing the causal context cic_{i} and noisy frame xix_{i} to the diffusion decoder, frame‑wise concatenation consistently yields better performance than channel-wise concatenation (Appendix Table 4).
+(3) Injecting noise into the context via Eq. 7 improves robustness and generation quality (Appendix Table 6).
+We refer readers to Appendix C and Appendix D for additional experimental details.
+Figure 7: The importance of transformer layers via leave-one-out inference. We separately remove each layer in WAN2.1 T2V-1.3B and calculate the validation diffusion loss averaged across 5 noise levels. Results inform us which layers are important in finetuning.
+6.2 Fine-Tuning Pretrained T2V Diffusion Model
+Architecture Adaptation.
+Recall from §5.3 that the causal encoder SCD performs next-frame prediction by taking the previously generated frame xi−1x_{i-1} at time i−1i-1 as input to produce the context cic_{i} at time ii.
+In contrast, standard video diffusers require a noisy frame xitx_{i}^{t} at time ii as input.
+Empirically, we find that this architectural mismatch prevents reliable transfer of the capabilities learned by a pretrained T2V model to our SCD architecture.
+To bridge this gap, we align our causal encoder’s input distribution with that of the pretrained video diffusion model. Specifically, during training, we feed a corrupted current frame xitx_{i}^{t} with high noise levels (top 20%) into the encoder, whereas during inference we use pure Gaussian noise as the input.
+This reparameterization preserves our decoupled design while matching the teacher’s input distribution, enabling stable and effective fine-tuning.
+Moreover, we observe that the learned feature distributions across different layers of a pretrained video diffusion model [73] differ substantially from the intended functionality of our SCD design. As a result, a straightforward layer decomposition—treating early layers as the causal encoder and the remaining late layers as the diffusion decoder —introduces a large domain gap that undermines the pretrained model’s knowledge.
+To identify which layers are essential for generation quality, we conduct a leave-one-out analysis shown in Fig. 7. The results indicate that the earliest and latest layers contribute most to generation performance, whereas removing middle layers has much smaller negative impact. Motivated by this finding, we designate the first 25 layers of the pretrained 30-layer video diffusion model [73] as the causal encoder, and combine its first 5 and last 5 layers to form the diffusion decoder, resulting in a total of 35 layers in our SCD architecture (see Appendix Tables 9 and 10 for detailed training hyperparameters).
+Training and Distillation.
+We apply the above architecture adaptation techniques to fine-tune our SCD model using a conditional flow-matching loss and a teacher-forcing training strategy. To further obtain a few-step diffusion decoder, we adopt a self-forcing–style distillation approach [86, 85, 33] and perform a full self-rollout of both the encoder and decoder, aligning the distribution of the generated samples with that of the pretrained bidirectional video diffusion teacher model. Additional training details are provided in Appendix E.
+Figure 8: Fine-tuning efficiency comparison. Measured by per-iteration training time, SCD achieves superior training efficiency than causal diffusion baselines when performing frame‑wise sequential rollout distribution matching training.
+Table 3: Text-to-Video quantitative comparison on VBench. Models have similar parameter sizes and resolutions. Throughput (FPS) ↑\uparrow and latency (s) ↓\downarrow measured with batch size 1 on 1×\timesH100 80 GB. Higher is better for Total/Quality/Semantic scores ↑\uparrow.
+Model
+#Params
+Resolution
+Throughput
+Latency
+Evaluation scores ↑\uparrow
+(FPS) ↑\uparrow
+(s) ↓\downarrow
+Total
+Quality
+Semantic
+Score
+Score
+Score
+Bidirectional diffusion models
+LTX-Video [26]
+1.9B
+768×512768{\times}512
+8.98
+13.5
+80.00
+82.30
+70.79
+Wan2.1 [73]
+1.3B
+832×480832{\times}480
+0.78
+103
+84.26
+85.30
+80.09
+Frame-wise autoregressive models
+NOVA [16]
+0.6B
+768×480768{\times}480
+0.88
+4.1
+80.12
+80.39
+79.05
+Pyramid Flow [35]
+2B
+640×384640{\times}384
+6.7
+2.5
+81.72
+84.74
+69.62
+Self Forcing [33]
+1.3B
+832×480832{\times}480
+8.9
+0.45
+84.26
+85.25
+80.30
+SCD (Ours)
+1.6B
+832×480832{\times}480
+11.1
+0.29
+84.03
+85.14
+79.60
+Figure 9: Image-to-Video qualitative samples from SCD fine-tuned from WAN 1.3B. SCD preserves layout and motion while reducing per‑frame compute.
+Results and analysis.
+Table 3 reports text‑to‑video results on VBench [34]. Throughput and latency are measured on one H100 80 GB GPU.
+Similar to the first-frame enhancement strategy of [82], we allocate extra compute to the initial frame and explicitly charge this overhead in throughput accounting.
+Despite the architecture mismatch that typically penalizes quality when moving from a decoder-only architecture to a decoupled encoder–decoder, SCD (1.6B) achieves strong performance while being ∼\sim1.3×\times faster than the frame‑wise Self Forcing baseline (11.1 vs. 8.9 FPS) with ∼\sim35% lower latency (0.29 vs. 0.45 s). The total VBench score remains competitive (84.03 vs. 84.26), with similar quality and slightly lower semantic alignment, which we mainly attribute to the inevitable architectural mismatch.
+Compared to other AR baselines, SCD attains the highest throughput by a large margin (e.g., 11.1 vs. 6.7 FPS for Pyramid Flow), and is >>10×\times faster than a strong non‑causal diffusion model (Wan 2.1 at 0.78 FPS) while producing comparable overall scores. Figure 9 shows qualitative I2V examples from our finetuned model, where high visual quality and temporal consistency are observed with substantially lower inference cost.
+Beyond inference efficiency, SCD enjoys high efficiency in rollout distribution matching training. As demonstrated in Figure 8, SCD achieves 20% higher training efficiency than Self Forcing in single-step rollout training, with marginal overhead in multi-step rollouts, indicating that SCD is more suitable for rollout training than full causal models.
+7 Conclusion
+Through probing and finetuning experiments, we identify two regularities in causal video diffusion models.
+Firstly,
+middle-layer features of the denoiser exhibit strong consistency across denoising steps.
+Secondly, cross-frame attention naturally becomes sparse with depth.
+Building on these insights, we design Separable Causal Diffusion (SCD), a novel architecture that decouples temporal reasoning from iterative denoising.
+Across synthetic and real video benchmarks, Separable Causal Diffusion leads to substantial computational speedups while preserving generation quality.
+Future work includes exploring the scaling law of next-frame denoising encoder against that of language models, exploiting the efficiency of SCD in roll-out based training frameworks, and integrating pre-trained reasoners and denoisers that lie in different latent spaces.
+Limitations
+Our decoupling assumes that temporal reasoning can be amortized across denoising steps and that deeper layers are predominantly intra‑frame—in densely pretrained models, both claims are approximations.
+(i) Step‑wise invariance weakens near the end of the trajectory: the similarity between middle-layer features in the last 10 denoising steps and the first 40 drops to about 0.8 (Fig. 2), indicating that a single causal pass cannot fully substitute the evolving mid‑layer dynamics.
+(ii) Deep layers retain a small but non‑zero cross‑frame attention mass (Fig. 4).
+These residual couplings plausibly account for the slight quality gap relative to fully causal‑attention baselines at high resolution (Table 3).
+Closing this gap may require more complicated architectural design to restore the missing dependencies while preserving the efficiency gain of separable temporal reasoning.
+References
+[1]
+A. Arnab, M. Dehghani, G. Heigold, C. Sun, M. Lucic, and C. Schmid (2021)
+ViViT: a video vision transformer.
+In Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV),
+pp. 6836–6846.
+External Links: Link
+Cited by: §2.
+[2]
+M. Arriola, A. Gokaslan, J. T. Chiu, Z. Yang, Z. Qi, J. Han, S. S. Sahoo, and V. Kuleshov (2025)
+Block Diffusion: interpolating between autoregressive and diffusion language models.
+In International Conference on Learning Representations (ICLR),
+External Links: Link
+Cited by: §A.2.
+[3]
+M. Arriola, Y. Schiff, H. Phung, A. Gokaslan, and V. Kuleshov (2025)
+Encoder-decoder diffusion language models for efficient training and inference.
+arXiv preprint arXiv:2510.22852.
+External Links: Link
+Cited by: §2.
+[4]
+M. Babaeizadeh, M. T. Saffar, S. Nair, S. Levine, C. Finn, and D. Erhan (2021)
+FitVid: overfitting in pixel-level video prediction.
+arXiv preprint arXiv:2106.13195.
+External Links: Link
+Cited by: §6.1.
+[5]
+Y. Balaji, S. Nah, X. Huang, A. Vahdat, J. Song, Q. Zhang, K. Kreis, M. Aittala, T. Aila, S. Laine, B. Catanzaro, T. Karras, and M. Liu (2022)
+eDiff-I: text-to-image diffusion models with an ensemble of expert denoisers.
+arXiv preprint arXiv:2211.01324.
+External Links: Link
+Cited by: §1.
+[6]
+O. Bar-Tal, H. Chefer, O. Tov, C. Herrmann, R. Paiss, S. Zada, A. Ephrat, J. Hur, G. Liu, A. Raj, Y. Li, M. Rubinstein, T. Michaeli, O. Wang, D. Sun, T. Dekel, and I. Mosseri (2024)
+Lumiere: a space-time diffusion model for video generation.
+In ACM SIGGRAPH Asia 2024 Conference Papers,
+External Links: Link
+Cited by: §1,
+§2.
+[7]
+G. Bertasius, H. Wang, and L. Torresani (2021)
+Is space-time attention all you need for video understanding?.
+In International Conference on Machine Learning (ICML),
+Vol. 139, pp. 813–824.
+External Links: Link
+Cited by: §2.
+[8]
+Y. Cao, Y. Cheng, S. Yang, S. Zhu, and C. Wu (2025)
+MAGI-1: autoregressive video generation at scale.
+arXiv preprint arXiv:2505.13211.
+External Links: Link
+Cited by: §2.
+[9]
+J. Carreira and A. Zisserman (2017)
+Quo vadis, action recognition? a new model and the kinetics dataset.
+In Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition (CVPR),
+pp. 4724–4733.
+External Links: Link
+Cited by: §2.
+[10]
+B. Chen, Y. Du, D. Martí Monsó, M. Simchowitz, V. Sitzmann, and R. Tedrake (2024)
+Diffusion forcing: next-token prediction meets full-sequence diffusion.
+In Advances in Neural Information Processing Systems (NeurIPS),
+Vol. 37, pp. 24081–24125.
+External Links: Link
+Cited by: §A.2,
+§2,
+§3,
+§3.
+[11]
+G. Chen, Z. Liang, Y. Han, and Y. Zhang (2025)
+SkyReels-V2: infinite-length film generative model.
+arXiv preprint arXiv:2504.13074.
+External Links: Link
+Cited by: §2,
+§2,
+§5.3.
+[12]
+H. Chen, M. Xia, Y. He, Y. Zhang, X. Cun, S. Yang, J. Xing, Y. Liu, Q. Chen, X. Wang, C. Weng, and Y. Shan (2024)
+VideoCrafter1: open diffusion models for high-quality video generation.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR),
+pp. 7310–7320.
+Note: Tech Report updated to CVPR 2024 acceptance as VideoCrafter2 base
+External Links: Link
+Cited by: §2.
+[13]
+J. Chen, J. Yu, C. Ge, L. Yao, E. Xie, Z. Wang, J. Kwok, P. Luo, H. Lu, and Z. Li (2024)
+PixArt-α\alpha: fast training of diffusion transformers for photorealistic text-to-image synthesis.
+In International Conference on Learning Representations (ICLR),
+External Links: Link
+Cited by: §1.
+[14]
+J. Chen, H. Cai, J. Chen, E. Xie, S. Yang, H. Tang, M. Li, and S. Han (2025)
+Deep compression autoencoder for efficient high-resolution diffusion models.
+In International Conference on Learning Representations (ICLR),
+External Links: Link
+Cited by: §C.1.
+[15]
+J. Cui, J. Wu, M. Li, T. Yang, X. Li, R. Wang, A. Bai, Y. Ban, and C. Hsieh (2025)
+Self-Forcing++: towards minute-scale high-quality video generation.
+arXiv preprint arXiv:2510.02283.
+External Links: Link
+Cited by: §A.2,
+§2.
+[16]
+H. Deng, T. Pan, H. Diao, Z. Luo, Y. Cui, H. Lu, S. Shan, Y. Qi, and X. Wang (2025)
+Autoregressive video generation without vector quantization.
+In International Conference on Learning Representations (ICLR),
+External Links: Link
+Cited by: §2,
+Table 3.
+[17]
+P. Esser, S. Kulal, A. Blattmann, R. Entezari, J. Müller, H. Saini, Y. Levi, D. Lorenz, A. Sauer, F. Boesel, D. Podell, T. Dockhorn, Z. English, and R. Rombach (2024)
+Scaling rectified flow transformers for high-resolution image synthesis.
+In International Conference on Machine Learning (ICML),
+Vol. 235, pp. 12606–12633.
+External Links: Link
+Cited by: §1.
+[18]
+L. Fan, T. Li, S. Qin, Y. Li, C. Sun, M. Rubinstein, D. Sun, K. He, and Y. Tian (2025)
+Fluid: scaling autoregressive text-to-image generative models with continuous tokens.
+In International Conference on Learning Representations (ICLR),
+External Links: Link
+Cited by: §2.
+[19]
+FastVideo Team (2025)
+FastVideo CausalWan2.2-I2V-A14B-Preview-Diffusers.
+Note: https://huggingface.co/FastVideo/CausalWan2.2-I2V-A14B-Preview-DiffusersHugging Face Model Card
+Cited by: §A.2.
+[20]
+Y. Gao, H. Guo, T. Hoang, W. Huang, L. Jiang, F. Kong, H. Li, J. Li, L. Li, X. Li, X. Li, Y. Li, S. Lin, Z. Lin, J. Liu, S. Liu, X. Nie, Z. Qing, Y. Ren, L. Sun, Z. Tian, R. Wang, S. Wang, G. Wei, G. Wu, J. Wu, R. Xia, F. Xiao, X. Xiao, J. Yan, C. Yang, J. Yang, R. Yang, T. Yang, Y. Yang, Z. Ye, X. Zeng, Y. Zeng, H. Zhang, Y. Zhao, X. Zheng, P. Zhu, J. Zou, and F. Zuo (2025)
+SeeDance 1.0: exploring the boundaries of video generation models.
+arXiv preprint arXiv:2506.09113.
+External Links: Link
+Cited by: §2.
+[21]
+Google DeepMind (2024)
+Veo: a text-to-video generation system.
+Technical report
+Google DeepMind.
+Note: Technical Report
+External Links: Link
+Cited by: §2.
+[22]
+Y. Gu, W. Mao, and M. Z. Shou (2025)
+Long-context autoregressive video modeling with next-frame prediction.
+arXiv preprint arXiv:2503.19325.
+External Links: Link
+Cited by: §C.1,
+§C.1,
+§D.2,
+§1,
+§2,
+§3,
+Table 1,
+Table 2.
+[23]
+X. Guan, L. Jiang, H. Chen, X. Zhang, J. Yan, G. Wang, Y. Liu, Z. Zhang, and Y. Wu (2025)
+Forecasting when to forecast: accelerating diffusion models with confidence-gated Taylor.
+Knowledge-Based Systems 330, pp. 114635.
+External Links: Link
+Cited by: §4.1.
+[24]
+Y. Guo, C. Yang, A. Rao, Z. Liang, Y. Wang, Y. Qiao, M. Agrawala, D. Lin, and B. Dai (2024)
+AnimateDiff: animate your personalized text-to-image diffusion models without specific tuning.
+In International Conference on Learning Representations (ICLR),
+External Links: Link
+Cited by: §1.
+[25]
+A. Gupta, L. Yu, K. Sohn, X. Gu, M. Hahn, F. Li, I. Essa, L. Jiang, and J. Lezama (2024)
+Photorealistic video generation with diffusion models.
+In European Conference on Computer Vision (ECCV),
+pp. 393–411.
+External Links: Link
+Cited by: §2.
+[26]
+Y. HaCohen, N. Chiprut, B. Brazowski, D. Shalem, D. Moshe, E. Richardson, E. Levin, G. Shiran, N. Zabari, O. Gordon, P. Panet, S. Weissbuch, V. Kulikov, Y. Bitterman, Z. Melumian, and O. Bibi (2025)
+LTX-Video: realtime video latent diffusion.
+arXiv preprint arXiv:2501.00103.
+External Links: Link
+Cited by: Table 3.
+[27]
+C. Hawthorne, A. Jaegle, C. Cangea, S. Borgeaud, C. Nash, M. Malinowski, S. Dieleman, O. Vinyals, M. Botvinick, I. Simon, H. Sheahan, N. Zeghidour, J. Alayrac, J. Carreira, and J. Engel (2022)
+General-purpose, long-context autoregressive modeling with Perceiver AR.
+In International Conference on Machine Learning (ICML),
+Vol. 162, pp. 8535–8558.
+External Links: Link
+Cited by: §6.1.
+[28]
+Z. He, T. Sun, Q. Tang, K. Wang, X. Huang, and X. Qiu (2023)
+DiffusionBERT: improving generative masked language models with diffusion models.
+In Proceedings of the 61st Annual Meeting of the Association for Computational Linguistics (ACL),
+pp. 4521–4534.
+External Links: Link
+Cited by: §1.
+[29]
+J. Ho, W. Chan, C. Saharia, J. Whang, R. Gao, A. Gritsenko, D. P. Kingma, B. Poole, M. Norouzi, D. J. Fleet, et al. (2022)
+Imagen video: high definition video generation with diffusion models.
+arXiv preprint arXiv:2210.02303.
+External Links: Link
+Cited by: §1.
+[30]
+J. Ho, A. Jain, and P. Abbeel (2020)
+Denoising diffusion probabilistic models.
+In Advances in Neural Information Processing Systems (NeurIPS),
+Vol. 33, pp. 6840–6851.
+External Links: Link
+Cited by: §1.
+[31]
+J. Ho, T. Salimans, A. Gritsenko, W. Chan, M. Norouzi, and D. J. Fleet (2022)
+Video diffusion models.
+In Advances in Neural Information Processing Systems (NeurIPS),
+Vol. 35, pp. 8633–8646.
+External Links: Link
+Cited by: §1.
+[32]
+T. Höppe, A. Mehrjou, S. Bauer, D. Nielsen, and A. Dittadi (2022)
+Diffusion models for video prediction and infilling.
+Transactions on Machine Learning Research (TMLR).
+External Links: Link
+Cited by: Table 2.
+[33]
+X. Huang, Z. Li, G. He, M. Zhou, and E. Shechtman (2025)
+Self forcing: bridging the train-test gap in autoregressive video diffusion.
+In Advances in Neural Information Processing Systems (NeurIPS),
+External Links: Link
+Cited by: §A.2,
+Appendix E,
+§1,
+§2,
+§3,
+§5.3,
+§6.2,
+Table 3.
+[34]
+Z. Huang, Y. He, J. Yu, F. Zhang, C. Si, Y. Jiang, Y. Zhang, T. Wu, Q. Jin, N. Chanpaisit, Y. Wang, X. Chen, L. Wang, D. Lin, Y. Qiao, and Z. Liu (2024)
+VBench: comprehensive benchmark suite for video generative models.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR),
+pp. 21807–21818.
+External Links: Link
+Cited by: §6.2.
+[35]
+Y. Jin, Z. Sun, N. Li, K. Xu, K. Xu, H. Jiang, N. Zhuang, Q. Huang, Y. Song, Y. Mu, and Z. Lin (2025)
+Pyramidal flow matching for efficient video generative modeling.
+In International Conference on Learning Representations (ICLR),
+External Links: Link
+Cited by: Table 3.
+[36]
+A. Karpathy, G. Toderici, S. Shetty, T. Leung, R. Sukthankar, and L. Fei-Fei (2014)
+Large-scale video classification with convolutional neural networks.
+In Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition (CVPR),
+pp. 1725–1732.
+External Links: Link
+Cited by: §2.
+[37]
+D. Kondratyuk, L. Yu, X. Gu, J. Lezama, J. Huang, G. Schindler, R. Hornung, V. Birodkar, J. Yan, M. Chiu, K. Somandepalli, H. Akbari, Y. Alon, Y. Cheng, J. V. Dillon, A. Gupta, M. Hahn, A. Hauth, D. Hendon, A. Martinez, D. Minnen, M. Sirotenko, K. Sohn, X. Yang, H. Adam, M. Yang, I. Essa, H. Wang, D. A. Ross, B. Seybold, and L. Jiang (2024)
+VideoPoet: a large language model for zero-shot video generation.
+In International Conference on Machine Learning (ICML),
+Vol. 235, pp. 25105–25124.
+External Links: Link
+Cited by: §1,
+§2,
+§2.
+[38]
+Z. Kong, W. Ping, J. Huang, K. Zhao, and B. Catanzaro (2021)
+DiffWave: a versatile diffusion model for audio synthesis.
+In International Conference on Learning Representations (ICLR),
+External Links: Link
+Cited by: §1.
+[39]
+X. Leng, J. Singh, Y. Hou, Z. Xing, S. Xie, and L. Zheng (2025)
+REPA-E: unlocking VAE for end-to-end tuning with latent diffusion transformers.
+arXiv preprint arXiv:2504.10483.
+External Links: Link
+Cited by: §C.1.
+[40]
+T. Li, Y. Tian, H. Li, M. Deng, and K. He (2024)
+Autoregressive image generation without vector quantization.
+In Advances in Neural Information Processing Systems (NeurIPS),
+Vol. 37.
+External Links: Link
+Cited by: §2,
+§5.3.
+[41]
+J. Lin, C. Gan, and S. Han (2019)
+TSM: temporal shift module for efficient video understanding.
+In Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV),
+pp. 7083–7093.
+External Links: Link
+Cited by: §2.
+[42]
+S. Lin, C. Yang, H. He, J. Jiang, Y. Ren, X. Xia, Y. Zhao, X. Xiao, and L. Jiang (2025)
+Autoregressive adversarial post-training for real-time interactive video generation.
+arXiv preprint arXiv:2506.09350.
+External Links: Link
+Cited by: §A.2.
+[43]
+Y. Lipman, R. T. Q. Chen, H. Ben-Hamu, M. Nickel, and M. Le (2023)
+Flow matching for generative modeling.
+In International Conference on Learning Representations (ICLR),
+External Links: Link
+Cited by: §1.
+[44]
+H. Liu, Z. Chen, Y. Yuan, X. Mei, X. Liu, D. Mandic, W. Wang, and M. D. Plumbley (2023)
+AudioLDM: text-to-audio generation with latent diffusion models.
+In International Conference on Machine Learning (ICML),
+Vol. 202, pp. 21450–21474.
+External Links: Link
+Cited by: §1.
+[45]
+H. Liu, Z. Zhou, S. Liu, M. Xu, Y. Xie, X. Han, J. C. Perez, D. Liu, K. Kahatapitiya, M. Jia, J. Wu, S. He, T. Xiang, J. Schmidhuber, and J. Perez-Rua (2025)
+MarDini: masked autoregressive diffusion for video generation at scale.
+Transactions on Machine Learning Research (TMLR).
+External Links: Link
+Cited by: §2.
+[46]
+K. Liu, W. Hu, J. Xu, Y. Shan, and S. Lu (2025)
+Rolling forcing: autoregressive long video diffusion in real time.
+arXiv preprint arXiv:2509.25161.
+External Links: Link
+Cited by: §A.2.
+[47]
+Z. Liu, J. Ning, Y. Cao, Y. Wei, Z. Zhang, S. Lin, and H. Hu (2022)
+Video swin transformer.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR),
+pp. 3202–3211.
+External Links: Link
+Cited by: §2.
+[48]
+I. Loshchilov and F. Hutter (2019)
+Decoupled weight decay regularization.
+In International Conference on Learning Representations (ICLR),
+External Links: Link
+Cited by: Appendix E.
+[49]
+J. Lovelace, V. Kishore, C. Wan, E. Shekhtman, and K. Q. Weinberger (2023)
+Latent diffusion for language generation.
+In Advances in Neural Information Processing Systems (NeurIPS),
+Vol. 36, pp. 56998–57025.
+External Links: Link
+Cited by: §1.
+[50]
+X. Ma, G. Fang, and X. Wang (2024)
+DeepCache: accelerating diffusion models for free.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR),
+pp. 15762–15772.
+External Links: Link
+Cited by: §4.1.
+[51]
+S. Mo, T. Nguyen, X. Huang, S. S. Iyer, Y. Li, Y. Liu, A. Tandon, E. Shechtman, K. K. Singh, Y. J. Lee, B. Zhou, and Y. Li (2025)
+X-Fusion: introducing new modality to frozen large language models.
+arXiv preprint arXiv:2504.20996.
+External Links: Link
+Cited by: §2.
+[52]
+H. Ni, C. Shi, K. Li, S. X. Huang, and M. R. Min (2023)
+Conditional image-to-video generation with latent flow diffusion models.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR),
+pp. 18444–18455.
+External Links: Link
+Cited by: Table 1.
+[53]
+S. Nie, F. Zhu, Z. You, X. Zhang, J. Ou, J. Hu, J. Zhou, Y. Lin, J. Wen, and C. Li (2025)
+LLaDA: large language diffusion models.
+arXiv preprint arXiv:2502.09992.
+External Links: Link
+Cited by: §1.
+[54]
+OpenAI (2023)
+DALL⋅\cdotE 3 system card.
+Note: OpenAI System Card
+External Links: Link
+Cited by: §1.
+[55]
+Y. Oshima, S. Taniguchi, M. Suzuki, and Y. Matsuo (2024)
+SSM meets video diffusion models: efficient long-term video generation with selective state spaces.
+arXiv preprint arXiv:2403.07711.
+External Links: Link
+Cited by: §2.
+[56]
+W. Peebles and S. Xie (2023)
+Scalable diffusion models with transformers.
+In Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV),
+pp. 4195–4205.
+External Links: Link
+Cited by: §D.2,
+§6.
+[57]
+D. Podell, Z. English, K. Lacey, A. Blattmann, T. Dockhorn, J. Müller, J. Penna, and R. Rombach (2024)
+SDXL: improving latent diffusion models for high-resolution image synthesis.
+In International Conference on Learning Representations (ICLR),
+External Links: Link
+Cited by: §1.
+[58]
+A. Polyak, A. Zohar, A. Brown, A. Tjandra, A. Sinha, A. Lee, A. Vyas, B. Shi, C. Ma, C. Chuang, et al. (2024)
+Movie gen: a cast of media foundation models.
+arXiv preprint arXiv:2410.13720.
+External Links: Link
+Cited by: §2.
+[59]
+A. Ramesh, P. Dhariwal, A. Nichol, C. Chu, and M. Chen (2022)
+Hierarchical text-conditional image generation with CLIP latents.
+arXiv preprint arXiv:2204.06125.
+External Links: Link
+Cited by: §1.
+[60]
+R. Rombach, A. Blattmann, D. Lorenz, P. Esser, and B. Ommer (2022)
+High-resolution image synthesis with latent diffusion models.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR),
+pp. 10684–10695.
+External Links: Link
+Cited by: §1.
+[61]
+C. Saharia, W. Chan, S. Saxena, L. Li, J. Whang, E. L. Denton, K. Ghasemipour, R. Gontijo Lopes, B. Karagol Ayan, T. Salimans, J. Ho, D. J. Fleet, and M. Norouzi (2022)
+Photorealistic text-to-image diffusion models with deep language understanding.
+In Advances in Neural Information Processing Systems (NeurIPS),
+Vol. 35, pp. 36479–36494.
+External Links: Link
+Cited by: §1.
+[62]
+V. Saxena, J. Ba, and D. Hafner (2021)
+Clockwork variational autoencoders.
+In Advances in Neural Information Processing Systems (NeurIPS),
+Vol. 34, pp. 29004–29016.
+External Links: Link
+Cited by: §6.1.
+[63]
+P. Selvaraju, T. Ding, T. Chen, I. Zharkov, and L. Liang (2024)
+FORA: fast-forward caching in diffusion transformer acceleration.
+arXiv preprint arXiv:2407.01425.
+External Links: Link
+Cited by: §4.1.
+[64]
+W. Shi, X. Han, C. Zhou, W. Liang, X. V. Lin, L. Zettlemoyer, and L. Yu (2024)
+LMFusion: adapting pretrained language models for multimodal generation.
+In Advances in Neural Information Processing Systems (NeurIPS),
+Vol. 37.
+External Links: Link
+Cited by: §2.
+[65]
+J. Shin, Z. Li, R. Zhang, J. Zhu, J. Park, E. Shechtman, and X. Huang (2025)
+MotionStream: real-time video generation with interactive motion controls.
+arXiv preprint arXiv:2511.01266.
+External Links: Link
+Cited by: §A.2.
+[66]
+K. Simonyan and A. Zisserman (2014)
+Two-stream convolutional networks for action recognition in videos.
+In Advances in Neural Information Processing Systems (NeurIPS),
+Vol. 27.
+External Links: Link
+Cited by: §2.
+[67]
+K. Song, B. Chen, M. Simchowitz, Y. Du, R. Tedrake, and V. Sitzmann (2025)
+History-Guided video diffusion.
+arXiv preprint arXiv:2502.06764.
+External Links: Link
+Cited by: §3,
+§5.3.
+[68]
+K. Soomro, A. R. Zamir, and M. Shah (2012)
+UCF101: a dataset of 101 human action classes from videos in the wild.
+arXiv preprint arXiv:1212.0402.
+External Links: Link
+Cited by: §C.1,
+§6.1.
+[69]
+S. Tong, D. Fan, J. Li, Y. Xiong, X. Chen, K. Sinha, M. Rabbat, Y. LeCun, S. Xie, and Z. Liu (2025)
+MetaMorph: multimodal understanding and generation via instruction tuning.
+In Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV),
+External Links: Link
+Cited by: §2.
+[70]
+D. Tran, H. Wang, L. Torresani, J. Ray, Y. LeCun, and M. Paluri (2018)
+A closer look at spatiotemporal convolutions for action recognition.
+In Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition (CVPR),
+pp. 6450–6459.
+External Links: Link
+Cited by: §2.
+[71]
+T. Unterthiner, S. van Steenkiste, K. Kurach, R. Marinier, M. Michalski, and S. Gelly (2019)
+FVD: a new metric for video generation.
+In International Conference on Learning Representations (ICLR) Workshops,
+External Links: Link
+Cited by: §6.1.
+[72]
+V. Voleti, A. Jolicoeur-Martineau, and C. Pal (2022)
+MCVD: masked conditional video diffusion for prediction, generation, and interpolation.
+In Advances in Neural Information Processing Systems (NeurIPS),
+Vol. 35, pp. 23371–23385.
+External Links: Link
+Cited by: §C.1,
+Table 2.
+[73]
+T. Wan, A. Wang, B. Ai, B. Wen, C. Mao, C. Xie, D. Chen, F. Yu, H. Zhao, J. Yang, J. Zeng, J. Wang, J. Zhang, J. Zhou, J. Wang, J. Chen, K. Zhu, K. Zhao, K. Yan, L. Huang, M. Feng, N. Zhang, P. Li, P. Wu, R. Chu, R. Feng, S. Zhang, S. Sun, T. Fang, T. Wang, T. Gui, T. Weng, T. Shen, W. Lin, W. Wang, W. Wang, W. Zhou, W. Wang, W. Shen, W. Yu, X. Shi, X. Huang, X. Xu, Y. Kou, Y. Lv, Y. Li, Y. Liu, Y. Wang, Y. Zhang, Y. Huang, Y. Li, Y. Wu, Y. Liu, Y. Pan, Y. Zheng, Y. Hong, Y. Shi, Y. Feng, Z. Jiang, Z. Han, Z. Wu, and Z. Liu (2025)
+Wan: open and advanced large-scale video generative models.
+External Links: 2503.20314,
+Link
+Cited by: Appendix E,
+§1,
+§2,
+§4.1,
+§4,
+§6.2,
+Table 3.
+[74]
+J. Wang, H. Yuan, S. Zhang, D. Chen, Z. Ji, Y. Gu, H. Chen, C. Wu, X. Wen, and X. Liu (2023)
+ModelScope text-to-video technical report.
+arXiv preprint arXiv:2308.06571.
+External Links: Link
+Cited by: §1.
+[75]
+S. Wang, Z. Tian, W. Huang, and L. Wang (2025)
+DDT: decoupled diffusion transformer.
+arXiv preprint arXiv:2504.05741.
+External Links: Link
+Cited by: §2.
+[76]
+W. Wang and Y. Yang (2024)
+VidProM: a million-scale real prompt-gallery dataset for text-to-video diffusion models.
+In Advances in Neural Information Processing Systems (NeurIPS) Datasets and Benchmarks Track,
+External Links: Link
+Cited by: Appendix E.
+[77]
+H. Xi, S. Yang, Y. Zhao, C. Xu, M. Li, X. Li, Y. Lin, H. Cai, J. Zhang, D. Li, J. Chen, I. Stoica, K. Keutzer, and S. Han (2025)
+Sparse Video-Gen: accelerating video diffusion transformers with spatial-temporal sparsity.
+In International Conference on Machine Learning (ICML),
+External Links: Link
+Cited by: §2.
+[78]
+W. Yan, D. Hafner, S. James, and P. Abbeel (2023)
+Temporally consistent transformers for video generation.
+In International Conference on Machine Learning (ICML),
+Vol. 202, pp. 39062–39098.
+External Links: Link
+Cited by: §C.1,
+§C.1,
+§6.1.
+[79]
+W. Yan, Y. Zhang, P. Abbeel, and A. Srinivas (2021)
+VideoGPT: video generation using VQ-VAE and transformers.
+In arXiv preprint arXiv:2104.10157,
+External Links: Link
+Cited by: §1.
+[80]
+S. Yang, W. Huang, R. Chu, Y. Xiao, Y. Zhao, X. Wang, M. Li, E. Xie, Y. Chen, Y. Lu, S. Han, and Y. Chen (2025)
+LongLive: real-time interactive long video generation.
+arXiv preprint arXiv:2509.22622.
+External Links: Link
+Cited by: §A.2,
+§2.
+[81]
+S. Yang, H. Xi, Y. Zhao, M. Li, J. Zhang, H. Cai, Y. Lin, X. Li, C. Xu, K. Peng, J. Chen, S. Han, K. Keutzer, and I. Stoica (2025)
+Sparse VideoGen2: accelerate video generation with sparse attention via semantic-aware permutation.
+arXiv preprint arXiv:2505.18875.
+External Links: Link
+Cited by: §2.
+[82]
+Y. Yang, H. Huang, X. Peng, X. Hu, D. Luo, J. Zhang, C. Wang, and Y. Wu (2025)
+Towards one-step causal video generation via adversarial self-distillation.
+arXiv preprint arXiv:2511.01419.
+External Links: Link
+Cited by: §6.2.
+[83]
+Z. Yang, J. Teng, W. Zheng, M. Ding, S. Huang, J. Xu, Y. Yang, W. Hong, X. Zhang, G. Feng, D. Yin, Y. Zhang, W. Wang, Y. Cheng, B. Xu, X. Gu, Y. Dong, and J. Tang (2025)
+CogVideoX: text-to-video diffusion models with an expert transformer.
+In International Conference on Learning Representations (ICLR),
+External Links: Link
+Cited by: §1.
+[84]
+J. Yao, B. Yang, and X. Wang (2025)
+Reconstruction vs. generation: taming optimization dilemma in latent diffusion models.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR),
+pp. 15703–15712.
+External Links: Link
+Cited by: §C.1.
+[85]
+T. Yin, M. Gharbi, T. Park, E. Shechtman, R. Zhang, W. T. Freeman, and F. Durand (2024)
+Improved distribution matching distillation for fast image synthesis.
+In Advances in Neural Information Processing Systems (NeurIPS),
+Vol. 37, pp. 47455–47487.
+External Links: Link
+Cited by: §6.2.
+[86]
+T. Yin, M. Gharbi, R. Zhang, E. Shechtman, F. Durand, W. T. Freeman, and T. Park (2024)
+One-step diffusion with distribution matching distillation.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR),
+pp. 6613–6623.
+External Links: Link
+Cited by: §6.2.
+[87]
+T. Yin, Q. Zhang, R. Zhang, W. T. Freeman, F. Durand, E. Shechtman, and X. Huang (2025)
+From slow bidirectional to fast autoregressive video diffusion models.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR),
+pp. 22963–22974.
+External Links: Link
+Cited by: §1,
+§2,
+§3,
+§4,
+§5.3.
+[88]
+H. Yu, B. Gong, H. Yuan, D. Zheng, W. Chai, J. Chen, K. Zheng, and F. Zhao (2025)
+VideoMAR: autoregressive video generation with continuous tokens.
+In Advances in Neural Information Processing Systems (NeurIPS),
+External Links: Link
+Cited by: §2.
+[89]
+H. Zhang, T. Gao, J. Shao, and Z. Wu (2025)
+BlockDance: reuse structurally similar spatio-temporal features to accelerate diffusion transformers.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR),
+pp. 12891–12900.
+External Links: Link
+Cited by: §4.1.
+[90]
+P. Zhang, Y. Chen, R. Su, H. Ding, I. Stoica, Z. Liu, and H. Zhang (2025)
+Fast video generation with sliding tile attention.
+In International Conference on Machine Learning (ICML),
+Vol. 267.
+External Links: Link
+Cited by: §2.
+[91]
+P. Zhang, H. Huang, Y. Chen, W. Lin, Z. Liu, I. Stoica, E. Xing, and H. Zhang (2025)
+VSA: faster video diffusion with trainable sparse attention.
+arXiv preprint arXiv:2505.13389.
+External Links: Link
+Cited by: §2.
+[92]
+R. Zhang, P. Isola, A. A. Efros, E. Shechtman, and O. Wang (2018)
+The unreasonable effectiveness of deep features as a perceptual metric.
+In Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition (CVPR),
+pp. 586–595.
+External Links: Link
+Cited by: §6.1.
+[93]
+T. Zhang, S. Bi, Y. Hong, K. Zhang, F. Luan, S. Yang, K. Sunkavalli, W. T. Freeman, and H. Tan (2025)
+Test-time training done right.
+arXiv preprint arXiv:2505.23884.
+External Links: Link
+Cited by: §5.3.
+[94]
+Z. Zhang, J. Hu, W. Cheng, D. Paudel, and J. Yang (2024)
+ExtDM: distribution extrapolation diffusion model for video prediction.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR),
+pp. 19310–19320.
+External Links: Link
+Cited by: §C.1.
+[95]
+C. Zhou, L. Yu, A. Babu, K. Tirumala, M. Yasunaga, L. Shamis, J. Kahn, X. Ma, L. Zettlemoyer, and O. Levy (2025)
+Transfusion: predict the next token and diffuse images with one multi-modal model.
+In International Conference on Learning Representations (ICLR),
+External Links: Link
+Cited by: §2.
+[96]
+T. Zhou, R. Tucker, J. Flynn, G. Fyffe, and N. Snavely (2018)
+Stereo magnification: learning view synthesis using multiplane images.
+ACM Transactions on Graphics (SIGGRAPH) 37 (4).
+External Links: Link
+Cited by: §C.1.
+Appendix A Additional Analysis of Uncovering Causal Separability
+A.1 Redundancy across Denoising Steps
+Feature similarity across denoising steps and depth.
+We extend the analysis in Fig. 2 to multiple depths of an autoregressively fine‑tuned WAN‑2.1 T2V‑1.3B model. For a fixed set of prompts/seeds, we roll out the model for 50 denoising steps and, at every transformer block ℓ\ell and step ss, record the hidden features. We then compute a step–step mean‑squared‑error (MSE) distance matrix
+𝐒ℓ∈ℝT×T\mathbf{S}_{\ell}\in\mathbb{R}^{T\times T} with entries
+[𝐒ℓ]s,s′=‖fℓ,s−fℓ,s′‖22[\mathbf{S}_{\ell}]_{s,s^{\prime}}=\|f_{\ell,s}-f_{\ell,s^{\prime}}\|_{2}^{2}, where fℓ,sf_{\ell,s} denotes the layer‑ℓ\ell features at step ss. Representative matrices for ℓ∈{10,15,20,25,28,29}\ell\in\{10,15,20,25,28,29\} are shown in Fig. 10(a) and Fig. 10(b)
+(a) Step–step MSE-distance matrices for multiple layers.
+(b) Mean MSE distance versus block index. Each value here represents the average value across the entire corresponding matrix on the left.
+Figure 10: Redundant computation across denoising steps.
+(a) Step–step feature MSE-distance matrices of a fine-tuned AR WAN-2.1 T2V-1.3B model at several layer depths
+(layers 5, 10, 15, 20, 25, 28, 29). Middle layers (10–25) show broad, low-distance bands across all 50 denoising steps, indicating that their features are mostly invariant along the diffusion trajectory, whereas the last few layers
+exhibit more step-dependent distances. (b) A complementary per-layer summary: the average MSE distance across all pairs of denoising steps remains small in the early and middle layers, but increases dramatically in late layers. Together, these views support our claim that early/middle blocks perform largely redundant
+computation across denoising steps, while the deepest blocks remain step-specific for intra-frame rendering, motivating
+our design that amortizes the first 25 layers once per frame and reuses them across all denoising steps.
+Layers 1010–2525 exhibit pronounced step‑wise invariance: their similarity maps contain broad, near‑uniform high‑value bands (also visible at the 15th layer in the main paper), indicating that middle/early denoiser blocks repeatedly recompute almost the same features across the diffusion trajectory. In contrast, the last two layers (ℓ=28,29\ell=28,29) display markedly lower and more step‑dependent similarity, consistent with these blocks performing step‑specific, intra‑frame rendering.
+To further verify the redundancy observation, we fine-tune the baseline with a skip-layer design, in which the majority of denoising steps skip the middle-layers computation.
+To further verify the redundancy finding, we fine‑tune the causal baseline with a skip‑layer schedule in which most denoising steps bypass the middle of the network. Concretely, only the first five denoising steps run the full denoiser; all subsequent steps traverse just a short prefix of 5 early layers and a suffix of 10 late layers, skipping the middle chunk. We retain the prefix because, as shown in Fig. 7 in the main text, early layers are particularly important during fine‑tuning. The outcome (Fig. 3 in the main text) is that the skipped model produces high‑quality videos and recovers the visual fidelity of the fully causal baseline, validating that most cross‑step computation in early/middle layers is redundant and can be shared. This experiment is designed to test the observation in the simplest setting. In later SCD fine‑tuning, we adopt a more aggressive recipe that also works: the first 25 layers run once per frame (amortized across steps), and only the final 5+55{+}5 layers participate in per‑step denoising under our SCD design.
+A.2 Evidence on Other Models
+Beyond the WAN‑2.1 (1.3B) model, we also evaluate an open‑source, open‑weight Self‑Forcing (SF) 1.3B model [33]—a few‑step, block‑autoregressive student distilled from a bidirectional teacher that predicts three latent frames per block. We chose this model deliberately for two reasons. (i) Block‑autoregression is a widely used generative pattern in contemporary video systems, and even in emerging language diffusion models [2], so validating our analysis on a block‑AR student makes the conclusions relevant to a broad class of architectures [42, 80, 65]. (ii) Self‑forcing is the prevailing post‑training recipe for large autoregressive video models, bridging the train–test gap and distilling many‑step teachers into efficient few‑step samplers [33, 15, 46, 19]. By observing our claims on both a many‑step WAN and a few‑step, block‑autoregressive, self‑forced student, we cover complementary ends of the design space; the aligned observations across these regimes would substantially strengthen the generality of our claims.
+(a) Self‑forcing: step–step feature similarity across multiple layers (analogous to Fig. 2(a) in §4). Early/middle layers show broad high‑similarity (small MSE) bands over denoising steps.
+(b) Self‑forcing: PCA of activations (combined view; analogous to Fig. 2(b) in §4). Principal components remain stable across denoising steps and across blocks in the block‑autoregressive rollout.
+Figure 11: Evidence on another model family (self‑forcing, 4‑step, block‑autoregressive).
+We replicate the §4 analyses on a few‑step self‑forcing student.
+(a) Early/middle layers exhibit high step–step feature similarity.
+(b) PCA views confirm that principal directions stabilize early and change little across denoising steps and blocks.
+Figure 12: Evidence on another model family (self‑forcing, 4‑step, block‑autoregressive).
+We replicate the §4 analyses on a few‑step self‑forcing student. As with the multi-step models, its deeper layers place minimal attention on past blocks, again revealing strong temporal sparsity.
+Observations.
+We see the same patterns as in §4. Early and middle layers produce very similar features across denoising steps. PCA views change little with the step index and already capture global structure in the first block. Deeper layers are temporally sparse and focus on intra‑frame rendering. These results indicate that the separability trends hold for both a 50‑step WAN and a distilled 4‑step block‑autoregressive self‑forcing model.
+Evidence on Diffusion Forcing with 3D UNet.
+To further validate the generality of our observations beyond Transformer-based architectures and teacher-forcing training, we analyze a 3D UNet trained with Diffusion Forcing [10] on Minecraft. Despite the substantially different backbone (UNet vs. Transformer) and training objective (Diffusion Forcing vs. Teacher Forcing), we observe the same qualitative trends as shown in Fig. 13. Mid-layer representations stabilize early in denoising, exhibiting high cross-step cosine similarity and strong PCA subspace alignment. Moreover, deep denoiser layers attend sparsely to the context frames while focusing primarily on intra-frame structure. We also demonstrate this phenomenon is consistent across denoising timesteps (e.g., t=50t{=}50 vs. t=99t{=}99). These results provide strong evidence that the causal separability we observe is a fundamental property of causal video diffusion rather than model-specific artifacts.
+(a) Cross-step cosine similarity
+(b) PCA subspace alignment
+(c) Attention visualization
+Figure 13: Generality to a 3D UNet on Minecraft under Diffusion Forcing. Despite the substantially different backbone (UNet vs. Transformer) and training objective (Diffusion Forcing vs. Teacher Forcing), we observe the same qualitative trends: mid-layer representations stabilize early in denoising, exhibiting (a) high cross-step cosine similarity and (b) strong PCA subspace alignment. Moreover, (c) deep denoiser layers attend sparsely to the context frames (rows 1–2) while focusing primarily on intra-frame structure (row 3). We demonstrate this phenomenon is consistent across denoising timesteps (e.g., t=50t{=}50 vs. t=99t{=}99).
+Appendix B Ablation Studies
+B.1 Encoder-Decoder Interface
+We compare two ways of providing the context latent ctc_{t} to the frame‑wise diffusion decoder 𝒟θ\mathcal{D}_{\theta}:
+(i) Channel Concatenation we concatenate ctc_{t} with the noisy frame tokens along the channel dimension, project back to the standard channel dimension with a linear layer, and feed it to the decoder as input;
+(ii) Frame Concatenation we prepend ctc_{t} as a prefix frame for the noisy frame, and then feed them into the decoder.
+This effectively positions ctc_{t} as the context frame of the current frame, performing self-attention together as a whole sequence. We also ablate the positional embedding applied to the context frame, either embedding it as ”the last temporal frame” or ”the current frame”.
+As shown in Tab. 4, sequence fusion with positional embedding as a historical frame outperforms the alternatives.
+Table 4: Ablations on the encoder-decoder interface. Sequence fusion outperforms channel fusion; temporal RoPE is slightly better than identical (non-causal) RoPE. For simplicity of ablation, metrics are reported at 400k training steps, with the unified ”144 context frames, 156 generated frames” evaluation setup.
+Encoder-Decoder Interface
+FVD ↓\downarrow
+LPIPS ↓\downarrow
+Channel dim.
+25.4
+0.231
+Frame dim. with temporal RoPE
+24.8
+0.219
+Frame dim. with identical RoPE
+25.1
+0.223
+B.2 Training Noisy Batches: Amortized Multi‑Sample Decoding
+Because ℰϕ\mathcal{E}_{\phi} consumes only clean history, it is noise‑agnostic. We therefore perform one efficiency trick in training: for each batch of clean videos, we encode once per frame to obtain ctc_{t}, then draw KK i.i.d. noise/timestep pairs for the current frame and run 𝒟θ\mathcal{D}_{\theta} KK times, saving the amortized cost for learning each noisy batch.
+As Tab. 5 demonstrates, throughput of noisy batch increases with KK, which also improves the training speed.
+Table 5: Amortized multi‑sample decoding in training. Encoder depth 88, decoder depth 44, as in our SCD-B and SCD-M models. For simplicity of ablation, metrics are reported at 400k training steps, with the unified ”144 context frames, 156 generated frames” evaluation setup.
+KK
+BP/clean batch
+BP/noisy batch
+noisy batch/s
+FVD
+1
+8+4×1=128+4{\times}1=12
+8/1+4=128/1+4=12
+22.0
+23.9
+2
+8+4×2=168+4{\times}2=16
+8/2+4=88/2+4=8
+39.2
+23.3
+4
+8+4×4=248+4{\times}4=24
+8/4+4=68/4+4=6
+63.0
+23.1
+Figure 14: Effect of amortized decoder batch size KK at matched training time.
+LPIPS on the validation set versus wall-clock training time (hours) for K∈{1,2,4}K\!\in\!\{1,2,4\}.
+Even when comparing at equal training time rather than equal optimization steps, larger
+KK achieves lower LPIPS, indicating genuine gains from amortizing multiple noisy
+decoder samples per encoder pass.
+Training-time comparison.
+The main-table ablation in Sec. B.2 compares different KK at matched optimization steps, which slightly favors larger KK because each step processes more independently noised targets.
+To control for this, Fig. 14 re-plots LPIPS against wall-clock training time.
+Despite the heavier per-step compute, curves with K=2K{=}2 and especially K=4K{=}4 reach lower LPIPS than K=1K{=}1 at the same elapsed time.
+This shows that amortized multi-sample decoding does more than just see more noise per step: reusing the once-per-frame encoder output across multiple noisy decoder calls yields a better optimization trajectory even under a fixed compute budget.
+B.3 Noisy Context Latent: Context Corruption and CFG
+We perturb only the context cic_{i} by adding Gaussian noise
+c~t=ct+ηt​ϵ\tilde{c}_{t}=c_{t}+\eta_{\mathrm{t}}\epsilon, ϵ∼𝒩⁡(0,I)\epsilon\sim\mathcal{N}(0,I),
+where ctc_{t} is normalized to unit variance and ηt2\eta_{\mathrm{t}}^{2} is the noise variance.
+Table 6 reports two complementary ablations on TECO–Minecraft at 400k steps.
+On the left, we vary the training-time corruption strength
+ηt∈{0,0.05,0.10,0.20,0.50}\eta_{\mathrm{t}}\in\{0,0.05,0.10,0.20,0.50\} and evaluate without any
+inference-time classifier-free guidance (CFG) on ctc_{t}:
+moderate noise around ηt=0.05\eta_{\mathrm{t}}\!=\!0.05 improves FVD while stronger corruption eventually hurts.
+On the right, we fix training-time corruption at ηt=0.05\eta_{\mathrm{t}}{=}0.05 and ablate CFG using a negative branch with the same perturbation
+c~t=ct+0.05​ϵ\tilde{c}_{t}=c_{t}+0.05\,\epsilon and guidance scale
+ηcfg∈{0.0,1.0,1.5,2.0}\eta_{\mathrm{cfg}}\in\{0.0,1.0,1.5,2.0\}; ηcfg=1.5\eta_{\mathrm{cfg}}{=}1.5 gives the best trade-off.
+Overall, modest training-time corruption plus a small CFG weight on the corrupted causal prior
+(ηt≈0.05\eta_{\mathrm{t}}\!\approx\!0.05, ηcfg≈1.5\eta_{\mathrm{cfg}}\!\approx\!1.5) yields the strongest long-horizon visual quality.
+Because these perturbations act only on the causal interface, they do not require re-caching any context frames.
+Table 6: Training-time causal corruption and test-time CFG with corruption (Minecraft, 400k steps). Left: vary ηt\eta_{\mathrm{t}} at training and evaluate with no CFG on ctc_{t} (ηcfg=0\eta_{\mathrm{cfg}}{=}0). Right: fix ηt=0.05\eta_{\mathrm{t}}{=}0.05 at training and sweep inference-time CFG scale ηcfg\eta_{\mathrm{cfg}} on a corrupted causal prior c~t=ct+0.05​ϵ\tilde{c}_{t}=c_{t}+0.05\,\epsilon.
+Training corruption
+Inference CFG with corruption
+Noise ηt\eta_{\text{t}}
+FVD ↓\downarrow
+LPIPS ↓\downarrow
+ηcfg\eta_{\text{cfg}}
+FVD ↓\downarrow
+LPIPS ↓\downarrow
+0.00
+24.8
+0.199
+0.0
+24.2
+0.254
+0.05
+23.8
+0.195
+1.0
+23.1
+0.223
+0.10
+24.5
+0.195
+1.5
+22.3
+0.219
+0.20
+25.1
+0.191
+2.0
+22.7
+0.221
+0.50
+27.6
+0.199
+(ηt=0.05\eta_{\mathrm{t}}{=}0.05)
+Appendix C Additional Experimental Setup
+C.1 Datasets
+TECO-Minecraft[78].
+We adopt the long-context, action-conditioned prediction setup popularized by TECO [78].
+Each video contains 300 frames, with 128×128128\times 128 resolution, with per-frame action annotations.
+We evaluate on 256 video clips; for long-horizon quality (FVD), each clip supplies 36 ground-truth context frames followed by 264 generated frames; for frame‑wise metrics (LPIPS, SSIM, PSNR), each clip supplies 144 observed frames followed by 156 generated frames. This set-up exactly aligns with TECO.
+UCF-101[68].
+We use the UCF-101 dataset to demonstrate the models’ capability in real-world motion.
+This dataset comprises ∼\sim\!13K unconstrained, unconditional action videos.
+Following MCVD [72]/ExtDM [94] and FAR [22], we randomly sample 256 videos and, for each, draw 100 stochastic trajectories.
+Pixel metrics (LPIPS/SSIM/PSNR) are computed best-of-100 per video, and FVD is averaged over all 100 trajectories.
+RealEstate10K[96].
+We also perform unconditional generation experiments on an auxiliary benchmark, RealEstate10K, a dataset consisting of real-world indoor scenes. While this dataset is predominantly used in 3D tasks, we use it because it is a relatively small real-world dataset, where pretraining is feasible for our experiments.
+We use a resolution of 256×256256\times 256. Since our model is orthogonal to camera-pose conditioning techniques, we simply perform unconditional prediction tasks with 16 context frames and 48 generated frames. Results are shown in Tab 7.
+Table 7: Unconditional generation on RealEstate10K (2562, 16→4816{\rightarrow}48).
+Numbers are measured at 400k training steps with 50 denoising steps.
+Model
+Sec/F
+16→\rightarrow48
+LPIPS↓\downarrow
+SSIM↑\uparrow
+PSNR↑\uparrow
+FVD↓\downarrow
+Causal DiT-B
+1.07
+0.172
+0.594
+19.35
+101.64
+SCD-B
+0.44
+0.142
+0.616
+19.67
+102.83
+SCD-BE
+0.45
+0.139
+0.622
+19.95
+101.61
+SCD-BD
+1.03
+0.135
+0.623
+20.01
+85.12
+Tokenizer.
+Following the common practice, we compress video frames into video latent, and apply diffusion models in the corresponding latent space. To compress a video, we adopt a series of VAE and DCAE models [14].
+For Minecraft and UCF, we use the DCAE trained in FAR [22]
+; for RealEstate10K, we adopt the E2E-VAE tokenizer from [39] finetuned from VA-VAE [84].
+Appendix D Model and Training Details
+D.1 Design Details of Separable Causal Diffusion
+Let ℰϕ\mathcal{E}_{\phi} denote the causal reasoning encoder and 𝒟θ\mathcal{D}_{\theta} the frame‑wise diffusion decoder. The encoder runs once per video frame outside the denoising loop to produce a latent ctc_{t}, summarizing the temporal context. Then, the decoder denoises each frame with multiple diffusion steps, conditioned on ctc_{t}:
+ct=ℰϕ​(x<t,a≤t),v^t(s)=𝒟θ​(xt(s),s,ct).c_{t}=\mathcal{E}_{\phi}(x_{<t},a_{\leq t})\quad,\qquad\hat{v}^{(s)}_{t}=\mathcal{D}_{\theta}\!\bigl(x^{(s)}_{t},\,s,\,c_{t}\bigr).
+Here xt(s)x^{(s)}_{t} are noisy frame latents at step ss, and v^t(s)\hat{v}^{(s)}_{t} is the predicted velocity/score used by the sampler.
+ℰϕ\mathcal{E}_{\phi} uses frame‑wise causal attention and KV caches; 𝒟θ\mathcal{D}_{\theta} performs intra-frame bidirectional attention. The amortized per-frame cost is therefore
+O⁡(ℰϕ)+S⋅O⁡(𝒟θ)O(\mathcal{E}_{\phi})\;+\;S\cdot O(\mathcal{D}_{\theta}).
+In our experiments, we choose O⁡(ℰϕ)≫O⁡(𝒟θ)O(\mathcal{E}_{\phi})\!\gg\!O(\mathcal{D}_{\theta}) for two reasons: 1) Empirically, we observe that a large portion of layer features are shareable across the denoising process (Fig.10). 2) The encoder’s cost is amortized across multiple denoising steps, so it can be made larger without significantly sacrificing efficiency.
+D.2 Architectures and Model Variants
+We follow the Diffusion Transformer (DiT) structure [56] to implement the SCD neural network.
+We follow DiT’s width/head configuration for hidden size and MLP. To compare with FAR [22], the SOTA model on Minecraft, we also adopt its FAR-M parametrization. Table 8 enumerates the variants used in our experiments and reports BP/frame under S=50S{=}50.
+Table 8: Model variants and depth split. Depth is split into ℓ\ell causal blocks and mm diffusion blocks. BP/frame =ℓ+S⋅m=\ell+S\!\cdot\!m with S=50S{=}50.
+Model
+#Blocks
+Hidden
+#Heads
+Params
+BP / frame
+DiT-B
+1212
+768
+12
+131M
+600
+SCD-B
+8+48{+}4
+768
+12
+132M
+208
+SCD-BE
+12+412{+}4
+768
+12
+174M
+212
+SCD-BD
+8+128{+}12
+768
+12
+217M
+608
+FAR-M
+1212
+1024
+16
+230M
+600
+SCD-M
+8+48{+}4
+1024
+16
+230M
+208
+SCD-ME
+12+412{+}4
+1024
+16
+306M
+212
+SCD-MD
+8+128{+}12
+1024
+16
+383M
+608
+D.3 Algorithmic Pipeline
+We summarize the end-to-end training and inference procedures of Separable Causal Diffusion (SCD) in Algorithms 1 and 2.
+Algorithm 1 SCD Training
+1:
+Videos 𝐱1:N\mathbf{x}_{1:N} with controls 𝐚1:N\mathbf{a}_{1:N}, where NN is the number of frames;
+temporal reasoning module ℰϕ\mathcal{E}_{\phi}; frame diffusion module 𝒟θ\mathcal{D}_{\theta};
+diffusion loss ℒ\mathcal{L}; noisy multi-batch size KK.
+2:
+repeat
+3:
+Choose target frame i∈{1,…,N}i\in\{1,\dots,N\}
+4:
+ci←ℰϕ​(𝐱<i,𝐚≤i)c_{i}\leftarrow\mathcal{E}_{\phi}\!\left(\mathbf{x}_{<i},\mathbf{a}_{\leq i}\right)
+5:
+ℒstep←0\mathcal{L}_{\text{step}}\leftarrow 0
+6:
+for k=1k=1 to KK do
+7:
+Sample t∼𝒰⁡[0,1]t\sim\mathcal{U}[0,1], ϵ∼𝒩⁡(0,I)\epsilon\sim\mathcal{N}(0,I)
+8:
+xit←(1−t)​xi+t​ϵx_{i}^{t}\leftarrow(1-t)\,x_{i}+t\,\epsilon
+9:
+u^←𝒟θ​(xit,t,ci)\hat{u}\leftarrow\mathcal{D}_{\theta}\!\left(x_{i}^{t},t,c_{i}\right)
+10:
+ℒstep←ℒstep+ℒ⁡(u^,xi,ϵ,t)\mathcal{L}_{\text{step}}\leftarrow\mathcal{L}_{\text{step}}+\mathcal{L}\!\left(\hat{u},\,x_{i},\,\epsilon,\,t\right)
+11:
+Take a gradient step on ∇θ,ϕ(ℒstep/K)\nabla_{\theta,\phi}\,\bigl(\mathcal{L}_{\text{step}}/K\bigr)
+12:
+until converged
+Algorithm 2 SCD Generation by Roll-out over Frames
+1:
+Controls 𝐚1:N\mathbf{a}_{1:N}, where NN is the number of frames to be generated; temporal reasoning module ℰϕ\mathcal{E}_{\phi}; frame diffusion module 𝒟θ\mathcal{D}_{\theta};
+sampler with TT denoising steps and schedule {t1,…,tT}\{t_{1},\dots,t_{T}\}.
+2:
+𝐱^←[]\hat{\mathbf{x}}\leftarrow[\,] % generated frames buffer
+3:
+for i=1,…,Ni=1,\dots,N do
+4:
+ci←ℰϕ​(𝐱^<i,𝐚≤i)c_{i}\leftarrow\mathcal{E}_{\phi}\!\left(\hat{\mathbf{x}}_{<i},\mathbf{a}_{\leq i}\right) % AR context: previously generated frames
+5:
+Initialize zT∼𝒩⁡(0,I)z^{T}\sim\mathcal{N}(0,I)
+6:
+for t=T,T−1,…,1t=T,T\!-\!1,\dots,1 do
+7:
+u^←𝒟θ​(zt,t,ci)\hat{u}\leftarrow\mathcal{D}_{\theta}\!\left(z^{t},t,c_{i}\right)
+8:
+zt−1←Sampler​(zt,u^,t)z^{t-1}\leftarrow\textsc{Sampler}\!\left(z^{t},\hat{u},t\right)
+9:
+x^i←z0\hat{x}_{i}\leftarrow z^{0}; append x^i\hat{x}_{i} to 𝐱^\hat{\mathbf{x}}
+10:
+return 𝐱^1:N\hat{\mathbf{x}}_{1:N}
+Appendix E SCD Fine-tuning Details
+This section describes fine-tuning details omitted from the main text. We first specify the teacher, data, and architecture adaptations used to convert a pretrained bidirectional video diffusion model into our Separable Causal Diffusion (SCD), which contains a causal encoder + a frame‑wise diffusion decoder. We then detail the self-forcing rollout/distillation protocol used for post-training, and finally discuss capacity splits between encoder and decoder that highlight the flexibility of SCD.
+Bidirectional Teacher.
+Unless otherwise noted, we fine-tune from a high-quality, bidirectional T2V checkpoint of WAN 2.1 T2V-1.3B [73], whose weights are transplanted into our decoupled backbone (§E.1). All training lies in the latent spaces derived from the original VAE of WAN 2.1.
+Datasets.
+We use the text prompts from a 1M subset of VidProM [76] following the same filtering process in [33]. For fine-tuning with diffusion loss with our architecture,
+we use 70k synthetic data generated by WAN 2.1 T2V-14B with the above text prompts. For self-rollout training, we use the full 1M text prompts as conditions.
+Training Specifications.
+We jointly train the encoder and decoder with the conditional flow‑matching objective (Eq. (1) in the main text). For time step distribution, following WAN, we employ the timestep shifting t′​(k,t)=k​t1+(k−1)​tt^{\prime}(k,t)=\frac{kt}{1+(k-1)t} and the forward interpolation is given as xt=(1−t′)​x+t′​ϵx_{t}=({1-t^{\prime}})x+{t^{\prime}}\epsilon, ϵ∼𝒩⁡(0,I),t∈𝒰⁡(0,1)\epsilon\sim\mathcal{N}(0,I),t\in\mathcal{U}(0,1). We use the AdamW [48] optimizer for all experiments. Detailed hyperparameters can be found in the Table 9 and Table 10.
+E.1 Architecture Adaptation for Decoupling
+As described in the main paper, our decoupled backbone implements once‑per‑frame temporal reasoning in a causal encoder ℰϕ\,\mathcal{E}_{\phi}\, and iterative rendering in a light frame‑wise diffusion decoder 𝒟θ\,\mathcal{D}_{\theta}, which differs from the teacher architecture. Therefore, to align the two architectures, in practice we make two adaptations when initializing from a bidirectional teacher:
+(i) Input reparameterization for the encoder.
+Pretrained video diffusers consume a noisy current frame at each denoising step, while our encoder must operate on last generated frame instead of current frame. During fine‑tuning, we therefore feed the encoder a corrupted current frame xitx^{\,t}_{i} at relatively high noise levels (e.g., top 20% of the diffusion/flow schedule), and at inference we replace it with pure Gaussian noise. This aligns the encoder’s input distribution with the teacher while preserving the decoupled compute pattern (once per frame for ℰϕ\mathcal{E}_{\phi}, multi‑step for 𝒟θ\mathcal{D}_{\theta}).
+(ii) Layer decomposition.
+Directly treating early layers as encoder and late layers as decoder often harms generation performance from finetuning. As discussed in the main text, the early layers play an important role in converting model input scale to an internal model scale. Guided by leave‑one‑out loss probing, we allocate the first 25 layers to ℰϕ\mathcal{E}_{\phi} and build 𝒟θ\mathcal{D}_{\theta} by combining the first 5 and last 5 layers.
+E.2 Hyperparameters
+Table 9: Fine‑tuning hyperparameters.
+Resolution / Frames
+832×\times480 / 8181 frames
+Batch size
+64
+LR / WD / Optimizer
+×10−52\!\times\!10^{-5} / 0.010.01 / AdamW(0.9,0.990.9,0.99)
+EMA decay
+0.99
+Time sampler
+5​t1+4​t,t∼𝒰⁡(0,1)\frac{5t}{1+4t},t\sim\mathcal{U}(0,1)
+Table 10: Self-Forcing rollout training hyperparameters.
+Resolution / Frames
+832×\times480 / 8181 frames
+Teacher
+WAN 2.1 14B
+Teacher CFG
+3.0
+Critic initialization
+WAN 2.1 1.3B
+Batch size
+64
+Student LR / WD / Optimizer
+×10−62\!\times\!10^{-6} / 0.010.01 / AdamW(0.0,0.990.0,0.99)
+Critic LR / WD / Optimizer
+×10−74\!\times\!10^{-7} / 0.010.01 / AdamW(0.0,0.990.0,0.99)
+Student EMA decay
+0.99
+Critic/student update ratio
+5
+Time sampler
+5​t1+4​t,t∼𝒰⁡(0,1)\frac{5t}{1+4t},t\sim\mathcal{U}(0,1)
+Throughput and latency.
+We report wall‑clock throughput (FPS) and per‑frame latency with batch size 1 on 1×\timesH100 80 GB, charging the initial frame’s extra compute. SCD fine‑tuned from a strong T2V teacher achieves ∼\sim11.1 FPS with 0.29 s latency at 832×\times480 while retaining competitive VBench scores; the self‑forcing baseline at the same scale reaches 8.9 FPS and 0.45 s latency.(Table 11).
+Table 11: Frame-Autoregressive Text‑to‑Video on VBench (832×\times480, batch 1). Reported throughput includes first‑frame overhead.
+Model
+FPS ↑\uparrow
+Latency (s) ↓\downarrow
+Total ↑\uparrow
+Quality / Semantic ↑\uparrow
+Self Forcing
+8.9
+0.45
+84.26
+85.25 / 80.30
+SCD (Ours)
+11.1
+0.29
+84.03
+85.14 / 79.60
+E.3 Flexibility of Separable Causal Diffusion
+A practical benefit of SCD is that temporal reasoning capacity and per‑frame rendering capacity can be traded independently. Let total depth be ℓ+m\ell{+}m with encoder depth ℓ\ell (causal reasoning, amortized once per frame) and decoder depth mm (frame‑wise denoising, repeated SS steps in inference, where S=4S=4 in standard self-forcing settings). For fixed parameters:
+•
+Encoder‑heavier variants slightly increase reasoning cost per frame but systematically improve motion/layout adherence and long‑horizon stability; it only slightly reduce the throughput since the encoder runs once per frame.
+•
+Decoder‑heavier variants improve per‑frame detail at the cost of S×mS{\times}m block passes per frame; quality gains can be notable when targeting high‑fidelity or very few denoising steps, but latency rises accordingly.
+Experimental support, please
+view the build logs
+for errors. Generated by
+L
+A
+T
+E
+xml
+.
+Instructions for reporting errors
+We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile
+support. To report errors in the HTML that will help us improve conversion and rendering, choose any of the
+methods listed below:
+Click the "Report Issue" (
+) button, located in the page header.
+Tip: You can select the relevant text first, to include it in your report.
+Our team has already identified the following issues. We appreciate your time reviewing and reporting rendering errors we
+may not have found yet. Your efforts will help us improve the HTML versions for all readers, because disability
+should not be a barrier to accessing research. Thank you for your continued support in championing open access for
+all.
+Have a free development cycle? Help support accessibility at arXiv! Our collaborators at LaTeXML maintain a list of packages that need conversion, and welcome developer contributions.
+We gratefully acknowledge support from
+our major funders,
+member institutions, ,
+and all contributors.
+About
+·
+Help
+·
+Contact
+·
+Subscribe
+·
+Copyright
+·
+Privacy
+·
+Accessibility
+·
+Operational Status (opens in new tab)
+Major funding support from

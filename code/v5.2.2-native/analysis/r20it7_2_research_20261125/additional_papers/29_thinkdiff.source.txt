@@ -1,0 +1,663 @@
+Source: https://arxiv.org/html/2502.10458
+
+I Think, Therefore I Diffuse: Enabling Multimodal In-Context Reasoning in Diffusion Models
+Report GitHub Issue
+×
+Title:
+Content selection saved. Describe the issue below:
+Description:
+Submit without GitHub
+Submit in GitHub
+arXiv is now an independent nonprofit!
+Learn more
+×
+Back to arXiv
+Why HTML?
+Report Issue
+Back to Abstract
+Download PDF
+Abstract
+1 Introduction
+2 Related Work
+2.1 Diffusion models
+2.2 Unified understanding and generation
+2.3 Vision-language training
+3 Method
+3.1 Overview
+3.2 Aligner network
+3.3 ThinkDiff-LVLM
+3.4 ThinkDiff-CLIP
+4 Experiments
+4.1 Implement details
+4.2 Evaluation results of ThinkDiff-LVLM
+4.3 Evaluation results of ThinkDiff-CLIP
+4.4 Ablation study
+5 Conclusion
+6 Impact Statements
+References
+A Limitation
+B Dataset details
+C More high-quality results
+C.1 ThinkDiff-LVLM
+C.2 ThinkDiff-CLIP
+D Video results of ThinkDiff-CLIP
+License: CC BY-NC-SA 4.0
+arXiv:2502.10458v1 [cs.LG] 12 Feb 2025
+I Think, Therefore I Diffuse:
+Enabling Multimodal In-Context Reasoning in Diffusion Models
+Zhenxing Mi
+Affiliation: Department of Computer Science and Engineering (CSE), The Hong Kong University of Science and Technology (HKUST).
+Kuan-Chieh Wang
+Affiliation: Snap Inc
+Guocheng Qian
+Affiliation: Snap Inc
+Hanrong Ye
+Affiliation: Department of Computer Science and Engineering (CSE), The Hong Kong University of Science and Technology (HKUST).
+Runtao Liu
+Affiliation: Department of Computer Science and Engineering (CSE), The Hong Kong University of Science and Technology (HKUST).
+Sergey Tulyakov
+Affiliation: Snap Inc
+Kfir Aberman
+Affiliation: Snap Inc
+Dan Xu
+Affiliation: Department of Computer Science and Engineering (CSE), The Hong Kong University of Science and Technology (HKUST).
+Correspondence to: danxu@cse.ust.hk
+Abstract
+This paper presents ThinkDiff, a novel alignment paradigm that empowers text-to-image diffusion models with multimodal in-context understanding and reasoning capabilities by integrating the strengths of vision-language models (VLMs). Existing multimodal diffusion finetuning methods largely focus on pixel-level reconstruction rather than in-context reasoning, and are constrained by the complexity and limited availability of reasoning-based datasets. ThinkDiff addresses these challenges by leveraging vision-language training as a proxy task, aligning VLMs with the decoder of an encoder-decoder large language model (LLM) instead of a diffusion decoder. This proxy task builds on the observation that the LLM decoder shares the same input feature space with diffusion decoders that use the corresponding LLM encoder for prompt embedding. As a result, aligning VLMs with diffusion decoders can be simplified through alignment with the LLM decoder. Without complex training and datasets, ThinkDiff effectively unleashes understanding, reasoning, and composing capabilities in diffusion models. Experiments demonstrate that ThinkDiff significantly improves accuracy from 19.2% to 46.3% on the challenging CoBSAT benchmark for multimodal in-context reasoning generation, with only 5 hours of training on 4 A100 GPUs. Additionally, ThinkDiff demonstrates exceptional performance in composing multiple images and texts into logically coherent images. Project page: https://mizhenxing.github.io/ThinkDiff.
+Figure 1:
+(a) Our ThinkDiff reasons over interleaved images (a flying monkey and a flying cat) and text prompts (monkey, cat, and zebra) to generate a logically correct and high-quality image (a flying zebra). The ground truth reasoning answer is provided as a reference for readers. (b) ThinkDiff composes images and texts into a coherent and reasonable image.
+1 Introduction
+Can diffusion models take “IQ tests”?
+Figure 1a presents an example of a visual analogy IQ test. The model is provided with images of a flying monkey and a flying cat, along with text prompts of monkey, cat, and zebra, and asked to generate the next image. A reasonable output image should be an image of a flying zebra, requiring the model’s ability to reason and recognize implicit patterns in context, such as the shared attribute of the flying action in this example.
+The concept of enabling diffusion models to think and then generate is compelling yet underexplored. Current text-to-image diffusion models (AI, 2024c; Forest, 2024a) excel at generating high-quality images by strictly following explicit prompts, while typically lacking multimodal in-context reasoning. Unlocking reasoning capabilities in them can enable them to handle more sophisticated tasks, such as interpreting complex instructions, solving visual analogy problems that require inferring implicit logic relationships, and composing multiple images and text in a logically consistent manner.
+With rapid advancements in vision-language models (VLMs) such as CLIP (Radford et al., 2021) and GPT-like models (Radford et al., 2018), we now have powerful tools for advanced multimodal understanding and reasoning. This leads us to a question: can we equip diffusion models with the reasoning capabilities of VLMs?
+Figure 2:
+(a) Reconstruction-based diffusion finetuning integrates image features using a diffusion loss, focusing on pixel-level image reconstruction without reasoning.
+(b) ThinkDiff aligns a VLM to an LLM decoder by vision-language training on image-caption datasets. In inference (dotted lines), it transfers multimodal in-context reasoning capabilities from the VLM to a diffusion decoder.
+Existing multimodal diffusion adapters (Zhang et al., 2023; Ye et al., 2023; Mou et al., 2024) primarily rely on reconstruction-based diffusion finetuning to incorporate visual conditions into text-to-image diffusion models. Figure 2a illustrates the typical training pipeline of IP-Adapter (Ye et al., 2023), where the model is finetuned to replicate input images at the pixel level. While effective for pixel-level control and high-fidelity image generation, adapting this finetuning paradigm to support in-context reasoning introduces several challenges.
+First, this multimodal finetuning primarily focuses on pixel-level reconstruction of explicit image inputs rather than performing multimodal reasoning based on input context.
+Second, the pixel-level reconstruction training does not focus on aligning vision representations with the textual feature space, limiting the model’s ability to reason effectively across modalities. Third, instead of readily available image-caption pairs, it requires multimodal reasoning datasets that pair multimodal inputs with logically consistent output images and cover different reasoning tasks. Collecting such datasets is significantly more complex than captioning images. Existing instruction-guided datasets such as the synthetic InstructPix2Pix (Brooks et al., 2023) dataset primarily focus on image editing tasks, lacking the diversity needed for reasoning-based generation tasks. Finally, finetuning diffusion models for reasoning from scratch using limited datasets constrains their performance across a broad range of reasoning tasks.
+Figure 3: Several diffusion models share a language encoder with encoder-decoder LLMs, allowing aligning with diffusion decoders through aligning with LLM decoders.
+To tackle these challenges, we propose ThinkDiff, a novel alignment paradigm to transfer multimodal in-context reasoning capabilities from VLMs to diffusion models. Instead of directly aligning VLMs with a diffusion decoder, we design a proxy task to align VLMs with a large language model (LLM) decoder by vision-language training. The foundation of this proxy task is depicted in Figure 3. Recent diffusion models (AI, 2024b; Chen et al., 2024; Forest, 2024a; AI, 2024c) have adopted the encoder of an encoder-decoder LLM (Raffel et al., 2020) as diffusion models’ prompt encoder. This shared text encoder establishes a shared input feature space for both the diffusion decoder and LLM decoder. Therefore, aligning a VLM with a diffusion decoder can be achieved by the proxy task of aligning a VLM with the LLM decoder by vision-language training.
+Figure 2b depicts the vision-language training in ThinkDiff. The input images and text prompts are processed by a VLM and an aligner network, after which they are fed into an LLM decoder. The LLM decoder generates text autoregressively, supervised by a cross-entropy loss against ground truth texts. After training, the VLM is aligned to the LLM decoder, and inherently to the diffusion decoder.
+Our method offers several advantages. First, it fully leverages the multimodal in-context understanding and reasoning capabilities of VLMs without requiring expensive training from scratch. Second, by aligning multimodal features to the input space of the LLM decoder through fine-grained text supervision, the model effectively captures rich semantic details from multimodal inputs, enabling seamless collaboration between vision and text modalities. Finally, ThinkDiff is lightweight, efficient and highly versatile. The vision-language training in it only requires readily available image-caption pairs, eliminating the need for complex reasoning-based datasets while achieving remarkable in-context reasoning capabilities.
+This paper introduces two variants of ThinkDiff, each using a different VLM. ThinkDiff-LVLM aligns generated tokens of a large vision-language model (LVLM) to diffusion models. ThinkDiff-CLIP aligns image tokens from a CLIP vision encoder (Radford et al., 2021) to diffusion models. Our contributions are summarized as follows:
+•
+We propose ThinkDiff, a novel alignment paradigm that equips diffusion models with multimodal in-context reasoning capabilities from VLMs.
+•
+ThinkDiff designs a proxy task to align VLMs into a shared feature space of both an LLM decoder and a diffusion decoder by vision-language training, fully transferring VLM’s reasoning capabilities to diffusion models with efficient training and simple datasets.
+•
+We address the poor convergence problem in ThinkDiff for robust feature alignment. After training for only 5 hours on 4 A100 GPUs, ThinkDiff improves state-of-the-art accuracy on the major visual in-context learning benchmark (Zeng et al., 2024) from 19.2% to 46.3%. It also demonstrates powerful abilities to compose multiple images and texts into logically coherent images.
+2 Related Work
+2.1 Diffusion models
+Diffusion models have become powerful tools for text-to-image generation (Ho et al., 2020; Rombach et al., 2022; Forest, 2024a). Early models, e.g. Stable Diffusion (Rombach et al., 2022), use CLIP (Radford et al., 2021) for prompt embedding, while recent works integrate large language models (LLMs) (Saharia et al., 2022; Chen et al., 2024; AI, 2024c) for complex prompts. Methods such as ControlNet (Zhang et al., 2023), T2I-Adapter (Mou et al., 2024), and IP-Adapter (Ye et al., 2023) introduce structural and image-level controls by reconstruction-based fine-tuning. Personalized generation has been enhanced by methods like DreamBooth (Ruiz et al., 2023), and other methods (Gal et al., 2023; Wang et al., 2024a; Li et al., 2024; Wang et al., 2024c; Qian et al., 2024; Wang et al., 2024d), some of which use interleaved image-text inputs (Pan et al., 2023; Berman & Peysakhovich, 2024). However, these methods focus on reconstruction fidelity rather than in-context reasoning. In contrast, our method equips diffusion models with the multimodal in-context reasoning capabilities of VLMs.
+2.2 Unified understanding and generation
+Recent work on large language models (LLMs) and diffusion transformers (Peebles & Xie, 2023; Forest, 2024a) has inspired unified models for multimodal understanding and generation. These models either finetune LLMs to generate image tokens, which are then decoded into images via diffusion decoders (Ge et al., 2024; Pan et al., 2023; Sun et al., 2023; Koh et al., 2024; Wu et al., 2023; Ye et al., 2024), or integrate text, image, and noise tokens within a transformer architecture (Xiao et al., 2024; Shi et al., 2024). They are typically trained end-to-end with diffusion losses or align output image tokens with CLIP text features using cosine similarity losses (Wu et al., 2023; Ye et al., 2024; Tong et al., 2024). While some methods exhibit preliminary reasoning capabilities, these capabilities remain constrained by the limits of diffusion training paradigms, the availability of reasoning datasets, and the representational limits of CLIP embeddings. In contrast, our method leverages vision-language training to transfer advanced multimodal reasoning capabilities in VLMs to diffusion models.
+2.3 Vision-language training
+Vision-language training has proven effective in developing powerful multimodal models. CLIP-like models (Radford et al., 2021; Fang et al., 2023) use contrastive learning to align image and text embeddings. Recent large vision-language models (LVLMs)(Li et al., 2023; Liu et al., 2023; Zhu et al., 2023; AI, 2024a; Wang et al., 2024b) align CLIP visual features with advanced large language models (LLMs)(Brown et al., 2020; Achiam et al., 2024; AI, 2024a; Yang et al., 2024a) by fine-grained text prediction. This vision-language training enables robust multimodal feature alignment, developing multimodal understanding and reasoning by leveraging powerful LLMs. Inspired by these advancements, our method employs vision-language training as a proxy task to bridge VLMs with diffusion models, inheriting their advanced multimodal reasoning capabilities.
+Figure 4: (a) In ThinkDiff-LVLM training, the LVLM processes an image and a text to generate text tokens and token features, with some token features randomly masked. Unmasked token features are passed to a trainable aligner network and an LLM decoder, predicting masked text tokens supervised by cross-entropy loss. In inference, the LLM decoder is replaced by a diffusion decoder, enabling in-context reasoning image generation from interleaved images and texts. (b) In ThinkDiff-CLIP training, a CLIP vision model extracts image token features which are then mapped by a trainable aligner network. A part of the image caption is encoded by the LLM encoder and concatenated with image tokens. These combined tokens are passed to the LLM decoder to predict the next part of the caption supervised by cross-entropy loss. In inference, the LLM decoder is replaced by a diffusion encoder, allowing coherent image generation based on multimodal context.
+3 Method
+3.1 Overview
+ThinkDiff employs VLMs to enable diffusion decoders to perform multimodal in-context reasoning. This is achieved by an aligner network that bridges a VLM and a diffusion decoder. As described in Section 1, ThinkDiff simplifies the alignment process by introducing a proxy task that aligns the VLM with an LLM decoder using text supervision. This task is based on the shared input feature space between the LLM decoder and diffusion decoder. Figure 2b and Figure 4 illustrate the overall network structure and two model variants, respectively. The multimodal input comprises a set of images {Ii}\{I_{i}\} and text tokens {Ti}\{T_{i}\}. The aligner network processes its input token features {xi}\{x_{i}\} into its output token features {xi′}\{x_{i}^{\prime}\}. In training, ThinkDiff generates text tokens {yi′}\{y_{i}^{\prime}\}, supervised by ground truth text tokens {yi}\{y_{i}\}. In inference, it generates an image I′I^{\prime}.
+Module Overview. ThinkDiff comprises three submodules: a source VLM (ℳVLM\mathcal{M}_{\text{VLM}}), an aligner network (ℳAN\mathcal{M}_{\text{AN}}), and a decoder. The decoder is a LLM decoder (ℳLLMD\mathcal{M}_{\text{LLMD}}) in training and a diffusion decoder (ℳDiffD\mathcal{M}_{\text{DiffD}}) in inference.
+Source VLM. The source VLM generates multimodal token features {xi}\{x_{i}\}, capturing the reasoning and understanding derived from multimodal inputs and transferring this information to diffusion decoders. The generation is expressed as: {xi}=ℳVLM​({Ii},{Ti})\{x_{i}\}=\mathcal{M}_{\text{VLM}}(\{I_{i}\},\{T_{i}\}). This paper introduces two variants of ThinkDiff, each utilizing a different VLM. ThinkDiff-LVLM uses a large vision-language model (LVLM) to deliver advanced multimodal reasoning capabilities while ThinkDiff-CLIP leverages the semantically rich image embeddings provided by a CLIP vision encoder for image understanding. Detailed descriptions of these variants can be found in Sections 3.3 and 3.4.
+Aligner network. The aligner network bridges the source VLM with the LLM and diffusion decoder. It transforms token features {xi}\{x_{i}\}, which encapsulate rich reasoning information, into {xi′}\{x_{i}^{\prime}\}, making them interpretable by the LLM and diffusion decoder. This transformation is represented as: {xi′}=ℳAN​({xi})\{x_{i}^{\prime}\}=\mathcal{M}_{\text{AN}}(\{x_{i}\}).
+Decoder. The decoder operates differently during training and inference. The LLM decoder (ℳLLMD\mathcal{M}_{\text{LLMD}}) is central to ThinkDiff’s vision-language training. It is derived from an encoder-decoder LLM. In this LLM, the LLM encoder encodes token features and the LLM decoder generates text autoregressively from these token features. In ThinkDiff training, the VLM token features {xi}\{x_{i}\} are mapped to {xi′}\{x_{i}^{\prime}\} by the aligner network. The LLM decoder then treats {xi′}\{x_{i}^{\prime}\} as if they were outputs from the LLM encoder and autoregressively decodes them into text {yi′}\{y_{i}^{\prime}\}. This process is expressed as: {yi′}=ℳLLMD​({xi′})\{y_{i}^{\prime}\}=\mathcal{M}_{\text{LLMD}}(\{x_{i}^{\prime}\}). By this training, VLM token features are aligned with the decoder’s input space, transferring reasoning capabilities from the VLM to ℳLLMD\mathcal{M}_{\text{LLMD}} in training and to ℳDiffD\mathcal{M}_{\text{DiffD}} in inference.
+In inference, the LLM decoder is replaced by a diffusion decoder (ℳDiffD\mathcal{M}_{\text{DiffD}}), which can interpret VLM’s outputs and leverage the VLM’s multimodal reasoning abilities for image generation. ThinkDiff can handle multiple images, texts, or interleaved sequences of images and texts during inference, thanks to their shared feature space. The generated image I′I^{\prime} is given by I′=ℳDiffD​({xi′})I^{\prime}=\mathcal{M}_{\text{DiffD}}(\{x_{i}^{\prime}\}).
+Loss. We employ a cross-entropy loss between the LLM decoder’s generated tokens {yi′}\{y_{i}^{\prime}\} and the ground truth text tokens {yi}\{y_{i}\} in training. Let NN be the length of {yi′}\{y_{i}^{\prime}\}, the loss is defined as: Ltext=−1N∑i=1Nlogp(yi′=yi)L_{\text{text}}=-\frac{1}{N}\sum_{i=1}^{N}\log{p(y_{i}^{\prime}=y_{i})}.
+In the following sections, we detail the design of the aligner network and two variants of ThinkDiff.
+3.2 Aligner network
+The aligner network ℳAN\mathcal{M}_{\text{AN}} is a lightweight module comprising two linear layers (ℒLinear\mathcal{L}_{\text{Linear}}), a GELU activation (ℒGELU\mathcal{L}_{\text{GELU}}) and an RMSNorm layer (Zhang & Sennrich, 2019) (ℒNorm\mathcal{L}_{\text{Norm}}). Given the VLM’s output {xi}\{x_{i}\}, the output {xi′}\{x_{i}^{\prime}\} of ℳAN\mathcal{M}_{\text{AN}} is:
+{xi′}=ℒNorm​(ℒLinear​(ℒGELU​(ℒLinear​({xi}))))\{x_{i}^{\prime}\}=\mathcal{L}_{\text{Norm}}(\mathcal{L}_{\text{Linear}}(\mathcal{L}_{\text{GELU}}(\mathcal{L}_{\text{Linear}}(\{x_{i}\}))))
+(1)
+In training, only ℳAN\mathcal{M}_{\text{AN}} is updated. Despite its simplicity, ℳAN\mathcal{M}_{\text{AN}} can effectively aligns feature spaces of the powerful VLM and the LLM decoder in the training.
+Stable training. Our experiments revealed that without a carefully initialized RMSNorm layer, ThinkDiff encounters convergence issues due to a scale mismatch between the VLM output space and the LLM decoder input space. To address this, we incorporate an RMSNorm (Zhang & Sennrich, 2019) layer into ℳAN\mathcal{M}_{\text{AN}}, initialized with parameters from the LLM encoder’s final RMSNorm layer. Since the LLM encoder output space aligns naturally with the LLM decoder input space, this initialization ensures consistent scale alignment at the start of training, significantly improving training stability and convergence.
+3.3 ThinkDiff-LVLM
+ThinkDiff-LVLM incorporates a decoder-only large vision-language model (LVLM) that excels at advanced in-context reasoning tasks, as its VLM. It aligns the deep features of the LVLM’s generated tokens to both ℳLLMD\mathcal{M}_{\text{LLMD}} and ℳDiffD\mathcal{M}_{\text{DiffD}}.
+Training. The training framework is illustrated in Figure 4a. The LVLM autoregressively generates text tokens {yi}\{y_{i}\} from an input image II and text prompt TT. The corresponding token features {xi}\{x_{i}\} are extracted from the LVLM’s final RMSNorm layer. These features {xi}\{x_{i}\} are then passed to ℳAN\mathcal{M}_{\text{AN}} and ℳLLMD\mathcal{M}_{\text{LLMD}}, where they are decoded into text tokens {yi′}\{y_{i}^{\prime}\}, supervised by LVLM’s generated tokens {yi}\{y_{i}\}. This setup is self-supervised, as both the token features {xi}\{x_{i}\} and the supervision {yi}\{y_{i}\} are all generated by the LVLM itself. This enables the aligner network to accurately transfer information from the LVLM to ℳLLMD\mathcal{M}_{\text{LLMD}} and ℳDiffD\mathcal{M}_{\text{DiffD}}.
+However, in this setup, token features {xi}\{x_{i}\} have a one-to-one correspondence with the supervision text tokens {yi}\{y_{i}\}. This may cause the aligner to learn a trivial mapping between {xi}\{x_{i}\} and {yi}\{y_{i}\} without truly aligning features. We refer to this issue as “shortcut mapping”.
+Random masked training. To address the “shortcut mapping” issue, we introduce a random masked training strategy. In this strategy, text tokens {yi}\{y_{i}\} and features {xi}\{x_{i}\} are randomly split into two parts: {yi1}\{y_{i}^{1}\}, {yi2}\{y_{i}^{2}\} and {xi1}\{x_{i}^{1}\}, {xi2}\{x_{i}^{2}\}, where {yi1}\{y_{i}^{1}\} correspond to {xi1}\{x_{i}^{1}\} and {yi2}\{y_{i}^{2}\} correspond to {xi2}\{x_{i}^{2}\}. Only the first part {xi1}\{x_{i}^{1}\} is passed to the aligner and LLM decoder, generating text tokens {yi′}\{y_{i}^{\prime}\} supervised by the second part of tokens {yi2}\{y_{i}^{2}\}. This breaks the one-to-one correspondence, encouraging a more robust feature alignment. The generated tokens {yi′}\{y_{i}^{\prime}\} are computed as:
+{yi′}=ℳLLMD​(ℳAN​(fmask​(ℳLVLMG​(I,T)))),\{y_{i}^{\prime}\}=\mathcal{M}_{\text{LLMD}}(\mathcal{M}_{\text{AN}}(f_{\text{mask}}(\mathcal{M}_{\text{LVLMG}}(I,T)))),
+(2)
+where fm​a​s​kf_{mask} is the random masking and ℳLVLMG\mathcal{M}_{\text{LVLMG}} is the LVLM’s generation process. The cross-entropy loss is: LLVLM=−1N∑i=1Nlogp(yi′=yi2)L_{\text{LVLM}}=-\frac{1}{N}\sum_{i=1}^{N}\log{p(y_{i}^{\prime}=y_{i}^{2})}.
+Why use LVLM’s generated tokens. Some diffusion models (Liu et al., 2024; Xie et al., 2024) incorporate decoder-only LLMs for prompt encoding but actually treat them as encoders by using the deep features of input tokens. In contrast, ThinkDiff-LVLM uses the deep features of the generated tokens from the LVLM decoder as input to the aligner. This design is motivated by the insight that, in autoregressive models, reasoning is embedded in the generation process. Tokens are generated sequentially, conditioned on both the input context and the prior generated tokens. As a result, the full sequence of generated tokens captures the model’s logical reasoning about the input context. By aligning these generated token features with diffusion models, ThinkDiff-LVLM ensures that the diffusion models inherit the LVLM’s advanced multimodal reasoning capabilities.
+Inference for in-context reasoning. In inference, as shown in Figure 4a, the LLM decoder is replaced by a diffusion decoder for image generation.
+As shown in Figure 1a and 5, ThinkDiff-LVLM effectively leverages the LVLM’s multimodal in-context reasoning capability, using the context of interleaved images {Ii}\{I_{i}\} and texts {Ti}\{T_{i}\} to generate high-quality, logically coherent images that go beyond simply reconstructing the input content. The generated image I′I^{\prime} is:
+I′=ℳDiffD​(ℳAN​(ℳLVLMG​({Ii},{Ti})))I^{\prime}=\mathcal{M}_{\text{DiffD}}(\mathcal{M}_{\text{AN}}(\mathcal{M}_{\text{LVLMG}}(\{I_{i}\},\{T_{i}\})))
+(3)
+Figure 5: 2-shot evaluation results on CoBSAT. The input structure is similar to Figure 1a. Given multimodal inputs, ThinkDiff-LVLM accurately captures both implicit attributes (e.g., wicker material) and explicit attributes (e.g. car), and generates a logically correct image (wicker car). In contrast, methods such as SEED-LLaMA (Ge et al., 2024), Emu (Sun et al., 2023) and GILL (Koh et al., 2024) produce inaccurate and lower-quality images. The ground truth implicit attribute is highlighted in red for readers’ reference. See more results in Appendix Figure 9 and 10.
+Table 1: 2-shot CoBSAT accuracy of ThinkDiff-LVLM. It achieves SoTA accuracy on 9 of 10 tasks by large margins, increasing accuracy by more than 20% on Action-I, Color-II, Action-II tasks which are particularly hard for other methods.
+Color-I
+Background-I
+Style-I
+Action-I
+Texture-I
+Color-II
+Background-II
+Style-II
+Action-II
+Texture-II
+SEED-LLaMA
+0.680
+0.348
+0.203
+0.182
+0.196
+0.287
+0.467
+0.297
+0.261
+0.163
+Emu
+0.065
+0.051
+0.057
+0.052
+0.078
+0.062
+0.109
+0.081
+0.092
+0.074
+GILL
+0.171
+0.054
+0.069
+0.063
+0.074
+0.010
+0.043
+0.024
+0.022
+0.040
+ThinkDiff-LVLM
+0.622
+0.349
+0.237
+0.459
+0.290
+0.511
+0.534
+0.340
+0.534
+0.292
+3.4 ThinkDiff-CLIP
+ThinkDiff-CLIP employs the vision encoder of a CLIP vision-language model (Radford et al., 2021) pretrained on contrastive vision-language tasks, as its VLM. This encoder produces semantically rich image features, enabling aligned diffusion decoders to generate images based on the semantic understanding of input images.
+Training.
+Figure 4b illustrates the training framework. The model is trained to predict partial captions for an input image. The CLIP vision encoder encodes the input image II into image tokens {xi}\{x_{i}\}, which are downsampled via 2D pooling to reduce token count. The aligner network then maps {xi}\{x_{i}\} to {xi′}\{x_{i}^{\prime}\}. Meanwhile, the image caption TT is randomly split into two parts: T1T_{1} and T2T_{2}. The first part, T1T_{1}, is encoded into text token features {ti}\{t_{i}\} by the LLM encoder. The aligned image tokens {xi′}\{x_{i}^{\prime}\} are concatenated with {ti}\{t_{i}\}, and fed to the LLM decoder, which autoregressively predicts text {yi′}\{y_{i}^{\prime}\} supervised by the second caption part T2T_{2} (tokens {yi2}\{y_{i}^{2}\}).
+The text generation process is formulated as:
+{yi′}=ℳLLMD​(fcat​(ℳAN​(ℳCLIP​(I)),ℳLLME​(T1))),\{y_{i}^{\prime}\}=\mathcal{M}_{\text{LLMD}}(f_{\text{cat}}(\mathcal{M}_{\text{AN}}(\mathcal{M}_{\text{CLIP}}(I)),\mathcal{M}_{\text{LLME}}(T_{1}))),
+(4)
+where fcatf_{\text{cat}} denotes concatenation, and ℳLLME\mathcal{M}_{\text{LLME}} is the LLM encoder. The cross-entropy loss is: LCLIP=−1N∑i=1Nlogp(yi′=yi2)L_{\text{CLIP}}=-\frac{1}{N}\sum_{i=1}^{N}\log{p(y_{i}^{\prime}=y_{i}^{2})}. After training, the aligned image tokens {xi′}\{x_{i}^{\prime}\} capture semantic details of the input image and can be interpreted by both ℳLLMD\mathcal{M}_{\text{LLMD}} and ℳDiffD\mathcal{M}_{\text{DiffD}}.
+Inference. In inference, as shown in Figure 4b, the LLM decoder is replaced by a diffusion decoder for image generation. As shown in Figure 1b, 6, 8, and 13, with an image as input, ThinkDiff-CLIP preserves semantic details of this image in the generated image. With multiple input images and text prompts, it seamlessly combines them into a semantically coherent image, as both image and text features are well-aligned within a shared feature space. These results highlight ThinkDiff-CLIP’s ability to understand and compose multimodal context. In contrast, reconstruction-based diffusion finetuning methods like FLUX Ultra (Forest, 2024a), often struggle to simultaneously adhere to image and text prompts. The generation of ThinkDiff-CLIP is:
+I′=ℳDiffD​(fcat​(ℳAN​(ℳCLIP​({Ii})),ℳLLME​({Ti})))I^{\prime}=\mathcal{M}_{\text{DiffD}}(f_{\text{cat}}(\mathcal{M}_{\text{AN}}(\mathcal{M}_{\text{CLIP}}(\{I_{i}\})),\mathcal{M}_{\text{LLME}}(\{T_{i}\})))
+(5)
+Figure 6: Generation results for single image (I) and single image with text prompt (I + T) inputs. Our method effectively integrates semantic details of both image and text modalities to produce coherent images. FLUX excels at replicating the input image but struggles to maintain consistency with additional text prompts. See more results in Figure 11.
+4 Experiments
+4.1 Implement details
+Base models. We use publicly available FLUX.1-dev (Forest, 2024a) as the diffusion decoder as it employs T5 (Raffel et al., 2020), an LLM, as its prompt encoder. We use the corresponding T5 decoder as ℳLLMD\mathcal{M}_{\text{LLMD}}. ThinkDiff-LVLM uses Qwen2-VL (Wang et al., 2024b) as the VLM, which excels at vision-language reasoning on interleaved images and texts. ThinkDiff-CLIP employs the vision encoder from the ViT-G/14 model of EVA-CLIP (Fang et al., 2023).
+Training and evaluation resources. We use public image-caption datasets for training. ThinkDiff-LVLM is trained for 25,000 steps on 4 A100 GPUs for 5 hours, with a total batch size of 96. ThinkDiff-CLIP is trained for 100,000 steps on 4 A100 GPUs by one day, with a total batch size of 168. See Appendix B for detailed dataset settings. The multimodal in-context reasoning capabilities of ThinkDiff-LVLM are evaluated on the challenging CoBSAT benchmark (Zeng et al., 2024) and measured by prediction accuracy. More details are in its paper.
+We assess ThinkDiff-CLIP’s reasoning and composition abilities on various prompts and images from (Ruiz et al., 2023; Peng et al., 2024; Ye et al., 2023).
+Table 2: 4-shot CoBSAT accuracy of ThinkDiff-LVLM shows a 27% average improvement over other methods and a 4.7% increase over its 2-shot results, highlighting its ability to handle complex in-context reasoning. In contrast, SEED-LLaMA (Ge et al., 2024), Emu (Sun et al., 2023), and GILL (Koh et al., 2024) exhibit reduced performance in 4-shot evaluations, indicating their struggle with increased input complexity. Improvement ratios over SoTA are also provided.
+Color-I
+Background-I
+Style-I
+Action-I
+Texture-I
+Color-II
+Background-II
+Style-II
+Action-II
+Texture-II
+SEED-LLaMA
+0.482
+0.211
+0.141
+0.053
+0.122
+0.252
+0.076
+0.268
+0.207
+0.105
+Emu
+0.063
+0.018
+0.045
+0.048
+0.097
+0.037
+0.122
+0.109
+0.077
+0.088
+GILL
+0.106
+0.044
+0.041
+0.073
+0.087
+0.022
+0.059
+0.044
+0.032
+0.067
+Ours
+0.638
+0.362
+0.254
+0.434
+0.317
+0.610
+0.590
+0.432
+0.664
+0.332
+Improvement (Δ%\Delta\%)
+32.4%
+71.6%
+80.1%
+718.9%
+159.8%
+142.1%
+676.3%
+61.2%
+220.8%
+216.2%
+Figure 7: Training losses (log scale) of ThinkDiff-LVLM comparing different RMSNorm designs. Disabling RMSNorm (w/o RMSNorm) or using the default RMSNorm initialization (RMSNorm w/ Default init.) results in significantly unstable training.
+Table 3: 2-shot results on CoBSAT ablating models with and without masking, and using deep features of input tokens.
+Color-I
+Background-I
+Style-I
+Action-I
+Texture-I
+Color-II
+Background-II
+Style-II
+Action-II
+Texture-II
+Ours using input tokens
+0.024
+0.004
+0.03
+0.011
+0.032
+0.007
+0.008
+0.012
+0.019
+0.011
+Ours w/o masked training
+0.548
+0.215
+0.105
+0.256
+0.187
+0.510
+0.338
+0.156
+0.325
+0.228
+Ours
+0.622
+0.349
+0.237
+0.459
+0.290
+0.511
+0.534
+0.340
+0.534
+0.292
+Table 4: Training resources and 4-shot accuracy. ThinkDiff-LVLM drastically reduces GPU usage and training time and improves accuracy from 0.192, 0.07, and 0.058 to 0.463.
+GPU No.
+Time / h
+Average Acc.
+SEED-LLaMA
+64 A100
+216
+0.192
+Emu
+128 A100
+48
+0.070
+GILL
+2 A6000
+48
+0.058
+ThinkDiff-LVLM
+4 A100
+5
+0.463
+Baselines. We compare ThinkDiff-LVLM with SEED-LLaMA (Ge et al., 2024), Emu (Sun et al., 2023) and GILL (Koh et al., 2024) that can generate images based on image and text inputs. SEED-LLaMA is the previous state-of-the-art (SoTA) model on the CoBSAT benchmark. We compare ThinkDiff-CLIP with FLUX1.1-pro-Ultra API (Forest, 2024b), which supports image generation from image and text inputs. FLUX1.1-pro-Ultra is possibly finetuned by diffusion training and image reconstruction supervision, which differs fundamentally from our method.
+4.2 Evaluation results of ThinkDiff-LVLM
+We evaluate ThinkDiff-LVLM on the 10 multimodal in-context reasoning generation tasks in the CoBSAT, in both 2-shot and 4-shot settings. In each setting, 2 or 4 input images and corresponding texts are provided as input, with an additional instruction prompt to make the model generate the next image that contains the correct object and attribute, based on in-context reasoning, (see Appendix Section B). Tables 1 and 2 report the accuracy for 2-shot and 4-shot evaluations, respectively. Results of SEED-LLaMA (Ge et al., 2024), Emu (Sun et al., 2023) and GILL (Koh et al., 2024) are token from the CoBSAT (Zeng et al., 2024) paper.
+As shown in Table 1 for 2-shot evaluation, ThinkDiff-LVLM achieves SoTA performance on 9 out of 10 tasks, outperforming other methods by a large margin. Baselines like Emu and GILL perform poorly on most tasks with accuracy below 10%, reflecting the difficulty of these tasks. While SEED-LLaMA performs well on task Color-I, it underperforms ThinkDiff-LVLM on other tasks. Notably, ThinkDiff-LVLM exceeds the previous SoTA by over 20% in accuracy on Action-I, Color-II, and Action-II tasks, showcasing its superior in-context reasoning generation capabilities.
+More importantly, in the more complex 4-shot evaluation (Table 2), ThinkDiff-LVLM further demonstrates its superior performance, outperforming all methods across every task, with an average accuracy improvement of 27%. Notably, it also shows a consistent 4.7% accuracy increase over its 2-shot performance, highlighting its ability to effectively leverage additional complex information. In contrast, the accuracy of baselines drops significantly with 4-shot inputs, indicating their difficulties with the increased complexity of multimodal inputs. This underscores that ThinkDiff-LVLM not only excels in advanced in-context reasoning but also adapts more effectively to complex multimodal inputs. Figures 5, 9, and 10 present the qualitative comparison, where ThinkDiff-LVLM generates both correct and significantly higher-quality images compared to other methods.
+4.3 Evaluation results of ThinkDiff-CLIP
+We evaluate ThinkDiff-CLIP on various test cases to demonstrate its ability to semantically understand images and enable coherent composing of image and text modalities.
+Single image + text prompt.
+Figure 6 and Appendix Figure 11 show results with a single image as input. FLUX Ultra (Forest, 2024b), possibly finetuned by reconstruction-based diffusion training, performs well in “copy-pasting” the input image (FLUX Ultra + I), but struggles to maintain coherence when an additional text prompt is included (FLUX Ultra + I + T). In contrast, ThinkDiff-CLIP excels at understanding the semantic details of the input image and effectively integrates both image and text to generate logically coherent outputs (Ours + I and Ours + I + T).
+Multiple images + text prompt. ThinkDiff-CLIP is flexible and can handle multiple images and text prompts. As shown in Figure 8 and Appendix Figure 13, it can combine semantic details from two images in a reasonable and coherent manner. Figure 13 further demonstrates that with an additional text prompt (Ours + 2I + T), ThinkDiff-CLIP effectively incorporates the prompt into the generation.
+These multimodal generation results highlight the advantage of our vision-language training, which aligns multimodal features into a shared space, enabling flexible handling of complex multimodal understanding and composing tasks.
+Video generation. ThinkDiff-CLIP is agnostic to diffusion decoders, and is versatile for integrating models like CogVideoX-5B (Yang et al., 2024b), a text-to-video diffusion model. As shown in Appendix Figure 14, a background image is fed to the vision encoder and aligner network, along with a text prompt, and then to CogVideoX decoder. The model generates a coherent video by seamlessly integrating images and text. This shows ThinkDiff-CLIP’s flexibility and broad applicability for multimodal generation tasks.
+Figure 8: Results of ThinkDiff-CLIP composing two images. It creatively merge semantic details of both images. See more results in Appendix Figure 12.
+4.4 Ablation study
+RMSNorm in the aligner network.
+As discussed in Section 3.2, the RMSNorm layer and its initialization are critical for training convergence. Figure 7 compares training losses of three setups: without a RMSNorm layer, with default initialization, and with our final design. Without a RMSNorm layer or using default initialization, the training loss fails to converge while with our design, the loss converges to a reasonable value, leading to strong evaluation performance. This comparison validates the effectiveness of our design.
+Random masked training strategy. As discussed in Section 3.3, we introduce a masked training strategy to address the “shortcut mapping” problem in ThinkDiff-LVLM training. In Table 3, we compare the 2-shot accuracy on CoBSAT benchmark for models trained with and without this strategy. Without the random masked training, ThinkDiff-LVLM converges quickly but achieves inferior evaluation accuracy, indicating incomplete feature space alignment. In contrast, with the random masked training, the model achieves SoTA accuracy on the evaluation tasks. This validates the critical role of the random masked training for proper feature alignment in ThinkDiff-LVLM.
+Using generated tokens of LVLM. As discussed in Section 3.3, ThinkDiff-LVLM uses deep features of generated tokens from the LVLM to effectively transfer reasoning information to diffusion decoders. In this study, we train a model using the deep features of input tokens of LVLM for alignment, with these features extracted from the final normalization layer of the LVLM. As shown in Table 3, using input token features for alignment leads to a significant performance drop, underscoring the critical role of generated tokens in successfully transferring reasoning capabilities.
+Training time and GPU usage. Table 4 summarizes the training time, GPU requirements, and 4-shot average accuracy on CoBSAT for different methods. Our method drastically reduces GPU usage from 128 A100 GPUs to just 4 and cuts training time from 216 hours to only 5 hours. Meanwhile, it achieves a significant improvement in average accuracy, increasing from 0.192, 0.070, and 0.058 to an impressive 0.463. These results highlight the efficiency and effectiveness of our novel alignment paradigm.
+5 Conclusion
+We introduced ThinkDiff, a novel alignment paradigm equipping diffusion models with multimodal in-context reasoning of VLMs by vision-language training. ThinkDiff sets a new SoTA on the CoBSAT benchmark and excels in various reasoning tasks. Future work will address its limitations (Appendix A), and extend its capabilities to modalities like audio and video to develop any-to-any foundation models.
+6 Impact Statements
+This paper proposed ThinkDiff, a novel alignment method that enhances text-to-image diffusion models by integrating multimodal in-context reasoning capabilities from vision-language models. By simplifying the alignment process between the VLM and diffusion decoder, ThinkDiff democratizes complex multimodal reasoning generation tasks and make them more accessible and efficient to train. ThinkDiff has potential applications across different fields, such as education, design, and creative industries. However, similar to other text-to-image diffusion models and large vision-language models, ThinkDiff could be potentially misused for generating misleading and harmful content. To mitigate these problems, it is essential to deploy the model responsibly and implement robust safeguards to prevent misuse.
+References
+Achiam et al. (2024)
+Achiam, J., Adler, S., and et. al., S. A.
+Gpt-4 technical report.
+arXiv preprint arXiv:2303.08774, 2024.
+AI (2024a)
+AI, M.
+Llama 3: Vision and edge ai for mobile devices.
+https://ai.meta.com/blog/llama-3-2-connect-2024-vision\ -edge-mobile-devices/, 2024a.
+AI (2024b)
+AI, S.
+Deepfloyd if: Text-to-image model.
+https://stability.ai/news/deepfloyd-if-text-to-image-model, 2024b.
+AI (2024c)
+AI, S.
+Stable diffusion 3.5.
+https://github.com/Stability-AI/sd3.5, 2024c.
+GitHub repository.
+Berman & Peysakhovich (2024)
+Berman, W. and Peysakhovich, A.
+Mumu: Bootstrapping multimodal image generation from text-to-image data.
+arXiv preprint arXiv:2406.18790, 2024.
+Brooks et al. (2023)
+Brooks, T., Holynski, A., and Efros, A. A.
+Instructpix2pix: Learning to follow image editing instructions.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition, pp. 18392–18402, 2023.
+Brown et al. (2020)
+Brown, T. B., Mann, B., Ryder, N., Subbiah, M., Kaplan, J. D., Dhariwal, P., Neelakantan, A., Shyam, P., Sastry, G., Askell, A., et al.
+Language models are few-shot learners.
+NeurIPS, 2020.
+Changpinyo et al. (2021)
+Changpinyo, S., Sharma, P., Ding, N., and Soricut, R.
+Conceptual 12m: Pushing web-scale image-text pre-training to recognize long-tail visual concepts.
+In CVPR, pp. 3558–3568, 2021.
+Chen et al. (2024)
+Chen, J., Jincheng, Y., Chongjian, G., Yao, L., Xie, E., Wang, Z., Kwok, J., Luo, P., Lu, H., and Li, Z.
+Pixart-α\alpha: Fast training of diffusion transformer for photorealistic text-to-image synthesis.
+In ICLR, 2024.
+Fang et al. (2023)
+Fang, Y., Wang, W., Xie, B., Sun, Q., Wu, L., Wang, X., Huang, T., Wang, X., and Cao, Y.
+Eva: Exploring the limits of masked visual representation learning at scale.
+In CVPR, pp. 19358–19369, 2023.
+Forest (2024a)
+Forest, B.
+Flux.
+https://github.com/black-forest-labs/flux, 2024a.
+GitHub repository.
+Forest (2024b)
+Forest, B.
+Flux ultra.
+https://blackforestlabs.ai/ultra-home, 2024b.
+Gal et al. (2023)
+Gal, R., Alaluf, Y., Atzmon, Y., Patashnik, O., Bermano, A. H., Chechik, G., and Cohen-or, D.
+An image is worth one word: Personalizing text-to-image generation using textual inversion.
+In ICLR, 2023.
+Ge et al. (2024)
+Ge, Y., Zhao, S., Zeng, Z., Ge, Y., Li, C., Wang, X., and Shan, Y.
+Making llama see and draw with seed tokenizer.
+In ICLR, 2024.
+Ho et al. (2020)
+Ho, J., Jain, A., and Abbeel, P.
+Denoising diffusion probabilistic models.
+NeurIPS, 33:6840–6851, 2020.
+Koh et al. (2024)
+Koh, J. Y., Fried, D., and Salakhutdinov, R. R.
+Generating images with multimodal language models.
+NeurIPS, 36, 2024.
+Kwon et al. (2023)
+Kwon, W., Li, Z., Zhuang, S., Sheng, Y., Zheng, L., Yu, C. H., Gonzalez, J., Zhang, H., and Stoica, I.
+Efficient memory management for large language model serving with pagedattention.
+In SOSP, pp. 611–626, 2023.
+Li et al. (2023)
+Li, J., Li, D., Savarese, S., and Hoi, S.
+Blip-2: Bootstrapping language-image pre-training with frozen image encoders and large language models.
+In ICML, pp. 19730–19742. PMLR, 2023.
+Li et al. (2024)
+Li, Z., Cao, M., Wang, X., Qi, Z., Cheng, M.-M., and Shan, Y.
+Photomaker: Customizing realistic human photos via stacked id embedding.
+In CVPR, pp. 8640–8650, 2024.
+Liu et al. (2024)
+Liu, B., Akhgari, E., Visheratin, A., Kamko, A., Xu, L., Shrirao, S., Souza, J., Doshi, S., and Li, D.
+Playground v3: Improving text-to-image alignment with deep-fusion large language models.
+arXiv preprint arXiv:2409.10695, 2024.
+Liu et al. (2023)
+Liu, H., Li, C., Wu, Q., and Lee, Y. J.
+Visual instruction tuning.
+In NeurIPS, 2023.
+Mou et al. (2024)
+Mou, C., Wang, X., Xie, L., Wu, Y., Zhang, J., Qi, Z., and Shan, Y.
+T2i-adapter: Learning adapters to dig out more controllable ability for text-to-image diffusion models.
+In AAAI, volume 38, pp. 4296–4304, 2024.
+Ordonez et al. (2011)
+Ordonez, V., Kulkarni, G., and Berg, T.
+Im2text: Describing images using 1 million captioned photographs.
+NeurIPS, 24, 2011.
+Pan et al. (2023)
+Pan, X., Dong, L., Huang, S., Peng, Z., Chen, W., and Wei, F.
+Kosmos-g: Generating images in context with multimodal large language models.
+arXiv preprint arXiv:2310.02992, 2023.
+Peebles & Xie (2023)
+Peebles, W. and Xie, S.
+Scalable diffusion models with transformers.
+In ICCV, pp. 4195–4205, 2023.
+Peng et al. (2024)
+Peng, Y., Cui, Y., Tang, H., Qi, Z., Dong, R., Bai, J., Han, C., Ge, Z., Zhang, X., and Xia, S.-T.
+Dreambench++: A human-aligned benchmark for personalized image generation.
+arXiv preprint arXiv:2406.16855, 2024.
+Qian et al. (2024)
+Qian, G., Wang, K.-C., Patashnik, O., Heravi, N., Ostashev, D., Tulyakov, S., Cohen-Or, D., and Aberman, K.
+Omni-id: Holistic identity representation designed for generative tasks.
+arXiv preprint, 2024.
+Radford et al. (2018)
+Radford, A., Narasimhan, K., Salimans, T., and Sutskever, I.
+Improving language understanding by generative pre-training.
+OpenAI, 2018.
+URL https://openai.com/research/language-unsupervised.
+Radford et al. (2021)
+Radford, A., Kim, J. W., Hallacy, C., Ramesh, et al.
+Learning transferable visual models from natural language supervision.
+In International conference on machine learning, pp. 8748–8763. PMLR, 2021.
+Raffel et al. (2020)
+Raffel, C., Shazeer, N., Roberts, A., Lee, K., Narang, S., Matena, M., Zhou, Y., Li, W., and Liu, P. J.
+Exploring the limits of transfer learning with a unified text-to-text transformer.
+Journal of machine learning research, 21(140):1–67, 2020.
+Rombach et al. (2022)
+Rombach, R., Blattmann, A., Lorenz, D., Esser, P., and Ommer, B.
+High-resolution image synthesis with latent diffusion models.
+In CVPR, pp. 10684–10695, 2022.
+Ruiz et al. (2023)
+Ruiz, N., Li, Y., Jampani, V., Pritch, Y., Rubinstein, M., and Aberman, K.
+Dreambooth: Fine tuning text-to-image diffusion models for subject-driven generation.
+In Proceedings of the IEEE/CVF conference on computer vision and pattern recognition, pp. 22500–22510, 2023.
+Saharia et al. (2022)
+Saharia, C., Chan, W., Saxena, S., Li, L., Whang, J., Denton, E. L., Ghasemipour, K., Gontijo Lopes, R., Karagol Ayan, B., Salimans, T., et al.
+Photorealistic text-to-image diffusion models with deep language understanding.
+Advances in neural information processing systems, 35:36479–36494, 2022.
+Sharma et al. (2018)
+Sharma, P., Ding, N., Goodman, S., and Soricut, R.
+Conceptual captions: A cleaned, hypernymed, image alt-text dataset for automatic image captioning.
+In ACL, pp. 2556–2565, 2018.
+Shi et al. (2024)
+Shi, W., Han, X., Zhou, C., Liang, W., Lin, X. V., Zettlemoyer, L., and Yu, L.
+Llamafusion: Adapting pretrained language models for multimodal generation.
+arXiv preprint arXiv:2412.15188, 2024.
+Sun et al. (2023)
+Sun, Q., Yu, Q., Cui, Y., Zhang, F., Zhang, X., Wang, Y., Gao, H., Liu, J., Huang, T., and Wang, X.
+Generative pretraining in multimodality.
+arXiv preprint arXiv:2307.05222, 2023.
+Tong et al. (2024)
+Tong, S., Fan, D., Zhu, J., Xiong, Y., Chen, X., Sinha, K., Rabbat, M., LeCun, Y., Xie, S., and Liu, Z.
+Metamorph: Multimodal understanding and generation via instruction tuning.
+arXiv preprint arXiv:2412.14164, 2024.
+Wang et al. (2024a)
+Wang, K.-C., Ostashev, D., Fang, Y., Tulyakov, S., and Aberman, K.
+Moa: Mixture-of-attention for subject-context disentanglement in personalized image generation.
+In SIGGRAPH Asia, pp. 1–12, 2024a.
+Wang et al. (2024b)
+Wang, P., Bai, S., Tan, S., Wang, S., Fan, Z., Bai, J., Chen, K., Liu, X., Wang, J., Ge, W., et al.
+Qwen2-vl: Enhancing vision-language model’s perception of the world at any resolution.
+arXiv preprint arXiv:2409.12191, 2024b.
+Wang et al. (2024c)
+Wang, Q., Bai, X., Wang, H., Qin, Z., Chen, A., Li, H., Tang, X., and Hu, Y.
+Instantid: Zero-shot identity-preserving generation in seconds.
+arXiv preprint arXiv:2401.07519, 2024c.
+Wang et al. (2024d)
+Wang, X., Zhou, X., Fathi, A., Darrell, T., and Schmid, C.
+Visual lexicon: Rich image features in language space.
+arXiv preprint arXiv:2412.06774, 2024d.
+Wu et al. (2023)
+Wu, S., Fei, H., Qu, L., Ji, W., and Chua, T.-S.
+Next-gpt: Any-to-any multimodal llm.
+arXiv preprint arXiv:2309.05519, 2023.
+Xiao et al. (2024)
+Xiao, S., Wang, Y., Zhou, J., Yuan, H., Xing, X., Yan, R., Wang, S., Huang, T., and Liu, Z.
+Omnigen: Unified image generation.
+arXiv preprint arXiv:2409.11340, 2024.
+Xie et al. (2024)
+Xie, E., Chen, J., Chen, J., Cai, H., Tang, H., Lin, Y., Zhang, Z., Li, M., Zhu, L., Lu, Y., and Han, S.
+Sana: Efficient high-resolution image synthesis with linear diffusion transformer, 2024.
+URL https://arxiv.org/abs/2410.10629.
+Yang et al. (2024a)
+Yang, A., Yang, B., Zhang, B., Hui, B., Zheng, et al.
+Qwen2.5 technical report.
+arXiv preprint arXiv:2412.15115, 2024a.
+Yang et al. (2024b)
+Yang, Z., Teng, J., Zheng, W., Ding, M., Huang, S., Xu, J., Yang, Y., Hong, W., Zhang, X., Feng, G., et al.
+Cogvideox: Text-to-video diffusion models with an expert transformer.
+arXiv preprint arXiv:2408.06072, 2024b.
+Ye et al. (2023)
+Ye, H., Zhang, J., Liu, S., Han, X., and Yang, W.
+Ip-adapter: Text compatible image prompt adapter for text-to-image diffusion models.
+arXiv preprint arXiv:2308.06721, 2023.
+Ye et al. (2024)
+Ye, H., Huang, D.-A., Lu, Y., Yu, Z., Ping, W., Tao, A., Kautz, J., Han, S., Xu, D., Molchanov, P., et al.
+X-vila: Cross-modality alignment for large language model.
+arXiv preprint arXiv:2405.19335, 2024.
+Zeng et al. (2024)
+Zeng, Y., Kang, W., Chen, Y., Koo, H. I., and Lee, K.
+Can mllms perform text-to-image in-context learning?
+COLM, 2024.
+Zhang & Sennrich (2019)
+Zhang, B. and Sennrich, R.
+Root mean square layer normalization.
+NeurIPS, 2019.
+Zhang et al. (2023)
+Zhang, L., Rao, A., and Agrawala, M.
+Adding conditional control to text-to-image diffusion models.
+In ICCV, pp. 3836–3847, 2023.
+Zhu et al. (2023)
+Zhu, D., Chen, J., Shen, X., Li, X., and Elhoseiny, M.
+Minigpt-4: Enhancing vision-language understanding with advanced large language models.
+arXiv preprint arXiv:2304.10592, 2023.
+APPENDIX
+Appendix A Limitation
+Despite ThinkDiff’s strong performance in reasoning generation tasks, several limitations remain for future work. First, while it substantially outperforms existing methods, ThinkDiff still encounters difficulties with certain complex cases. Enhancing reasoning accuracy may require stronger VLMs, better data quality, advanced diffusion models, and improved training strategies. Second, although this work primarily focuses on logical reasoning rather than preserving image fidelity, improving fidelity could expand its applications in tasks like image editing. Finally, more diverse evaluation tasks are needed to better assess reasoning performance and advance research in this area.
+Appendix B Dataset details
+For ThinkDiff-LVLM, the training process requires images and their corresponding VLM-generated tokens. We randomly sample 1.7 million images from the CC3M (Sharma et al., 2018), CC12M (Changpinyo et al., 2021), and SBU (Ordonez et al., 2011) datasets. These images are preprocessed using Qwen2-VL, which generates detailed descriptions based on randomly selected text prompts from a predefined set. The generated text tokens and token features are stored for training the alignment. We generate 64 tokens for each data sample. Data processing is accelerated using the vLLM framework (Kwon et al., 2023).
+For ThinkDiff-CLIP, the training utilizes images and their corresponding captions, sampled from a combination of CC3M (Sharma et al., 2018), CC12M (Changpinyo et al., 2021), SBU (Ordonez et al., 2011).
+The predefined prompts for ThinkDiff-LVLM are designed to encourage the VLM to generate detailed descriptions of the image. Below is a list of the prompts we use, some of which are adapted from LLaVA (Liu et al., 2023).
+•
+Describe the image concisely.
+•
+Provide a brief description of the given image.
+•
+Offer a succinct explanation of the picture presented.
+•
+Summarize the visual content of the image.
+•
+Give a short and clear explanation of the subsequent image.
+•
+Share a concise interpretation of the image provided.
+•
+Present a compact description of the photo’s key features.
+•
+Relay a brief, clear account of the picture shown.
+•
+Render a clear and concise summary of the photo.
+•
+Write a terse but informative summary of the picture.
+•
+Create a compact narrative representing the image presented.
+•
+Generate a prompt that can recreate the image in a 2D diffusion model.
+•
+Provide a descriptive prompt to reproduce the given image using a diffusion model.
+•
+Create a prompt suitable for a 2D diffusion model to generate the same image.
+•
+Summarize the visual details as a prompt for a 2D diffusion model.
+•
+Write a clear prompt to guide a 2D diffusion model in recreating the image.
+Evaluation on CoBSAT. As described in Section 4.2, when evaluating ThinkDiff-LVLM on the CoBSAT dataset, we use an instruction prompt to guide Qwen2-VL to generate the next image based on multimodal inputs. Qwen2-VL is a vision-language model primarily designed to answer questions by text. It does not automatically know that we want it to generate the next image and we also do not finetune it for this specific task. Therefore, the instruction prompt is necessary. The instruction prompt used in our evaluation is:
+•
+I give you several words and pictures. First, please analyse what the next picture is. Then give me a detailed diffusion prompt to describe the next picture. Please only provide me the detailed prompt and start the answer with ‘Create an image’.
+Appendix C More high-quality results
+C.1 ThinkDiff-LVLM
+Figure 9 and 10 demonstrate more high-quality results of ThinkDiff-LVLM on 2-shot evaluation in CoBSAT benchmark. ThinkDiff-LVLM can not only generate images with logically correct objects and attributes based on advanced reasoning, but also generate much higher-quality images than SEED-LLaMA (Ge et al., 2024), Emu (Sun et al., 2023), and GILL (Koh et al., 2024). These compared methods typically generate wrong images of lower quality.
+Figure 9: More 2-shot reasoning results of ThinkDiff-LVLM on CoBSAT benchmark.
+Figure 10: More 2-shot reasoning results of ThinkDiff-LVLM on CoBSAT benchmark.
+C.2 ThinkDiff-CLIP
+Figure 11 shows more results with a single image (I) or a single image with a text prompt (I + T) as input. FLUX Ultra (Forest, 2024b) struggles to maintain coherence when an additional text prompt is included (FLUX Ultra + I + T) while ThinkDiff-CLIP excels at integrating both image and text to generate logically coherent images (Ours + I and Ours + I + T).
+Figure 12 and 13 shows more results of our ThinkDiff-CLIP handling multiple images and text prompts. ThinkDiff-CLIP effectively combines semantic details from two input images in a coherent manner and seamlessly integrates text prompts to guide the generation, showcasing its flexibility and capability for complex multimodal tasks.
+Figure 11: Generation results of a single image and a text prompt of ThinkDiff-CLIP.
+Figure 12: Multiple input image generation results of ThinkDiff-CLIP.
+Figure 13: Generation results for multiple images (2I) and multiple images with a text prompt (2I + T) of ThinkDiff-CLIP.
+Appendix D Video results of ThinkDiff-CLIP
+As discussed in Section 4.3, ThinkDiff-CLIP can integrate CogVideoX (Yang et al., 2024b) model for text-to-video generation. Figure 14 demonstrates frames of video generation results, validating ThinkDiff-CLIP’s flexibility and broad applicability for multimodal generation tasks.
+Figure 14: Image + text to video generation results of ThinkDiff-CLIP.
+Experimental support, please
+view the build logs
+for errors. Generated by
+L
+A
+T
+E
+xml
+.
+Instructions for reporting errors
+We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile
+support. To report errors in the HTML that will help us improve conversion and rendering, choose any of the
+methods listed below:
+Click the "Report Issue" (
+) button, located in the page header.
+Tip: You can select the relevant text first, to include it in your report.
+Our team has already identified the following issues. We appreciate your time reviewing and reporting rendering errors we
+may not have found yet. Your efforts will help us improve the HTML versions for all readers, because disability
+should not be a barrier to accessing research. Thank you for your continued support in championing open access for
+all.
+Have a free development cycle? Help support accessibility at arXiv! Our collaborators at LaTeXML maintain a list of packages that need conversion, and welcome developer contributions.
+We gratefully acknowledge support from
+our major funders,
+member institutions, ,
+and all contributors.
+About
+·
+Help
+·
+Contact
+·
+Subscribe
+·
+Copyright
+·
+Privacy
+·
+Accessibility
+·
+Operational Status (opens in new tab)
+Major funding support from

@@ -1,0 +1,914 @@
+URL: https://arxiv.org/html/2605.23878
+LaMo: Self-Supervised Latent Motion Priorsfor Physical Realism in Video Generation
+Skip to main content
+Report GitHub Issue
+×
+Title:
+Content selection saved. Describe the issue below:
+Description:
+Submit without GitHub
+Submit in GitHub
+Why HTML?
+Report Issue
+Back to Abstract
+Download PDF
+Contents
+Reading mode
+Colour theme
+Abstract.
+1 Introduction
+2 Related Work
+3 Method
+3.1 Problem Setup and Latent Motion Encoding
+3.2 Macro Readout: Latent Motion Drift Loss
+3.3 Micro Readout: Motion Prior Guidance
+3.4 Full Pipeline and Cost
+4 Experiments
+4.1 Experimental Setup
+4.2 Main Results
+4.3 Ablation Study
+4.4 Qualitative Analysis
+5 Conclusions and Limitations
+References
+A Heatmap Computation for Figure
+B Experimental Setup Details
+C Additional Qualitative Comparisons
+D Additional Interpretability Visualizations
+E Additional Details on Guidance Space
+F Physics-IQ Evaluation
+G Wan2.2 Flow-Matching Transfer
+H Inference Cost and Sensitivity
+License: CC BY 4.0
+arXiv:2605.23878v2 [cs.CV] 22 Nov 2026
+\renewfontfamily\AppliedDisplayBold
+AppliedSansDisplay-Bold[
+Path=fonts/, Extension=.ttf, BoldFont=AppliedSansDisplay-Bold]
+LaMo: Self-Supervised Latent Motion Priors
+for Physical Realism in Video Generation
+Bo Jiang
+Affiliation: Applied Intuition, Mountain View, CA, USA
+,
+Depu Meng
+Affiliation: Applied Intuition, Mountain View, CA, USA
+,
+Yihan Hu
+Affiliation: Applied Intuition, Mountain View, CA, USA
+,
+Yichen Xie
+Affiliation: Applied Intuition, Mountain View, CA, USA
+Affiliation: University of California, Berkeley, Berkeley, CA, USA
+,
+Tianshuo Xu
+Affiliation: Applied Intuition, Mountain View, CA, USA
+and
+Wei Zhan
+Affiliation: Applied Intuition, Mountain View, CA, USA
+Affiliation: University of California, Berkeley, Berkeley, CA, USA
+2026
+Figure 1. Existing approaches to physical realism rely on hand-crafted physics simulators (Col. 2) or on foundation-model teachers and curated physics-annotated corpora (Col. 3), while the vanilla diffusion objective is dominated by per-frame appearance (Col. 1). LaMo (Col. 4) instead extracts motion supervision from the same raw video data through a Motion Drift Loss during training and Motion Prior Guidance during inference.
+Abstract.
+Modern video generators produce visually compelling clips but still struggle with physical and motion consistency, limiting their use as reliable world simulators. Existing remedies often rely on external simulators, teacher models, or curated physics-focused data. We explore a complementary self-supervised direction: extracting motion cues from the unlabeled videos already used to train video diffusion models. We propose LaMo, which formulates a latent motion prior over frame-to-frame latent changes conditioned on the current latent and prompt. This prior is exposed through two lightweight readouts: a macro motion drift used during training as a Motion Drift Loss, and a learned micro motion field used during sampling as Motion Prior Guidance. Both components are plug-and-play with existing video diffusion backbones, requiring no architectural or I/O changes. On VideoPhy, VideoPhy2, and PisaBench, LaMo improves CogVideoX backbones and outperforms recent physics-aware baselines that use external supervision. On VBench, it preserves overall generation quality while improving motion-related dimensions. These results suggest that unlabeled video contains useful motion supervision for improving physical fidelity in modern video diffusion models.
+1. Introduction
+Video generation has advanced rapidly in recent years, with modern diffusion- and transformer-based models producing high-resolution, temporally coherent, and visually compelling videos (Wiedemer et al., 2025; Wan et al., 2025; Gao et al., 2025). This progress has motivated a broader view of video generators as potential world simulators for spatial reasoning, embodied planning, and synthetic data generation (Agarwal et al., 2025; Bar et al., 2025; Hafner et al., 2025). However, visual realism alone is insufficient for this goal: a useful world simulator must also capture how the physical world evolves over time, making physical and motion fidelity a central challenge for modern video generation.
+A persistent limitation of current video generators is that they often produce motion that appears plausible locally but violates basic physical regularities, such as gravity, contact, material interaction, or deformation consistency (Bansal et al., 2024; Bansal et al., 2025; Wu et al., 2026). This suggests a mismatch between the standard training objective and the desired notion of physical realism. The diffusion denoising loss supervises per-token reconstruction, but it does not explicitly target the frame-to-frame changes that define motion and physical evolution. As a result, temporal coherence can improve with scale, yet physically consistent dynamics remain difficult to guarantee.
+Recent methods address this issue by introducing additional sources of physical knowledge. Some approaches couple video generation with simulators or explicit dynamics models (Liu et al., 2026; Foo et al., 2026; Yuan et al., 2026), while others rely on physics-aware rewards, curated physics datasets, or distillation from auxiliary foundation models (Tan et al., 2026; Zhang et al., 2025b; Wang et al., 2025b). These methods have shown promising improvements, but they also introduce external dependencies, domain-specific assumptions, or additional supervision. In contrast, large-scale unlabeled video already contains rich evidence of how objects move, interact, and deform. This motivates a simpler question: can the motion signal already present in ordinary video data be extracted and reused to improve physical fidelity in video diffusion models?
+We propose LaMo (Latent Motion Prior), a self-supervised framework that models physical and motion regularities through frame-to-frame latent changes. Given clean video latents zz, we define the τ\tau-step latent difference Δτ​z:=z(i+τ)−z(i)\Delta_{\tau}z:=z^{(i+\tau)}-z^{(i)} and formulate a latent motion prior p⁡(Δτ​z∣z,c)p(\Delta_{\tau}z\mid z,c), where cc denotes the conditioning already used by the backbone. This prior requires no physical annotations, simulators, or teacher models: every pair of nearby frames in an unlabeled video provides a training signal.
+To make this prior usable in existing diffusion pipelines, LaMo exposes it through two lightweight readouts. First, a macro motion drift captures the channel-wise rate of latent change and is used during training as a Motion Drift Loss. Second, a learned micro motion field predicts spatially resolved latent changes and is used during sampling as Motion Prior Guidance. Both components are designed to preserve the original backbone architecture and input/output interface.
+Experiments on VideoPhy (Bansal et al., 2024), VideoPhy2 (Bansal et al., 2025), and VBench (Huang et al., 2024) show that LaMo improves physical and motion fidelity while maintaining general generation quality. PisaBench (Li et al., 2025) adds a reference-based object-motion evaluation. Compared with recent physics-aware methods that use external supervision, LaMo achieves competitive or stronger results using only self-supervised signals from unlabeled video. These results suggest that latent motion differences provide a useful and minimally invasive source of supervision for improving physical realism in modern video diffusion models.
+Our contributions are summarized as follows:
+•
+Self-supervised latent motion prior. We formulate physical and motion regularities as a latent motion prior over frame-to-frame latent changes, which can be estimated directly from unlabeled video without simulators, physical annotations, or teacher models.
+•
+Lightweight training and sampling readouts. We introduce a macro Motion Drift Loss for training and a micro Motion Prior Guidance for sampling, both of which preserve the backbone architecture and input/output interface.
+•
+Improved physical fidelity with preserved general video quality. On VideoPhy and VideoPhy2, LaMo improves CogVideoX backbones and is competitive with recent externally supervised physics-aware baselines; on VBench, it maintains overall video generation quality while improving motion-related metrics. PisaBench provides complementary object-motion evidence.
+2. Related Work
+Physical and Motion Fidelity in Video Generation.
+Recent diffusion- and transformer-based video generators have advanced substantially in text alignment, visual quality, and temporal coherence (Yang et al., 2024; Kong et al., 2024; Wan et al., 2025; Gao et al., 2025). Yet high visual fidelity does not guarantee physically faithful dynamics: physics-oriented evaluations show frequent violations of gravity, contact, material interaction, deformation, and conservation-related commonsense (Bansal et al., 2024; Bansal et al., 2025). Motion-focused analyses similarly show that clips improving appearance need not improve temporal dynamics (Wu et al., 2026). These findings make physical and motion fidelity a central bottleneck for reliable world simulation, which requires plausible temporal evolution rather than only plausible frames.
+Physics-Aware Video Generation.
+Existing attempts mostly inject additional physical or motion knowledge into the generator. One line grounds generation in explicit priors, using simulator-produced trajectories, reconstructed physical properties, physical simulation, dynamical equations, or learnable Newtonian dynamics as conditioning or generation signals (Wang et al., 2025a; Zhang et al., 2025a; Liu et al., 2026; Foo et al., 2026; Yuan et al., 2026). Motion-aware objectives or inference-time guidance further compensate for appearance-oriented training objectives that under-emphasize motion coherence (Chefer et al., 2025). These methods provide controllability for targeted phenomena, but reliance on solvers, material parameters, 3D reconstruction, scene-specific states, or specialized motion representations limits scalability to unconstrained videos, especially when such signals must be estimated before generation.
+A second line supplies physical knowledge through post-training objectives, curated data, or auxiliary foundation models. Reward- and preference-based methods enforce Newtonian constraints, collision rules, force-conditioned goals, VLM-derived preferences, or 3D consistency through RL-style fine-tuning (Le et al., 2025; Zhang et al., 2026; Gillman et al., 2026; Cai et al., 2025; Wang et al., 2026a). WISA decomposes physical principles into textual, qualitative, and quantitative descriptors and injects them through Mixture-of-Physical-Experts attention trained on curated physics data (Wang et al., 2025b). VideoREPA distills token-level physical relations from video foundation models into text-to-video diffusion transformers (Zhang et al., 2025b). Other efforts align generation with VLM/VFM-derived physical cues, latent physical dynamics, or local physics annotations (Wang et al., 2026b; Shen et al., 2026; Satish et al., 2026; Pathak et al., 2026). These methods are effective but still depend on external teachers, annotations, handcrafted rewards, simulator rollouts, or architectural components. In all cases, the physical signal is imported from an auxiliary source; we instead extract supervision from ordinary unlabeled videos already consumed by the generator.
+Self-Supervised Video Dynamics.
+Self-supervised video learning provides evidence that raw video contains rich dynamics supervision. Masked reconstruction methods such as VideoMAE learn transferable video representations from unlabeled clips, but primarily target recognition and representation transfer (Tong et al., 2022; Wang et al., 2023). Latent predictive models offer a more direct connection to dynamics: V-JEPA, V-JEPA 2, and LeWorldModel predict masked spatio-temporal regions or compact latent states while encoding physical structure (Bardes et al., 2024; Assran et al., 2025; Maes et al., 2026). Probing and counterfactual world-modeling studies further show that latent predictors can acquire intuitive physics and dynamics-relevant structures such as keypoints, flow, and segmentations (Garrido et al., 2025; Venkatesh et al., 2024). Interactive world models such as Genie and VideoWorld demonstrate that unlabeled videos can support control, planning, and transferable task knowledge (Bruce et al., 2024; Ren et al., 2025; Ren et al., 2026). However, these works mainly target representation learning, planning, or interactive rollout, so their dynamics knowledge is not directly consumed by high-fidelity text-to-video diffusion models; LaMo converts raw-video dynamics into direct training and sampling signals.
+Figure 2. LaMo Overview. Frame-to-frame differences of clean VAE latents yield a self-supervised latent motion prior, exposed through two readouts: a macro motion drift used as a training-time Motion Drift Loss, and a lightweight learned micro motion field used at sampling as Motion Prior Guidance. Both share the backbone’s prompt conditioning and leave its architecture unchanged.
+3. Method
+We organize LaMo around the method overview’s data flow. First, §3.1 encodes raw videos into clean video latents and defines the latent motion prior over frame-to-frame latent changes. Second, §3.2 extracts the prior’s stable macro component and uses it as a training-time Motion Drift Loss. Third, §3.3 learns a spatially resolved micro motion field and applies it as sampling-time Motion Prior Guidance. Finally, §3.4 summarizes the full training and inference pipeline, including the added cost.
+3.1. Problem Setup and Latent Motion Encoding
+Notation.
+Let xx be a video clip and z1:T=ℰ(x)∈ℝT×C×H×Wz_{1:T}=\mathcal{E}(x)\in\mathbb{R}^{T\times C\times H\times W} its latent sequence encoded by a pretrained 3D causal VAE ℰ\mathcal{E}; TT counts latent frames after temporal compression. We use i∈{1,…,T}i\in\{1,\dots,T\} for the frame index and t∈{1,…,S}t\in\{1,\dots,S\} for the diffusion timestep; α¯t∈(0,1]\bar{\alpha}_{t}\in(0,1] is the cumulative noise schedule and σt:=1−α¯t\sigma_{t}:=\sqrt{1-\bar{\alpha}_{t}}. We write cc for any auxiliary conditioning the backbone already accepts. The diffusion forward process produces zt(i)=α¯t​z0(i)+σt​ϵ(i)z_{t}^{(i)}=\sqrt{\bar{\alpha}_{t}}\,z_{0}^{(i)}+\sigma_{t}\,\epsilon^{(i)}, and the backbone is trained with the standard per-token denoising loss ℒdenoise=𝔼t,z0,ϵ​[‖ϵθ​(zt,t,c)−ϵ‖22]\mathcal{L}_{\mathrm{denoise}}=\mathbb{E}_{t,z_{0},\epsilon}\big[\|\epsilon_{\theta}(z_{t},t,c)-\epsilon\|_{2}^{2}\big]. We write x^0​(ϵ^,zt,t)\hat{x}_{0}(\hat{\epsilon},z_{t},t) for the data-side projection of the model state, recoverable in closed form under either ϵ\epsilon- or vv-prediction.
+The latent change object.
+Physical and motion realism is a property of how latents change between frames, not of what each latent contains. We therefore take as the carrier of dynamics the τ\tau-step latent change on clean latents,
+(1)
+Δτ​z(i):=z0(i+τ)−z0(i)∈ℝC×H×W,i∈{1,…,T−τ}.\Delta_{\tau}z^{(i)}\;:=\;z_{0}^{(i+\tau)}-z_{0}^{(i)}\;\in\;\mathbb{R}^{C\times H\times W},\qquad i\in\{1,\dots,T-\tau\}.
+The choice τ∈ℕ\tau\in\mathbb{N} sets the temporal scale: smaller values capture shorter-range changes, while larger values emphasize lower-frequency drift.
+Latent motion prior.
+The standard denoising objective remains the main supervision for appearance and prompt-conditioned video synthesis, but it does not explicitly supervise the clean latent increment Δτ​z\Delta_{\tau}z that carries frame-to-frame motion. We therefore collect the motion signal available in unlabeled videos into a conditional prior,
+(2)
+p⁡(Δτ​z∣z,c),p(\Delta_{\tau}z\mid z,c),
+where the conditioning variables are already present in the diffusion pipeline. This prior is self-supervised: every pair of nearby frames in an ordinary training clip provides a sample of Δτ​z\Delta_{\tau}z, requiring no simulator state, physics annotation, or external teacher.
+Macro and micro readouts.
+We use the first moment of the prior,
+(3)
+m(z,c):=𝔼[Δτz∣z,c]∈ℝC×H×W,m(z,c):=\mathbb{E}[\Delta_{\tau}z\mid z,c]\in\mathbb{R}^{C\times H\times W},
+as the operational target of LaMo. It naturally separates into a spatially averaged macro component and a spatially resolved micro component. The macro drift is:
+(4)
+μ⁡(z,c):=𝔼H,W​[m⁡(z,c)]∈ℝC,\mu(z,c):=\mathbb{E}_{H,W}[m(z,c)]\in\mathbb{R}^{C},
+broadcastable over H×WH\times W, while the residual field describes where and how this drift is allocated across the scene. This split gives two complementary readouts:
+•
+Macro readout (motion drift). The channel-wise drift μ⁡(z,c)\mu(z,c) admits a parameter-free closed-form estimator on any minibatch of clean clips, μ^=1H​W​∑h,wΔτ​z\hat{\mu}=\frac{1}{HW}\sum_{h,w}\Delta_{\tau}z. No predictor is fit; the observed statistic supplies a self-supervised target for the prior’s first moment at this granularity.
+•
+Micro readout (motion field). The full first moment is high-dimensional, so we model it by a small predictor fϕ​(z,c)≈m⁡(z,c)f_{\phi}(z,c)\approx m(z,c) trained on raw latent pairs.
+Although both readouts come from the same prior, their granularity and estimation stability make them better suited to different stages of the diffusion pipeline. The macro motion drift is parameter-free and stable at minibatch scale, making it a natural auxiliary target during backbone fine-tuning. At inference, however, it would provide only a spatially uniform correction, i.e., a single vector in ℝC\mathbb{R}^{C} broadcast over H×WH\times W, and therefore cannot indicate where motion should occur. Conversely, the learned micro field captures spatially resolved motion, but using it as a training-time target would introduce an additional source of co-evolving supervision whose errors may interact with backbone optimization. We therefore use the macro readout as a training-time loss (§3.2) and the micro readout as an inference-time guidance term (§3.3), where the predictor is frozen and only steers the sampling trajectory. This stage-matched design is supported empirically in §4.3: replacing the channel-mean drift target with dense per-pixel motion supervision degrades both physical-fidelity axes relative to our method (Table 6).
+3.2. Macro Readout: Latent Motion Drift Loss
+We now derive the training-time Motion Drift Loss from the macro drift μ\mu.
+Anchor on x^0\hat{x}_{0}.
+We anchor the loss on x^0\hat{x}_{0}, the data-side projection of the model state and the very target that ℒdenoise\mathcal{L}_{\mathrm{denoise}} optimizes, so that the auxiliary term composes additively without rescaling between timesteps; an analogous constraint on ϵ^\hat{\epsilon} would change units between steps, while one placed on ztz_{t} would not depend on θ\theta at all. The same anchor carries over to inference (§3.3) with the differentiation variable switched from θ\theta to ϵ^\hat{\epsilon}, a deliberate symmetry between the two stages. We write μ^(i):=𝔼H,W​[x^0(i+τ)−x^0(i)]\hat{\mu}^{(i)}:=\mathbb{E}_{H,W}[\hat{x}_{0}^{(i+\tau)}-\hat{x}_{0}^{(i)}] and μ⋆,(i):=𝔼H,W​[z0(i+τ)−z0(i)]\mu^{\star,(i)}:=\mathbb{E}_{H,W}[z_{0}^{(i+\tau)}-z_{0}^{(i)}] for the predicted and ground-truth drifts at frame index ii.
+Lag choice.
+The lag τ\tau controls the temporal bandwidth of the supervision. We use τ=2\tau{=}2 by default: in the two-point VideoPhy ablation, it outperforms τ=1\tau{=}1 (Table 6). This is consistent with a possible contribution from short-range VAE jitter, but the ablation does not isolate that mechanism or compare latent with pixel-space targets.
+Scale-normalized L2.
+We seek a distance that decouples magnitude from direction error without introducing a free trade-off hyperparameter. The scale-normalized form:
+(5)
+ℒdrift=𝔼b,i​[‖μ^(i)−μ⋆,(i)‖22sg⁡[‖μ⋆,(i)‖22+ε]]≈(r−1)2+ 2​r​(1−cos⁡ϑ),\mathcal{L}_{\mathrm{drift}}\;=\;\mathbb{E}_{b,i}\bigg[\frac{\|\hat{\mu}^{(i)}-\mu^{\star,(i)}\|_{2}^{2}}{\mathrm{sg}\big[\|\mu^{\star,(i)}\|_{2}^{2}+\varepsilon\big]}\bigg]\;\approx\;(r-1)^{2}\;+\;2\,r\,(1-\cos\vartheta),
+with r:=‖μ^‖/‖μ⋆‖r:=\|\hat{\mu}\|/\|\mu^{\star}\| and ϑ:=∠⁡(μ^,μ⋆)\vartheta:=\angle(\hat{\mu},\mu^{\star}), reduces to the right-hand decomposition when ε\varepsilon is negligible. The small constant ε\varepsilon prevents quiet clips from dominating the gradient when ‖μ⋆‖\|\mu^{\star}\| is close to zero, while the stop-gradient sg⁡[⋅]\mathrm{sg}[\cdot] keeps the denominator as a per-clip rescaling factor rather than a learnable target.
+Final training objective.
+At high noise levels x^0\hat{x}_{0} is dominated by ϵ^\hat{\epsilon} and is uninformative about the data drift, so we damp the loss with a per-batch averaged schedule weight w⁡(σt):=𝔼b​[α¯t,b]w(\sigma_{t}):=\mathbb{E}_{b}[\bar{\alpha}_{t,b}] that vanishes at maximal noise. The final training objective is:
+(6)
+ℒtrain=ℒdenoise+λdrift⋅w⁡(σt)⋅ℒdrift,\mathcal{L}_{\mathrm{train}}\;=\;\mathcal{L}_{\mathrm{denoise}}\;+\;\lambda_{\mathrm{drift}}\,\cdot\,w(\sigma_{t})\,\cdot\,\mathcal{L}_{\mathrm{drift}},
+which is parameter-free apart from the scalar λdrift\lambda_{\mathrm{drift}} and the numerical stabilizer ε\varepsilon. The schedule weight suppresses the auxiliary loss in the high-noise regime where x^0\hat{x}_{0} is unreliable, while the normalized denominator prevents low-motion clips from producing unstable gradients. By construction, ℒdrift\mathcal{L}_{\mathrm{drift}} constrains only the macro rate of latent change; the spatial allocation of motion is handled by the inference-time micro readout.
+3.3. Micro Readout: Motion Prior Guidance
+The micro readout fϕf_{\phi} is consumed at sampling time as a CFG-style (Ho and Salimans, 2022) gradient on the noise prediction. We first describe the predictor itself, then justify why this signal is best applied in noise-prediction space rather than directly on the latent.
+Predictor and training.
+fϕ:ℝC×H×W×ℝDc→ℝC×H×Wf_{\phi}:\mathbb{R}^{C\times H\times W}\times\mathbb{R}^{D_{c}}\to\mathbb{R}^{C\times H\times W} is a small CNN (∼\sim10M parameters, against ∼\sim2–5B for the backbones we evaluate): an input projection, NN conditioned residual blocks each terminating in an SE channel-recalibration unit (Hu et al., 2018), and an output projection, with the conditioning cc (defined in §3.1) injected via FiLM (Perez et al., 2018). SE recalibrates channels using pooled spatial context, while FiLM injects prompt-conditioned feature modulation; these are practical design choices, not theoretically necessary components. The output projection, the FiLM heads, and a learnable null-prompt parameter are zero-initialized, so fϕf_{\phi} launches as the safe constant-zero predictor and the inference-time gradient is well-defined throughout early training.
+fϕf_{\phi} is trained on clean ground truth latent pairs from the same dataset the backbone is trained on with an MSE-plus-cosine loss:
+(7)
+ℒϕ=MSE⁡(fϕ​(z,c),Δτ​z)+α⁡(1−cos⁡∠⁡(fϕ​(z,c),Δτ​z)),α=0.5,\mathcal{L}_{\phi}\;=\;\mathrm{MSE}\big(f_{\phi}(z,c),\;\Delta_{\tau}z\big)\;+\;\alpha\,\Big(1-\cos\angle\big(f_{\phi}(z,c),\;\Delta_{\tau}z\big)\Big),\qquad\alpha=0.5,
+that disentangles direction from magnitude at the spatial-field granularity. Two practicalities matter. (i) Diffusion-aligned input augmentation. At inference fϕf_{\phi} is fed x^0\hat{x}_{0}, which carries timestep-dependent residual noise rather than a clean latent; with probability paug=0.5p_{\mathrm{aug}}=0.5 we therefore replace the input by z+σt′​ϵz+\sigma_{t^{\prime}}\epsilon for t′t^{\prime} sampled uniformly from the scheduler timestep grid, matching the sampling-time input distribution without modifying the diffusion forward process. (ii) Classifier-free training. With probability pdrop=0.2p_{\mathrm{drop}}=0.2 the prompt is replaced by the learnable null embedding, so fϕf_{\phi} jointly learns conditional and unconditional behaviour and remains well-defined when no prompt is supplied at sampling time.
+Why guidance on ϵ^\hat{\epsilon} rather than on ztz_{t}.
+We apply motion guidance to the noise prediction ϵ^\hat{\epsilon} rather than directly editing the latent ztz_{t}: editing ztz_{t} desynchronizes the sampler trajectory from the noise estimate used by the next update, whereas editing ϵ^\hat{\epsilon} keeps the prior aligned with the diffusion update law. Appendix E provides the full rationale and ablation evidence.
+Guidance loss and inference rule.
+At sampling step ss, after the standard CFG mix has produced ϵ^CFG\hat{\epsilon}_{\mathrm{CFG}}, we form the per-pair motion-consistency loss:
+(8)
+ℒguide=1T−τ​∑i=1T−τ‖x^0(i)+fϕ​(x^0(i),c)−x^0(i+τ)‖22,\mathcal{L}_{\mathrm{guide}}\;=\;\frac{1}{T-\tau}\sum_{i=1}^{T-\tau}\big\|\hat{x}_{0}^{(i)}+f_{\phi}\big(\hat{x}_{0}^{(i)},c\big)\;-\;\hat{x}_{0}^{(i+\tau)}\big\|_{2}^{2},
+which asks x^0(i+τ)\hat{x}_{0}^{(i+\tau)} to be exactly one τ\tau-step motion increment away from x^0(i)\hat{x}_{0}^{(i)} as predicted by fϕf_{\phi}. We then apply guidance only after the first ⌊(1−ρ)​S⌋{\lfloor(1-\rho)\,S\rfloor} sampling steps have elapsed (default ρ=0.85\rho={0.85}, indexing ss from 00 at the high-noise end): early steps are dominated by appearance assembly where x^0\hat{x}_{0} is too noisy for fϕf_{\phi} to be reliable, and gating guidance to the lower-noise window lets motion supervision act precisely when it can. The full inference rule is:
+(9)
+ϵ^guided=ϵ^CFG−λguide⋅𝟏{s≥⌊(1−ρ)S⌋}⋅∇ϵ^ℒguide(x^0(ϵ^,zt,t),c),\hat{\epsilon}_{\mathrm{guided}}\;=\;\hat{\epsilon}_{\mathrm{CFG}}\;-\;\lambda_{\mathrm{guide}}\cdot\mathbf{1}\big\{s\geq{\lfloor(1-\rho)\,S\rfloor}\big\}\cdot\nabla_{\hat{\epsilon}}\mathcal{L}_{\mathrm{guide}}\big(\hat{x}_{0}(\hat{\epsilon},z_{t},t),\,c\big),
+applied after the CFG mix so that the gradient is taken with respect to the prompt-consistent noise estimate. Eq. 9 adds a single forward-and-backward through the small CNN per sampling step; fϕf_{\phi} is frozen and no architectural change to the scheduler or backbone is required. We refer to this update as Motion Prior Guidance, denoted 𝒢motion\mathcal{G}_{\mathrm{motion}}.
+3.4. Full Pipeline and Cost
+We instantiate LaMo on top of the open-source CogVideoX (Yang et al., 2024) family. At training time, the diffusion backbone is fine-tuned with ℒtrain\mathcal{L}_{\mathrm{train}} (Eq. 6) against a macro drift target read directly from each minibatch, while the micro motion-field predictor fϕf_{\phi} is trained on clean latent pairs from the same video data via Eq. 7. Since fϕf_{\phi} depends only on clean latents and prompt conditioning, not on the current backbone state, the two objectives can be optimized separately or in parallel.
+At inference time, the backbone architecture, input/output interface, and backbone parameter count are unchanged. The only added component is the frozen ∼\sim10M-parameter predictor fϕf_{\phi}, which contributes one lightweight forward-and-backward pass during the active guidance window of Eq. 9. Thus LaMo surfaces motion supervision from the same raw videos used for diffusion fine-tuning, without simulators, physical annotations, or foundation-model teachers, while keeping the pretrained video diffusion backbone itself intact.
+4. Experiments
+4.1. Experimental Setup
+We evaluate on VideoPhy (Bansal et al., 2024), VideoPhy2 (Bansal et al., 2025), and VBench (Huang et al., 2024). VideoPhy/VideoPhy2 report Semantic Adherence (SA) and Physical Commonsense (PC), while VBench measures general video quality and motion-related dimensions. PisaBench (Li et al., 2025) provides reference-based object-motion metrics. We separately report an image-conditioned Physics-IQ evaluation, using its own matched control and protocol. We fine-tune CogVideoX (Yang et al., 2024) backbones on OpenVid (Nan et al., 2024) following VideoREPA’s protocol (Zhang et al., 2025b), without physics annotations, simulator rollouts, or external teacher signals. Full training and inference details are provided in Appendix B.
+Table 1. VideoPhy results. SA measures semantic adherence and PC measures physical commonsense. Bold and underline denote the best and second-best values within each comparison block.
+Methods
+Extra Supervision
+Solid-Solid
+Solid-Fluid
+Fluid-Fluid
+Overall
+SA
+PC
+SA
+PC
+SA
+PC
+SA
+PC
+CogVideoX-2B
+-
+49.6
+13.3
+71.2
+28.1
+60.0
+50.9
+60.5
+25.6
+DreamWorld-1.3B
+VGGT, DINOv2
+54.5
+24.5
+48.6
+25.4
+60.1
+32.7
+52.9
+26.2
+MoAlign-2B (paper)
+VideoMAE
+24.7
+31.7
+66.9
+40.7
+67.3
+56.4
+49.3
+39.4
+MoAlign-2B (reimpl.)
+VideoMAE
+54.6
+18.3
+73.5
+31.9
+66.2
+55.7
+64.5
+30.1
+VideoREPA-2B
+VideoMAEv2
+52.4
+18.2
+77.4
+32.2
+60.0
+52.7
+64.2
+29.7
+LaMo-2B (Ours)
+Self-supervised
+58.7
+16.8
+74.7
+32.2
+69.1
+67.3
+67.2
+31.4
+CogVideoX-5B
+-
+62.9
+19.6
+76.0
+33.6
+72.7
+61.8
+70.0
+32.3
+PhyT2V-5B
+o1-preview
+-
+-
+-
+-
+-
+-
+61
+37
+WISA-5B
+Qwen2VL
+-
+-
+-
+-
+-
+-
+67
+38
+PHANTOM-5B
+V-JEPA2
+-
+-
+-
+-
+-
+-
+47.5
+37.9
+MoAlign-5B (reimpl.)
+VideoMAE
+62.5
+26.3
+79.6
+38.4
+78.0
+76.2
+72.2
+39.4
+VideoREPA-5B
+VideoMAEv2
+58.0
+28.0
+82.9
+39.0
+80.0
+74.5
+72.1
+40.1
+LaMo-5B (Ours)
+Self-supervised
+62.9
+26.6
+80.8
+41.1
+78.2
+78.2
+73.0
+41.0
+Table 2. Quantitative results on the VideoPhy2 benchmark.
+Method
+SA
+PC
+CogVideoX-2B
+21.0
+68.0
+PHANTOM-5B
+27.8
+71.7
+MoAlign-2B (paper)
+28.8
+75.0
+MoAlign-2B (reimpl.)
+24.6
+73.1
+VideoREPA-2B
+21.0
+72.5
+LaMo-2B (Ours)
+25.4
+75.4
+Table 3. Quantitative results on the PisaBench benchmark, aggregated over 421 videos.
+Method
+L2 ↓\downarrow
+CD ↓\downarrow
+IoU ↑\uparrow
+CogVideoX-5B-I2V
+0.1180
+0.3017
+0.1481
+Cosmos-Predict2.5
+0.1373
+0.3871
+0.1467
+Cosmos3-Nano
+0.1250
+0.3437
+0.1361
+LTX-Video
+0.1181
+0.3071
+0.1017
+OpenSoraV2
+0.1293
+0.3310
+0.0846
+LaMo-5B (Ours)
+0.1113
+0.2888
+0.1590
+4.2. Main Results
+VideoPhy.
+Table 1 evaluates whether LaMo improves physical fidelity without sacrificing semantic adherence. Relative to CogVideoX-2B, LaMo-2B improves the overall score from 60.560.5/25.625.6 to 67.267.2/31.431.4 SA/PC, a gain of +6.7+6.7 SA and +5.8+5.8 PC. It also improves over the reproduced 2B physics-aware baselines on the overall SA/PC pair, while using only self-supervised video signals. At the larger scale, LaMo-5B improves CogVideoX-5B from 70.070.0/32.332.3 to 73.073.0/41.041.0, and is slightly higher than VideoREPA-5B on both overall axes (72.172.1/40.140.1). The largest PC gains appear in the Fluid–Fluid category, where LaMo reaches 67.367.3 PC at 2B and 78.278.2 PC at 5B. This category involves less rigid, harder-to-script dynamics, so the improvement is consistent with our goal of extracting motion regularities from ordinary video rather than relying on hand-specified physics supervision.
+VideoPhy2.
+On the more challenging VideoPhy2 benchmark (Table 3), which targets a broader and harder distribution of physics-laden prompts, LaMo-2B reaches 25.425.4 SA / 75.475.4 PC, improving over the CogVideoX-2B baseline by +4.4+4.4 SA / +7.4+7.4 PC and over the strongest prior 2B competitor, VideoREPA-2B (21.021.0/72.572.5), by +4.4+4.4 SA / +2.9+2.9 PC. Notably, LaMo-2B also surpasses PHANTOM-5B (27.827.8/71.771.7) on PC despite being less than half its size, while approaching its SA score. These results indicate that the gains observed on VideoPhy generalize to a markedly more demanding and diverse distribution of physical phenomena.
+PisaBench.
+On the 421-video evaluation in Table 3, LaMo-5B achieves the lowest trajectory L2 and CD and the highest IoU among the evaluated methods. These results show its strong performance on PisaBench relative to existing video generation methods.
+Table 4. Results on VBench. LaMo improves all reported dimensions over CogVideoX, indicating that the motion prior preserves video quality while strengthening motion and spatial consistency.
+Method
+Motion
+Smooth.
+Multi.
+Obj.
+Obj.
+Class
+Overall
+Consist.
+Scene
+Spatial
+Relation.
+Temp.
+Flicker.
+Quality
+Score
+Semantic
+Score
+Total
+Score
+CogVideoX
+97.6
+50.4
+78.7
+25.0
+40.3
+52.3
+97.3
+80.5
+68.7
+78.2
+LaMo (Ours)
+98.2
+51.6
+82.0
+25.7
+42.6
+62.2
+98.4
+81.9
+70.7
+79.6
+Table 5. Key component ablation on VideoPhy.
+Component
+SA
+PC
+Baseline
+64.8
+35.2
++ ℒdrift\mathcal{L}_{\mathrm{drift}} only
+71.8
+39.0
++ 𝒢motion\mathcal{G}_{\mathrm{motion}} only
+68.9
+38.4
+LaMo (full)
+73.0
+41.0
+Table 6. Design-choice ablation on VideoPhy.
+Variant
+SA
+PC
+Dense motion loss
+64.2
+34.6
+Raw L2 motion loss
+67.3
+36.1
+Adj-frame lag (τ=1\tau{=}1)
+68.0
+37.5
+Direct latent edit (ztz_{t})
+62.8
+31.6
+No predictor aug.
+66.4
+37.6
+LaMo (Ours)
+73.0
+41.0
+VBench.
+Table 4 checks whether the physics-oriented objective harms general generation quality. LaMo improves the CogVideoX Total Score from 78.278.2 to 79.679.6, with gains in both Quality (80.5→81.980.5\rightarrow 81.9) and Semantic (68.7→70.768.7\rightarrow 70.7). The largest motion-related change is Spatial Relationship (52.3→62.252.3\rightarrow 62.2), while Motion Smoothness and Temporal Flickering also increase slightly. Since all reported VBench dimensions move upward in this comparison, the results suggest that the latent motion prior improves physical and spatial consistency without an observed trade-off in the measured general-quality metrics.
+4.3. Ablation Study
+Effect of each component.
+Table 6 ablates the two core components of LaMo on VideoPhy. Starting from the baseline at 64.864.8 SA / 35.235.2 PC, the training-time Motion Drift Loss alone improves to 71.871.8/39.039.0 (+7.0+7.0/+3.8+3.8), showing that a macro latent-change target already improves physical fidelity without modifying sampling. The inference-time Motion Prior Guidance alone reaches 68.968.9/38.438.4 (+4.1+4.1/+3.2+3.2), indicating that the frozen motion-field predictor also contributes useful spatial motion structure. Combining both readouts gives the best result, 73.073.0/41.041.0, higher than either single component on both SA and PC; this supports our stage-matching argument that macro drift anchors the global latent-change rate during training, while micro guidance allocates that change spatially during sampling.
+Validating individual design choices.
+Table 6 validates the main design choices by replacing each with the corresponding alternative. On the drift side, dense per-pixel supervision (64.264.2/34.634.6), raw L2 (67.367.3/36.136.1), and adjacent-frame lag τ=1\tau{=}1 (68.068.0/37.537.5) all trail the full method (73.073.0/41.041.0), supporting the channel-mean target, scale-normalized loss, and τ=2\tau{=}2 lag. On the guidance side, direct latent editing of ztz_{t} drops to 62.862.8/31.631.6, below the baseline, while removing predictor augmentation gives 66.466.4/37.637.6; these results support noise-space guidance and diffusion-aligned predictor training rather than post-hoc alternatives.
+4.4. Qualitative Analysis
+Qualitative comparisons.
+Figure 3 compares generated sequences across causal state changes, fluid dynamics, object-fluid impacts, and articulated human motion. CogVideoX produces plausible individual frames, but its temporal dynamics often fail to reflect the prompted events: switching on the light does not consistently change illumination, milk entering coffee shows limited waves or mixing, teapot contact and spilling are unstable, and the skater’s legs become tangled across frames. In contrast, LaMo better links actions to their consequences, producing consistent illumination, coherent waves and mixing, a localized splash and spill, and continuous skating motion with stable body structure.
+Figure 3. Qualitative comparisons on physics-heavy prompts. LaMo produces more coherent motion and more consistent relationships between actions and their effects.
+Figure 4. Interpretability of LaMo’s latent motion readouts. For each clip, we show sampled frames, a Motion Drift Heatmap, and a Motion Field Heatmap. The drift heatmap visualizes the macro latent-change direction supervised by ℒdrift\mathcal{L}_{\mathrm{drift}}; the field heatmap shows the response of fϕf_{\phi} used in 𝒢motion\mathcal{G}_{\mathrm{motion}}. Both focus on physically active regions. Appendix A describes the visualization.
+Heatmap interpretability.
+Figure 4 shows that the macro motion drift and micro motion field heatmaps concentrate on active regions, such as the moving swing and milk stream, rather than spreading uniformly over the scene. This localization supports the qualitative observation that LaMo improves event-level dynamics rather than merely changing frame appearance. Appendix A details the heatmap computation.
+5. Conclusions and Limitations
+Conclusions.
+We presented LaMo, a self-supervised framework that extracts a latent motion prior from ordinary video and exposes it as a training-time Motion Drift Loss and sampling-time Motion Prior Guidance. Without simulators, teacher models, or physics annotations, LaMo improves physical fidelity on VideoPhy, VideoPhy2, and PisaBench while preserving general generation quality on VBench.
+Limitations.
+LaMo encourages plausible latent motion but is not a constraint-satisfying simulator. Its gains are bounded by the coverage of the video data and by the granularity of VideoPhy-style model-judged metrics, which do not isolate contact, deformation, fluids, conservation, or long-horizon stability. Future work should pair latent motion priors with targeted physical measurements and integrate them more directly into large-scale pretraining.
+Latent differences are compressed feature changes, not explicit displacement or trajectory fields. They can mix object motion with camera motion, illumination, or occlusion; VAE compression may hide fine-scale contact, and spatial averaging can attenuate localized or opposing motion. The spatially resolved micro readout mitigates the last issue but does not remove these limitations. LaMo is complementary to explicit correspondence cues such as optical flow. The reference-based evaluations cover specific motion settings and do not replace a controlled human study or establish long-horizon physical correctness.
+We use latent differences to supervise the generator in its native state space, but have not established that they are cleaner than RGB differences through a controlled pixel-target comparison. VAE compression may suppress some variation while retaining appearance and camera changes.
+Broader impacts.
+More physically realistic generated videos could support simulation and synthetic-data creation. However, generated videos may still contain physically implausible motion or interactions, limiting their reliability in these applications. Evaluation and release should account for misleading uses of generated content as well as failures in physical fidelity.
+References
+Agarwal et al. (2025)
+N. Agarwal, A. Ali, M. Bala, Y. Balaji, E. Barker, T. Cai, P. Chattopadhyay, Y. Chen, Y. Cui, Y. Ding, et al.
+Cosmos world foundation model platform for physical ai.
+arXiv preprint arXiv:2501.03575.
+Cited by: §1.
+Assran et al. (2025)
+M. Assran, A. Bardes, D. Fan, Q. Garrido, R. Howes, M. Muckley, A. Rizvi, C. Roberts, K. Sinha, A. Zholus, et al.
+V-jepa 2: self-supervised video models enable understanding, prediction and planning.
+arXiv preprint arXiv:2506.09985.
+Cited by: §2.
+Bansal et al. (2024)
+H. Bansal, Z. Lin, T. Xie, Z. Zong, M. Yarom, Y. Bitton, C. Jiang, Y. Sun, K. Chang, and A. Grover
+Videophy: evaluating physical commonsense for video generation.
+arXiv preprint arXiv:2406.03520.
+Cited by: Appendix B,
+§1,
+§1,
+§2,
+§4.1.
+Bansal et al. (2025)
+H. Bansal, C. Peng, Y. Bitton, R. Goldenberg, A. Grover, and K. Chang
+Videophy-2: a challenging action-centric physical commonsense evaluation in video generation.
+arXiv preprint arXiv:2503.06800.
+Cited by: Appendix B,
+§1,
+§1,
+§2,
+§4.1.
+Bar et al. (2025)
+A. Bar, G. Zhou, D. Tran, T. Darrell, and Y. LeCun
+Navigation world models.
+In CVPR,
+Cited by: §1.
+Bardes et al. (2024)
+A. Bardes, Q. Garrido, J. Ponce, X. Chen, M. Rabbat, Y. LeCun, M. Assran, and N. Ballas
+Revisiting feature prediction for learning visual representations from video.
+arXiv preprint arXiv:2404.08471.
+Cited by: §2.
+Bruce et al. (2024)
+J. Bruce, M. D. Dennis, A. Edwards, J. Parker-Holder, Y. Shi, E. Hughes, M. Lai, A. Mavalankar, R. Steigerwald, C. Apps, et al.
+Genie: generative interactive environments.
+In ICML,
+Cited by: §2.
+Cai et al. (2025)
+Y. Cai, K. Li, M. Jia, J. Wang, J. Sun, F. Liang, W. Chen, F. Juefei-Xu, C. Wang, A. Thabet, et al.
+PhyGDPO: physics-aware groupwise direct preference optimization for physically consistent text-to-video generation.
+arXiv preprint arXiv:2512.24551.
+Cited by: §2.
+Chefer et al. (2025)
+H. Chefer, U. Singer, A. Zohar, Y. Kirstain, A. Polyak, Y. Taigman, L. Wolf, and S. Sheynin
+Videojam: joint appearance-motion representations for enhanced motion generation in video models.
+arXiv preprint arXiv:2502.02492.
+Cited by: §2.
+Foo et al. (2026)
+L. G. Foo, M. H. Huang, A. Lattas, S. Moschoglou, T. Beeler, and C. Theobalt
+Physical simulator in-the-loop video generation.
+In CVPR,
+Cited by: §1,
+§2.
+Gao et al. (2025)
+Y. Gao, H. Guo, T. Hoang, W. Huang, L. Jiang, F. Kong, H. Li, J. Li, L. Li, X. Li, et al.
+Seedance 1.0: exploring the boundaries of video generation models.
+arXiv preprint arXiv:2506.09113.
+Cited by: §1,
+§2.
+Garrido et al. (2025)
+Q. Garrido, N. Ballas, M. Assran, A. Bardes, L. Najman, M. Rabbat, E. Dupoux, and Y. LeCun
+Intuitive physics understanding emerges from self-supervised pretraining on natural videos.
+arXiv preprint arXiv:2502.11831.
+Cited by: §2.
+Gillman et al. (2026)
+N. Gillman, Y. Zhou, Z. Tang, E. Luo, A. Chakravarthy, D. Aggarwal, M. Freeman, C. Herrmann, and C. Sun
+Goal force: teaching video models to accomplish physics-conditioned goals.
+arXiv preprint arXiv:2601.05848.
+Cited by: §2.
+Hafner et al. (2025)
+D. Hafner, J. Pasukonis, J. Ba, and T. Lillicrap
+Mastering diverse control tasks through world models.
+Nature, pp. 1–7.
+Cited by: §1.
+Ho and Salimans (2022)
+J. Ho and T. Salimans
+Classifier-free diffusion guidance.
+arXiv preprint arXiv:2207.12598.
+Cited by: §3.3.
+Hu et al. (2022)
+E. J. Hu, Y. Shen, P. Wallis, Z. Allen-Zhu, Y. Li, S. Wang, L. Wang, W. Chen, et al.
+Lora: low-rank adaptation of large language models..
+In ICLR,
+Cited by: Appendix B.
+Hu et al. (2018)
+J. Hu, L. Shen, and G. Sun
+Squeeze-and-excitation networks.
+In CVPR,
+Cited by: §3.3.
+Huang et al. (2024)
+Z. Huang, Y. He, J. Yu, F. Zhang, C. Si, Y. Jiang, Y. Zhang, T. Wu, Q. Jin, N. Chanpaisit, et al.
+Vbench: comprehensive benchmark suite for video generative models.
+In CVPR,
+Cited by: Appendix B,
+§1,
+§4.1.
+Kong et al. (2024)
+W. Kong, Q. Tian, Z. Zhang, R. Min, Z. Dai, J. Zhou, J. Xiong, X. Li, B. Wu, J. Zhang, et al.
+Hunyuanvideo: a systematic framework for large video generative models.
+arXiv preprint arXiv:2412.03603.
+Cited by: §2.
+Le et al. (2025)
+M. Le, Y. Zhu, V. Kalogeiton, and D. Samaras
+What about gravity in video generation? post-training newton’s laws with verifiable rewards.
+arXiv preprint arXiv:2512.00425.
+Cited by: §2.
+Li et al. (2025)
+C. Li, O. Michel, X. Pan, S. Liu, M. Roberts, and S. Xie
+PISA experiments: exploring physics post-training for video diffusion models by watching stuff drop.
+In ICML,
+Cited by: Appendix B,
+§1,
+§4.1.
+Liu et al. (2026)
+W. Liu, Z. Chen, Z. Li, Y. Wang, H. Yu, and J. Wu
+RealWonder: real-time physical action-conditioned video generation.
+arXiv preprint arXiv:2603.05449.
+Cited by: §1,
+§2.
+Maes et al. (2026)
+L. Maes, Q. L. Lidec, D. Scieur, Y. LeCun, and R. Balestriero
+Leworldmodel: stable end-to-end joint-embedding predictive architecture from pixels.
+arXiv preprint arXiv:2603.19312.
+Cited by: §2.
+Motamed et al. (2026)
+S. Motamed, L. Culp, K. Swersky, P. Jaini, and R. Geirhos
+Do generative video models understand physical principles?.
+In Proceedings of the IEEE/CVF Winter Conference on Applications of Computer Vision,
+pp. 948–958.
+Cited by: Appendix B.
+Nan et al. (2024)
+K. Nan, R. Xie, P. Zhou, T. Fan, Z. Yang, Z. Chen, X. Li, J. Yang, and Y. Tai
+Openvid-1m: a large-scale high-quality dataset for text-to-video generation.
+arXiv preprint arXiv:2407.02371.
+Cited by: Appendix B,
+§4.1.
+Pathak et al. (2026)
+S. Pathak, E. Arani, M. Pechenizkiy, and B. Zonooz
+PhysVid: physics aware local conditioning for generative video models.
+In CVPR,
+Cited by: §2.
+Perez et al. (2018)
+E. Perez, F. Strub, H. De Vries, V. Dumoulin, and A. Courville
+FiLM: visual reasoning with a general conditioning layer.
+In AAAI,
+Cited by: §3.3.
+Ren et al. (2025)
+Z. Ren, Y. Wei, X. Guo, Y. Zhao, B. Kang, J. Feng, and X. Jin
+Videoworld: exploring knowledge learning from unlabeled videos.
+In CVPR,
+Cited by: §2.
+Ren et al. (2026)
+Z. Ren, Y. Wei, X. Yu, G. Luo, Y. Zhao, B. Kang, J. Feng, and X. Jin
+VideoWorld 2: learning transferable knowledge from real-world videos.
+arXiv preprint arXiv:2602.10102.
+Cited by: §2.
+Satish et al. (2026)
+S. N. K. Satish, D. Jaiswal, H. Chen, and A. Bakshi
+PhysVideoGenerator: towards physically aware video generation via latent physics guidance.
+arXiv preprint arXiv:2601.03665.
+Cited by: §2.
+Shen et al. (2026)
+Y. Shen, J. Xiong, T. Yu, and I. Lourentzou
+Phantom: physics-infused video generation via joint modeling of visual and latent physical dynamics.
+In CVPR,
+Cited by: §2.
+Tan et al. (2026)
+B. Tan, X. Zhang, N. Liao, Y. Zhang, S. Zhang, X. Yang, Q. Fan, and Y. Zhang
+DreamWorld: unified world modeling in video generation.
+arXiv preprint arXiv:2603.00466.
+Cited by: §1.
+Tong et al. (2022)
+Z. Tong, Y. Song, J. Wang, and L. Wang
+Videomae: masked autoencoders are data-efficient learners for self-supervised video pre-training.
+In NeurIPS,
+Cited by: §2.
+Venkatesh et al. (2024)
+R. Venkatesh, H. Chen, K. Feigelis, D. M. Bear, K. Jedoui, K. Kotar, F. Binder, W. Lee, S. Liu, K. A. Smith, et al.
+Understanding physical dynamics with counterfactual world modeling.
+In ECCV,
+Cited by: §2.
+Wan et al. (2025)
+T. Wan, A. Wang, B. Ai, B. Wen, C. Mao, C. Xie, D. Chen, F. Yu, H. Zhao, J. Yang, et al.
+Wan: open and advanced large-scale video generative models.
+arXiv preprint arXiv:2503.20314.
+Cited by: §1,
+§2.
+Wang et al. (2025a)
+C. Wang, C. Chen, Y. Huang, Z. Dou, Y. Liu, J. Gu, and L. Liu
+Physctrl: generative physics for controllable and physics-grounded video generation.
+In NeurIPS,
+Cited by: §2.
+Wang et al. (2025b)
+J. Wang, A. Ma, K. Cao, J. Zheng, Z. Zhang, J. Feng, S. Liu, Y. Ma, B. Cheng, D. Leng, et al.
+Wisa: world simulator assistant for physics-aware text-to-video generation.
+arXiv preprint arXiv:2503.08153.
+Cited by: §1,
+§2.
+Wang et al. (2023)
+L. Wang, B. Huang, Z. Zhao, Z. Tong, Y. He, Y. Wang, Y. Wang, and Y. Qiao
+Videomae v2: scaling video masked autoencoders with dual masking.
+In CVPR,
+Cited by: §2.
+Wang et al. (2026a)
+W. Wang, X. He, Y. Gu, Y. Yang, Z. Zhang, Y. He, Y. Ding, X. Hu, D. Y. Chen, Z. He, Y. Yang, and B. Zhuang
+World-r1: reinforcing 3d constraints for text-to-video generation.
+arXiv preprint arXiv:2604.24764.
+Cited by: §2.
+Wang et al. (2026b)
+Z. Wang, P. Hu, J. Wang, T. J. Zhang, Y. Cheng, L. Chen, Y. Yan, Z. Jiang, H. Li, and X. Liang
+ProPhy: progressive physical alignment for dynamic world simulation.
+In CVPR,
+Cited by: §2.
+Wiedemer et al. (2025)
+T. Wiedemer, Y. Li, P. Vicol, S. S. Gu, N. Matarese, K. Swersky, B. Kim, P. Jaini, and R. Geirhos
+Video models are zero-shot learners and reasoners.
+arXiv preprint arXiv:2509.20328.
+Cited by: §1.
+Wu et al. (2026)
+X. Wu, D. Paschalidou, J. Gao, A. Torralba, L. Leal-Taixé, O. Russakovsky, S. Fidler, and J. Lorraine
+Motion attribution for video generation.
+arXiv preprint arXiv:2601.08828.
+Cited by: §1,
+§2.
+Yang et al. (2024)
+Z. Yang, J. Teng, W. Zheng, M. Ding, S. Huang, J. Xu, Y. Yang, W. Hong, X. Zhang, G. Feng, et al.
+Cogvideox: text-to-video diffusion models with an expert transformer.
+arXiv preprint arXiv:2408.06072.
+Cited by: Appendix B,
+§2,
+§3.4,
+§4.1.
+Yuan et al. (2026)
+Y. Yuan, X. Wang, T. Wickremasinghe, Z. Nadir, B. Ma, and S. H. Chan
+NewtonGen: physics-consistent and controllable text-to-video generation via neural newtonian dynamics.
+In ICLR,
+Cited by: §1,
+§2.
+Zhang et al. (2025a)
+H. Zhang, T. Huang, Z. Wan, X. Jin, H. Zhang, H. Li, and W. Zuo
+PhysChoreo: physics-controllable video generation with part-aware semantic grounding.
+arXiv preprint arXiv:2511.20562.
+Cited by: §2.
+Zhang et al. (2026)
+Q. Zhang, B. Gong, S. Tan, Z. Zhang, Y. Shen, X. Zhu, Y. Li, K. Yao, C. Shen, and C. Zou
+PhysRVG: physics-aware unified reinforcement learning for video generative models.
+arXiv preprint arXiv:2601.11087.
+Cited by: §2.
+Zhang et al. (2025b)
+X. Zhang, J. Liao, S. Zhang, F. Meng, X. Wan, J. Yan, and Y. Cheng
+Videorepa: learning physics for video generation through relational alignment with foundation models.
+In NeurIPS,
+Cited by: Appendix B,
+§1,
+§2,
+§4.1.
+Appendix A Heatmap Computation for Figure 4
+We compute the two heatmaps in Figure 4 on the same generated latent trajectory so that the macro and micro readouts are visualized at the same physical event. Let z∈ℝ1×T×C×H×Wz\in\mathbb{R}^{1\times T\times C\times H\times W} denote the clean video latent produced for a prompt cc, and let τ=2\tau=2 be the same temporal lag used in training. For each valid latent frame index tt, we compute
+(10)
+Δt=z(t+τ)−z(t),bt=1H​W∑h,wΔt(:,h,w)∈ℝC,\Delta_{t}=z^{(t+\tau)}-z^{(t)},\qquad b_{t}=\frac{1}{HW}\sum_{h,w}\Delta_{t}(:,h,w)\in\mathbb{R}^{C},
+where btb_{t} is the empirical macro drift vector for that frame pair. We choose the visualization index
+(11)
+t⋆=arg⁡maxt⁡‖bt‖2,t^{\star}=\arg\max_{t}\|b_{t}\|_{2},
+which selects the pair with the largest spatially averaged latent change. The RGB frame shown in the first column is the decoded video frame corresponding to t⋆t^{\star} under the VAE temporal compression.
+Motion Drift Heatmap.
+The Motion Drift Heatmap visualizes how strongly each spatial cell’s latent change aligns with the macro drift direction. For the selected frame pair, we compute
+(12)
+Rdrift(h,w)=|⟨Δt⋆(:,h,w),bt⋆⟩|‖bt⋆‖2+ε.R_{\mathrm{drift}}(h,w)=\frac{\left|\left\langle\Delta_{t^{\star}}(:,h,w),\,b_{t^{\star}}\right\rangle\right|}{\|b_{t^{\star}}\|_{2}+\varepsilon}.
+This quantity is parameter-free: it is the per-spatial-cell projection of the observed latent difference onto the channel-mean drift direction supervised by ℒdrift\mathcal{L}_{\mathrm{drift}}. Taking the absolute value visualizes the magnitude of aligned latent change regardless of the sign of the projection.
+Motion Field Heatmap.
+The Motion Field Heatmap visualizes the spatial response of the learned predictor fϕf_{\phi}. A direct norm ∥fϕ(z(t⋆),c)(:,h,w)∥2\|f_{\phi}(z^{(t^{\star})},c)(:,h,w)\|_{2} is often dense because a CNN predictor can produce a non-zero default response even in static background regions. We therefore subtract a no-motion baseline. Specifically, we form a temporally averaged static latent
+(13)
+zstatic=1T​∑t=1Tz(t),z_{\mathrm{static}}=\frac{1}{T}\sum_{t=1}^{T}z^{(t)},
+and compute
+(14)
+Rfield(h,w)=‖fϕ(z(t⋆),c)(:,h,w)−fϕ(zstatic,c)(:,h,w)‖2.R_{\mathrm{field}}(h,w)=\left\|f_{\phi}(z^{(t^{\star})},c)(:,h,w)-f_{\phi}(z_{\mathrm{static}},c)(:,h,w)\right\|_{2}.
+This time-averaged baseline retains aggregate scene context and reduces the predictor’s dense background response. The subtraction is used only for visualization, not for training or sampling.
+Appendix B Experimental Setup Details
+Benchmarks.
+VideoPhy (Bansal et al., 2024) contains 344344 prompts spanning three interaction categories: Solid–Solid, Solid–Fluid, and Fluid–Fluid. VideoPhy and VideoPhy2 (Bansal et al., 2025) report Semantic Adherence (SA), measuring whether the generated content matches the prompt, and Physical Commonsense (PC), measuring whether the generated dynamics obey elementary physical regularities. PisaBench (Li et al., 2025) measures image-conditioned object motion using trajectory L2, Chamfer Distance, and IoU. We also evaluate image-conditioned continuation on Physics-IQ (Motamed et al., 2026); these protocols differ from the text-to-video VideoPhy tests. VBench (Huang et al., 2024) evaluates general video generation quality along sixteen dimensions; in the main paper we report Quality, Semantic, and Total scores together with seven motion- and consistency-related sub-dimensions: Motion Smoothness, Temporal Flickering, Multiple Objects, Object Class, Overall Consistency, Scene, and Spatial Relationship.
+Training data.
+Following VideoREPA (Zhang et al., 2025b), we fine-tune all backbones on a clean subset of OpenVid (Nan et al., 2024). LaMo-2B is trained on 3232k clips and LaMo-5B on 6464k clips, both filtered to 480480p and 4949 frames per clip. No physics annotations, simulator rollouts, or external teacher signals are used.
+Figure 5. Additional qualitative results on physics-heavy prompts. The sampled frames compare liquid impact, cloth spreading, contact deformation, and rotational continuity.
+Implementation details.
+We instantiate LaMo on CogVideoX-2B and CogVideoX-5B (Yang et al., 2024). The 2B model is fully fine-tuned, while the 5B model uses LoRA (Hu et al., 2022) with rank 128128 and alpha 6464. All experiments use 1616 A100 GPUs, global batch size 3232, and 22k optimizer steps. We set the latent-change lag to τ=2\tau{=}2 and the Motion Drift Loss weight to λdrift=0.4\lambda_{\mathrm{drift}}{=}0.4. The motion-field predictor fϕf_{\phi} has ∼\sim10M parameters and is trained with diffusion-aligned input augmentation probability paug=0.5p_{\mathrm{aug}}{=}0.5 and classifier-free dropout probability pdrop=0.2p_{\mathrm{drop}}{=}0.2. At inference, Motion Prior Guidance uses λguide=25.0\lambda_{\mathrm{guide}}{=}25.0 and active-window ratio ρ=0.85\rho{=}0.85.
+Appendix C Additional Qualitative Comparisons
+To further substantiate the qualitative observations in the main paper, Figure 5 shows four additional prompts that stress different physical regimes: solid–fluid interaction, deformable cloth, pliable material, and rigid-body angular motion. For each prompt, we generate videos with the CogVideoX baseline and with LaMo under the same prompt, seed, and sampler configuration, and visualize representative frames sampled at matched temporal positions. Across these examples, LaMo shows more coherent event progression in the sampled frames.
+Apple falling into soup (solid–fluid).
+The prompt describes an apple dropping into a bowl of soup. Both sampled sequences show an impact, while LaMo depicts more pronounced local liquid displacement and a deeper entry in the shown frames. These images illustrate the impact sequence; they do not establish the apple’s eventual buoyant state.
+Tablecloth spread on the table (deformable).
+The prompt describes a tablecloth being spread onto a table. The baseline frames show the cloth mostly laid out from the outset, while LaMo shows fabric above the table followed by spreading onto the surface, better matching the event order in the prompt.
+Clay pinched with metal tongs (pliable).
+The prompt depicts tongs pinching a clay block. In the sampled frames, the baseline shows limited local deformation; LaMo shows a clearer indentation near contact and a change in shape. This supports a qualitative comparison of contact deformation, but does not establish the material’s plastic response.
+Coin spinning on the floor (solid).
+The prompt depicts a coin spinning on a flat surface. Across the sampled frames, the baseline changes the coin’s orientation irregularly, while LaMo shows a more continuous progression of orientation and tilt. These frames support a qualitative comparison of rotational continuity, not a measured claim about angular velocity or friction.
+Figure 6. Additional interpretability visualizations of LaMo’s latent motion readouts. Each row shows a sampled RGB frame, Motion Drift Heatmap, and Motion Field Heatmap (Appendix A). Top: hammer striking a stone. Bottom: water bottle rolling on a table. Both heatmaps emphasize regions associated with the depicted motion.
+Summary.
+Across these four prompts, the sampled LaMo frames show more coherent impact, cloth spreading, contact deformation, and rotation. These visual examples complement the quantitative results; sampled frames alone cannot establish complete physical trajectories.
+Appendix D Additional Interpretability Visualizations
+We further visualize LaMo’s two latent motion readouts on a hammer-strike clip and a rolling-bottle clip in Figure 6. Following Appendix A, we select the latent frame pair with the strongest macro drift and show the corresponding decoded frame, the projected latent-change heatmap, and the predictor-response heatmap. The time-averaged baseline reduces dense background response only in this visualization.
+Hammer striking a stone.
+The sampled frame depicts a hammer striking a stone. Both heatmaps respond near the hammer head and contact region, with a more localized field response. This links the readouts to the visible action without measuring impact forces.
+Water bottle rolling on a table.
+In the rolling-bottle clip, both heatmaps respond on the bottle rather than the background. The field heatmap resolves more of its outline, consistent with a spatially resolved readout; the images do not quantify rolling speed.
+Discussion.
+In both examples, the visualized responses are strongest near the moving objects and contact regions rather than the background. These heatmaps help interpret the two readouts, but do not by themselves establish physical correctness.
+Appendix E Additional Details on Guidance Space
+A natural alternative to Eq. 9 is to apply the motion-consistency gradient directly to the latent ztz_{t}, in the spirit of latent-space score editing. We avoid this choice because the diffusion sampler defines its latent update through ϵ^\hat{\epsilon} and the noise schedule. An external edit on ztz_{t} therefore acts at the wrong scale for the current step, desynchronizing the latent trajectory chosen by the scheduler from the noise estimate expected by the next step. This mismatch can compound across sampling and visibly degrade sample quality.
+Table 7. Matched evaluation on Wan2.2-TI2V-5B.
+Method
+VideoPhy
+VideoPhy2
+SA ↑\uparrow
+PC ↑\uparrow
+SA ↑\uparrow
+PC ↑\uparrow
+Joint ↑\uparrow
+Wan2.2-5B baseline
+65.70
+30.52
+25.76
+68.47
+23.05
+Wan2.2-5B + LaMo
+65.99
+29.65
+26.61
+70.17
+23.22
+A correction specified on x^0\hat{x}_{0} can be mapped algebraically to the scheduler’s native prediction; this affine conversion does not itself require an iterative inversion or imply accumulated inversion error. We apply the motion-consistency gradient directly to the native prediction so that the scheduler interface and timestep scaling are explicit. This follows the same principle as classifier-free guidance, which corrects the model prediction rather than editing the sampled trajectory. This keeps the motion prior aligned with the diffusion update law and gives a built-in time-dependent attenuation through x^0\hat{x}_{0}: by the chain rule, the guidance prefactor scales as σt/α¯t\sigma_{t}/\sqrt{\bar{\alpha}_{t}} for ϵ\epsilon-prediction or σt\sigma_{t} for vv-prediction, so the correction naturally shrinks as α¯t→1\bar{\alpha}_{t}\to 1.
+The ablation in Table 6 supports this design choice. The direct-ztz_{t} variant drops to 62.862.8 SA / 31.631.6 PC, below the unaugmented backbone, consistent with the risk of scheduler mismatch, although this ablation does not isolate that mechanism.
+Appendix F Physics-IQ Evaluation
+Physics-IQ requires continuation from a fixed initial frame. We therefore trained matched image-to-video CogVideoX-5B control and LaMo adaptations on the same OpenVid data, with identical adapter initialization, optimizer, and 88-GPU, 2,0002{,}000-step budget. Only the LaMo arm adds the motion-field predictor and motion objectives. This shorter adaptation budget differs from the main CogVideoX-5B recipe.
+We evaluate all 38 scenarios of the Original Physics-IQ Solid Mechanics category from three fixed camera views (114 conditions). The matched LaMo adaptation scores 38.56 versus 36.31 for its CogVideoX-5B control, a 2.25-point improvement on this category.
+Appendix G Wan2.2 Flow-Matching Transfer
+To probe transfer beyond CogVideoX, we ported LaMo to Wan2.2-TI2V-5B, which has a different 48-channel causal spatiotemporal VAE and a flow-matching sampler. We re-encoded OpenVid with Wan’s VAE, recomputed latent-motion targets, trained a 48-channel motion-field predictor, and fine-tuned matched baseline and LaMo models using the same data, optimizer, seed, 2,0002{,}000-step budget, and LoRA rank/alpha of 128/64128/64. The target is VAE-specific; plug-and-play refers to retaining the target backbone architecture and I/O, not zero-shot transfer of a previously trained predictor.
+For the linear-flow convention in this implementation, xt=(1−σt)​x0+σt​ϵx_{t}=(1-\sigma_{t})x_{0}+\sigma_{t}\epsilon, u=ϵ−x0u=\epsilon-x_{0}, and the model-side clean-latent estimate is x^0=xt−σt​u^\hat{x}_{0}=x_{t}-\sigma_{t}\hat{u}. The drift loss remains on x^0\hat{x}_{0}; at sampling, guidance acts on the native predicted field u^\hat{u} through ∇u^ℒguide​(x^0,c)\nabla_{\hat{u}}\mathcal{L}_{\mathrm{guide}}(\hat{x}_{0},c). Since ∂x^0/∂u^=−σt​I\partial\hat{x}_{0}/\partial\hat{u}=-\sigma_{t}I, the corresponding correction to x^0\hat{x}_{0} is proportional to −σt2​∇x^0ℒguide-\sigma_{t}^{2}\nabla_{\hat{x}_{0}}\mathcal{L}_{\mathrm{guide}} and attenuates as σt→0\sigma_{t}\to 0. This affine conversion introduces no iterative inversion.
+Table 7 shows small improvements on VideoPhy SA and all three VideoPhy2 scores, alongside a decline in VideoPhy PC. It provides initial evidence of transfer to another VAE and denoising parameterization, rather than a universal improvement guarantee.
+Wan2.2 still uses a causal spatiotemporal VAE, so this experiment does not establish transfer to a framewise 2D VAE. Because τ\tau is measured in latent frames, a different VAE temporal stride changes the physical duration of the target difference and may require retuning τ\tau.
+Appendix H Inference Cost and Sensitivity
+Inference cost.
+We measured end-to-end generation on one A100-80GB with bfloat16, 720×480720\times 480 output, 49 frames, and 50 denoising steps, excluding model loading. At strength 25, guidance runs for the final 43 steps. Full LaMo adds 4.656% runtime and 0.248% peak memory relative to the public CogVideoX-2B run. On the matched predictor path, turning on guidance adds 1.311% runtime and no additional backbone forward pass. The 43-step window uses the default ρ=0.85\rho=0.85. The adapter-only and guidance-off rows use different inference call paths, so their times are not a component timing comparison.
+Table 8. Inference metrics on one A100-80GB. Mean ±\pm SD over eight matched trials.
+Condition
+E2E time
+Peak mem.
+Runtime
+Memory
+(s/video) ↓\downarrow
+(GB) ↓\downarrow
+increase (%) ↓\downarrow
+increase (%) ↓\downarrow
+Public CogVideoX-2B
+95.308±1.40795.308\pm 1.407
+8.9298.929
+00
+00
+LaMo adapter only
+99.780±0.82599.780\pm 0.825
+8.9298.929
++4.708+4.708
+00
+LaMo predictor, guidance off
+98.443±0.91798.443\pm 0.917
+8.9518.951
++3.312+3.312
++0.248+0.248
+Full LaMo
+99.725±0.91499.725\pm 0.914
+8.9518.951
++4.656+4.656
++0.248+0.248
+Table 9. Guidance strength and active-window sensitivity on VideoPhy2.
+λguide\lambda_{\mathrm{guide}}
+ρ\rho
+SA ↑\uparrow
+PC ↑\uparrow
+15
+0.80
+25.25
+74.41
+20
+0.80
+24.75
+74.92
+25
+0.80
+23.56
+74.07
+25
+0.85
+25.42
+75.42
+Guidance sensitivity.
+Table 9 reports the available VideoPhy2 sweep. Across the tested settings, SA ranges from 23.56 to 25.42 and PC from 74.07 to 75.42. The default (λguide,ρ)=(25,0.85)(\lambda_{\mathrm{guide}},\rho)=(25,0.85) has the highest scores among these tested settings; this limited sweep does not establish a global optimum.
+Table 10. Joint SE and FiLM ablation in the micro predictor on VideoPhy.
+Micro predictor
+SA ↑\uparrow
+PC ↑\uparrow
+Vanilla CNN
+62.79
+28.49
+CNN + SE + FiLM
+63.37
+30.23
+Micro-predictor architecture.
+The matched 88-GPU, 2,0002{,}000-step VideoPhy ablation in Table 10 compares a vanilla CNN with a predictor containing both SE and FiLM. The joint addition improves SA by 0.58 and PC by 1.74 points; this experiment does not isolate the modules individually.
+Experimental support, please
+view the build logs
+for errors. Generated by
+L
+A
+T
+E
+xml
+.
+Instructions for reporting errors
+We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile
+support. To report errors in the HTML that will help us improve conversion and rendering, choose any of the
+methods listed below:
+Click the "Report Issue" (
+) button, located in the page header.
+Tip: You can select the relevant text first, to include it in your report.
+Our team has already identified the following issues. We appreciate your time reviewing and reporting rendering errors we
+may not have found yet. Your efforts will help us improve the HTML versions for all readers, because disability
+should not be a barrier to accessing research. Thank you for your continued support in championing open access for
+all.
+Have a free development cycle? Help support accessibility at arXiv! Our collaborators at LaTeXML maintain a list of packages that need conversion, and welcome developer contributions.
+We gratefully acknowledge support from our major funders,
+member institutions, ,
+and all contributors.
+About ·
+Help ·
+Contact ·
+Subscribe ·
+Copyright ·
+Privacy ·
+Accessibility ·
+Operational Status (opens in new tab)

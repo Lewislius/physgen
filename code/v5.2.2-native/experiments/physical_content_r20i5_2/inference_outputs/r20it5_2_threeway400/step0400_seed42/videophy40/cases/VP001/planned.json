@@ -1,0 +1,61 @@
+{
+  "checkpoint": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i5_2/runs/r20it5_2_threeway400/step0400.pt",
+  "step": 400,
+  "case": "VP001",
+  "seed": 42,
+  "guidance": {
+    "kind": "three_arm_separate_physical_cfg",
+    "scale": 5.0,
+    "physical_scale": 1.0,
+    "formula": "v = vn + 5*(v0-vn) + 1*(vC-v0)",
+    "negative": "null native text; physical blocks disabled",
+    "text_only": "own native text; physical blocks disabled",
+    "positive": "own native text and physical evidence",
+    "task": "t2v",
+    "separate_physical_guidance": true
+  },
+  "suite": "videophy40",
+  "task": "t2v",
+  "revision": "R20-it5.2-threeway-20261120",
+  "caption": "A long jumper demonstrates a flawed technique, resulting in a short distance and an unbalanced landing.",
+  "sampler": {
+    "num_frames": 81,
+    "width": 832,
+    "height": 480,
+    "steps": 50,
+    "sampler": "shifted_euler",
+    "shift": 5.0,
+    "cfg": 5.0,
+    "seed": 42,
+    "best_of_n": 1,
+    "clamp_first": false,
+    "physical_scale": 1.0,
+    "guidance": "three_arm_separate_physical_cfg"
+  },
+  "canvas": null,
+  "positive_analysis": "1. Uncoordinated takeoff leg thrust causes insufficient horizontal velocity, limiting jump distance.  \n2. Premature landing foot contact destabilizes center of mass, inducing imbalance.  \n3. Asymmetric body posture during flight reduces aerodynamic efficiency, shortening range.  \n4. Uneven ground contact forces create torque imbalance, hindering stable landing posture.",
+  "physical_analysis": "1. Uncoordinated takeoff leg thrust causes insufficient horizontal velocity, limiting jump distance.  \n2. Premature landing foot contact destabilizes center of mass, inducing imbalance.  \n3. Asymmetric body posture during flight reduces aerodynamic efficiency, shortening range.  \n4. Uneven ground contact forces create torque imbalance, hindering stable landing posture.",
+  "negative_analysis": "",
+  "guidance_statistics": [
+    {
+      "sigma": 1.0,
+      "physical_delta_over_text_guided_rms": 0.16270335018634796,
+      "actual_scaled_physical_ratio": 0.16270335018634796,
+      "old_cfg5_physical_ratio_at_same_state": 0.8135167360305786
+    },
+    {
+      "sigma": 0.8441558480262756,
+      "physical_delta_over_text_guided_rms": 0.02008426934480667,
+      "actual_scaled_physical_ratio": 0.02008426934480667,
+      "old_cfg5_physical_ratio_at_same_state": 0.10042134672403336
+    },
+    {
+      "sigma": 0.09259258210659027,
+      "physical_delta_over_text_guided_rms": 0.028881771489977837,
+      "actual_scaled_physical_ratio": 0.028881771489977837,
+      "old_cfg5_physical_ratio_at_same_state": 0.14440885186195374
+    }
+  ],
+  "scope": "request only; no image",
+  "seconds": 240.15467672701925
+}

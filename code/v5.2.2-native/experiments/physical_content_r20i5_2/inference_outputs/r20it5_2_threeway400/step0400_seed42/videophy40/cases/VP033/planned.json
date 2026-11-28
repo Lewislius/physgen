@@ -1,0 +1,61 @@
+{
+  "checkpoint": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i5_2/runs/r20it5_2_threeway400/step0400.pt",
+  "step": 400,
+  "case": "VP033",
+  "seed": 42,
+  "guidance": {
+    "kind": "three_arm_separate_physical_cfg",
+    "scale": 5.0,
+    "physical_scale": 1.0,
+    "formula": "v = vn + 5*(v0-vn) + 1*(vC-v0)",
+    "negative": "null native text; physical blocks disabled",
+    "text_only": "own native text; physical blocks disabled",
+    "positive": "own native text and physical evidence",
+    "task": "t2v",
+    "separate_physical_guidance": true
+  },
+  "suite": "videophy40",
+  "task": "t2v",
+  "revision": "R20-it5.2-threeway-20261120",
+  "caption": "A player jumps high to block a spike, their hands impacting the ball forcefully, sending it back across the net.",
+  "sampler": {
+    "num_frames": 81,
+    "width": 832,
+    "height": 480,
+    "steps": 50,
+    "sampler": "shifted_euler",
+    "shift": 5.0,
+    "cfg": 5.0,
+    "seed": 42,
+    "best_of_n": 1,
+    "clamp_first": false,
+    "physical_scale": 1.0,
+    "guidance": "three_arm_separate_physical_cfg"
+  },
+  "canvas": null,
+  "positive_analysis": "1. Player’s hands must contact ball with sufficient force to redirect its trajectory across the net.  \n2. Ball’s elasticity ensures it rebounds after impact, preserving momentum direction.  \n3. Net’s tension allows ball to pass through without obstruction post-contact.  \n4. Player’s upward motion must align with ball’s descent to enable effective block.",
+  "physical_analysis": "1. Player’s hands must contact ball with sufficient force to redirect its trajectory across the net.  \n2. Ball’s elasticity ensures it rebounds after impact, preserving momentum direction.  \n3. Net’s tension allows ball to pass through without obstruction post-contact.  \n4. Player’s upward motion must align with ball’s descent to enable effective block.",
+  "negative_analysis": "",
+  "guidance_statistics": [
+    {
+      "sigma": 1.0,
+      "physical_delta_over_text_guided_rms": 0.06713498383760452,
+      "actual_scaled_physical_ratio": 0.06713498383760452,
+      "old_cfg5_physical_ratio_at_same_state": 0.335674911737442
+    },
+    {
+      "sigma": 0.8441558480262756,
+      "physical_delta_over_text_guided_rms": 0.028633499518036842,
+      "actual_scaled_physical_ratio": 0.028633499518036842,
+      "old_cfg5_physical_ratio_at_same_state": 0.14316749572753906
+    },
+    {
+      "sigma": 0.09259258210659027,
+      "physical_delta_over_text_guided_rms": 0.023799948394298553,
+      "actual_scaled_physical_ratio": 0.023799948394298553,
+      "old_cfg5_physical_ratio_at_same_state": 0.11899974197149277
+    }
+  ],
+  "scope": "request only; no image",
+  "seconds": 235.40229253517464
+}

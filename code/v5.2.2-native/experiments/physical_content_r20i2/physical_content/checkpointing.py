@@ -52,7 +52,7 @@ def save_checkpoint(model, optimizer, cfg, run, update, cursor, provenance=None)
 
 
 def restore_checkpoint(model, optimizer, path, cfg):
-    state = torch.load(path, map_location='cpu', weights_only=False)
+    state = torch.load(path, map_location='cpu', weights_only=False, mmap=True)
     if state.get('revision') != cfg['revision']:
         raise ValueError('Resume is not a NoChunks checkpoint for this run')
     if (state.get('plan') != cfg['plan'] or state.get('design_hash') != design_hash(cfg)):

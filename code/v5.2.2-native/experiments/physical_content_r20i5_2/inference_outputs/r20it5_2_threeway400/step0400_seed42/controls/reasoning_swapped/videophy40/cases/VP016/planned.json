@@ -1,0 +1,63 @@
+{
+  "checkpoint": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i5_2/runs/r20it5_2_threeway400/step0400.pt",
+  "step": 400,
+  "case": "VP016",
+  "seed": 42,
+  "guidance": {
+    "kind": "three_arm_separate_physical_cfg",
+    "scale": 5.0,
+    "physical_scale": 1.0,
+    "formula": "v = vn + 5*(v0-vn) + 1*(vC-v0)",
+    "negative": "null native text; physical blocks disabled",
+    "text_only": "own native text; physical blocks disabled",
+    "positive": "own native text and physical evidence",
+    "task": "t2v",
+    "separate_physical_guidance": true
+  },
+  "suite": "videophy40",
+  "task": "t2v",
+  "revision": "R20-it5.2-threeway-20261120",
+  "caption": "A scientist uses a probe to nudge a small, delicate insect on a leaf, causing it to twitch minimally.",
+  "sampler": {
+    "num_frames": 81,
+    "width": 832,
+    "height": 480,
+    "steps": 50,
+    "sampler": "shifted_euler",
+    "shift": 5.0,
+    "cfg": 5.0,
+    "seed": 42,
+    "best_of_n": 1,
+    "clamp_first": false,
+    "physical_scale": 1.0,
+    "guidance": "three_arm_separate_physical_cfg"
+  },
+  "intervention": "reasoning_swapped",
+  "donor": "VP017",
+  "canvas": null,
+  "positive_analysis": "1. Probe tip contacts insect’s body, applying minimal force.  \n2. Insect’s nervous system responds to tactile stimulus.  \n3. Muscle fibers contract briefly, causing twitch.  \n4. Leaf remains stable, supporting insect without displacement.",
+  "physical_analysis": "1. Wheel contacts curb, causing torque shift; rider leans inward to counterbalance rotational force.  \n2. Rider’s center of mass must remain above wheel’s contact point to prevent tipping.  \n3. Tire’s grip on ground enables rider to adjust stance without slipping during transition.  \n4. Rider’s body weight distribution shifts dynamically to maintain equilibrium over uneven surface.",
+  "negative_analysis": "",
+  "guidance_statistics": [
+    {
+      "sigma": 1.0,
+      "physical_delta_over_text_guided_rms": 0.04448718577623367,
+      "actual_scaled_physical_ratio": 0.04448718577623367,
+      "old_cfg5_physical_ratio_at_same_state": 0.22243592143058777
+    },
+    {
+      "sigma": 0.8441558480262756,
+      "physical_delta_over_text_guided_rms": 0.02322429046034813,
+      "actual_scaled_physical_ratio": 0.02322429046034813,
+      "old_cfg5_physical_ratio_at_same_state": 0.11612145602703094
+    },
+    {
+      "sigma": 0.09259258210659027,
+      "physical_delta_over_text_guided_rms": 0.029153337702155113,
+      "actual_scaled_physical_ratio": 0.029153337702155113,
+      "old_cfg5_physical_ratio_at_same_state": 0.14576669037342072
+    }
+  ],
+  "scope": "request only; no image",
+  "seconds": 235.1831923131831
+}

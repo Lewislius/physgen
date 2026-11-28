@@ -1,0 +1,812 @@
+Source: https://arxiv.org/html/2603.09094
+
+Chain of Event-Centric Causal Thought for Physically Plausible Video Generation
+Skip to main content
+Report GitHub Issue
+×
+Title:
+Content selection saved. Describe the issue below:
+Description:
+Submit without GitHub
+Submit in GitHub
+Why HTML?
+Report Issue
+Back to Abstract
+Download PDF
+Contents
+Reading mode
+Colour theme
+Abstract
+1 Introduction
+2 Related Works
+3 Methodology
+3.1 Overall Framework
+3.2 Physics-driven Event Chain Reasoning
+3.3 Transition-aware Cross-modal Prompting
+4 Experiments
+4.1 Experimental Setups
+4.2 Evaluation on PhyGenBench
+4.3 Evaluation on VideoPhy
+4.4 Ablation Studies
+5 Conclusion
+References
+License: CC BY 4.0
+arXiv:2603.09094v2 [cs.CV] 30 Mar 2026
+\svgpath
+figures/
+\svgsetupinkscapelatex=false,inkscapearea=drawing
+Chain of Event-Centric Causal Thought for
+Physically Plausible Video Generation
+Zixuan Wang
+Affiliation: Sichuan University
+Email: zixuan98@stu.scu.edu.cn
+Yixin Hu
+Affiliation: Sichuan University
+Email: yinjie@scu.edu.cn
+Haolan Wang
+Affiliation: Sichuan University
+Feng Chen
+Affiliation: The University of Adelaide
+Yan Liu
+Affiliation: Hong Kong Polytechnic University
+Wen Li
+Affiliation: University of Electronic Science and Technology of China
+Yinjie Lei
+Affiliation: Sichuan University
+Abstract
+Physically Plausible Video Generation (PPVG) has emerged as a promising avenue for modeling real-world physical phenomena. PPVG requires an understanding of commonsense knowledge, which remains a challenge for video diffusion models. Current approaches leverage commonsense reasoning capability of large language models to embed physical concepts into prompts. However, generation models often render physical phenomena as a single moment defined by prompts, due to the lack of conditioning mechanisms for modeling causal progression. In this paper, we view PPVG as generating a sequence of causally connected and dynamically evolving events. To realize this paradigm, we design two key modules: (1) Physics-driven Event Chain Reasoning. This module decomposes the physical phenomena described in prompts into multiple elementary event units, leveraging chain-of-thought reasoning. To mitigate causal ambiguity, we embed physical formulas as constraints to impose deterministic causal dependencies during reasoning. (2) Transition-aware Cross-modal Prompting (TCP). To maintain continuity between events, this module transforms causal event units into temporally aligned vision-language prompts. It summarizes discrete event descriptions to obtain causally consistent narratives, while progressively synthesizing visual keyframes of individual events by interactive editing. Comprehensive experiments on PhyGenBench and VideoPhy benchmarks demonstrate that our framework achieves superior performance in generating physically plausible videos across diverse physical domains. Code is available at https://github.com/ZixuanWang0525/CoECT.
+Figure 1: Overview of our physically plausible video generation framework. We firstly decompose complex physical phenomena into a sequence of elementary events guided by physical formulas ( Sec. 3.2), and secondly map logically ordered events to a holistic description and a set of keyframes, both of which are causally coherent ( Sec. 3.3). Our inferred vision-language prompts enable off-the-shelf diffusion frameworks to generate videos capturing the causal progression of physical phenomena.
+††footnotetext: †\dagger Equal contribution.††footnotetext: * Corresponding author.
+1 Introduction
+PPVG has opened up a wide range of real-world applications, including movie production [1], autonomous driving [2], and embodied AI [3]. In recent years, video diffusion models, such as Kling [4] and OpenAI-Sora [5], have demonstrated remarkable capabilities in synthesizing photorealistic scenes from user prompts. However, brief prompts fail to provide the detailed physical laws required for the physically plausible generation. This hinders such generative models from simulating real-world physical phenomena, e.g., fluid dynamics, light refraction, and thermodynamic effects.
+Recent PPVG studies [6, 7, 8] have augmented user prompts with physical concepts based on Large Language Model (LLM)-assisted reasoning. However, these approaches typically simplify the generated physical phenomena to a single moment defined by static prompts. This challenge arises due to: (1) Causal Ambiguity. In the real-world, physical phenomena unfold as causally ordered event units. Unfortunately, embedding a semantic tag to describe such complex phenomena often fails to capture their dynamic nature. This requires a structured decomposition of physical phenomena by causal deterministic reasoning. (2) Insufficient Physics-consistent Constraints. Language alone is inherently incapable of conveying the causal continuous between events. Visual cues (e.g., reference videos) can provide observable evidence of event transitions. Even so, visual priors tightly aligned with specified physical phenomena are often hard to obtain.
+In this paper, we propose an event-centric physically plausible video generation framework that models physical phenomena as transitions between causally linked events, as shown in Fig. 1. The framework consists of two core modules: (1) We design a Physics-driven Event Chain Reasoning (PECR) module (Sec. 3.2) to decompose physical phenomena into a sequence of fine-grained event units. To mitigate causal ambiguities, we embed computational analysis driven by physical formulas into the reasoning process with scene graphs. This enables the inference of physically realistic events with clear causal relationships. (2) We develop a Transition-aware Cross-modal Prompting (TCP) module (Sec. 3.3) to ensure causal coherence and visual continuity between generated events, through the synergy of semantic and visual prompts. From a semantic perspective, this module compresses multiple event descriptions into a single causally consistent representation using causal conjunctions. On the visual side, this module uses keyframes synthesized by interactive editing as visual prompts, maintaining the smooth transition between events.
+We evaluate our framework on PhyGenBench [9] and VideoPhy [10] benchmarks. Our framework significantly outperforms current PPVG approaches on physics-informed metrics across diverse physical domains. Crucially, videos generated by our framework can preserve reasonable chronological order of physical events. Our contributions are summarized as follows:
+•
+We propose an event-centric generation framework that models physically plausible videos as sequences of causally connected and dynamically evolving events.
+•
+To address causal ambiguity, we decompose physical phenomena into causally ordered event units by causal reasoning with deterministic physical constraints.
+•
+To constrain continuous generation between physical events, we synthesize temporally aligned semantic-visual prompts to guide event transitions.
+•
+Comprehensive experiments demonstrate that our framework outperforms existing methods in generating physically realistic and causally coherent videos.
+2 Related Works
+Physical Plausible Video Generation. To make videos obey physical laws, physics-aware generation has been explored. Several works [11, 12, 13] characterize physical phenomena through simulations based on graphics engines, which are integrated into diffusion sampling to enhance physical realism. To handle diverse open-domain physical phenomena, VideoREPA [14] leverages physical knowledge from foundation models. WISA [15] and PhysHPO [16] guide diffusion models to learn physical phenomena from decomposed principles. VLIPP [17], DiffPhy [8], PAG-SAD [7], and PhyT2V [6] leverage CoT reasoning to design physics-aware prompts. However, physical events unfold as causally ordered processes, while current methods, hindered by lack of causal modeling, often collapse them into a single scene.
+Chain-of-Thought in Visual Generation. Recent studies have adapted CoT reasoning [18] from language understanding to visual generation, which are divided into two categories. The first leverages reasoning before generation paradigm to augment conditioning signals [19, 20, 21, 22]. For example, LayerCraft [21], and GoT [22] enable the generation of multiple objects by reasoning about spatial arrangements. Others embed step-by-step reasoning into the synthesis process through reasoning during generation paradigm. Z-Sampling [23] performs diffusion self-reflection, bridging the gap between denoising and inversion. Visual-CoG [24] adopts a chain-of-guidance framework to supervise each generation stage. However, current approaches mainly focus on semantic and spatial reasoning, neglecting the modeling of deterministic causal relationships.
+Dual-Prompt in Video Generation. While natural language defines scene semantic, it often underspecifies detailed geometry and motion. Accordingly, visual cues are introduced to guide video generation, including reference image, spatial layouts, and motion priors. Some works [25, 26, 27, 28, 29] employ reference image as the appearance prior for generating high-fidelity textures and diverse visual styles. To enhance geometric details, several studies introduce spatial layouts during generation. SketchVideo [30] leverages sketches to constrain the contours of objects. DyST-XL [31] and BlobGEN-Vid [32] specify the locations of objects through bounding boxes and blobs, respectively. Given the dynamic nature of videos, recent studies use motion priors to capture sophisticated trajectories [33, 34]. However, these approaches primarily constrain individual scenes, lacking the ability to ensure smooth transitions between multiple events.
+3 Methodology
+3.1 Overall Framework
+Given a user-provided linguistic description ww of physical phenomenon, our goal is to generate the corresponding physically plausible video 𝐕\mathbf{V} which characterizes underlying progression of described phenomenon.
+Γ:w→𝐕,\Gamma:w\rightarrow\mathbf{V},
+(1)
+where Γ\Gamma denotes our physics-aware video generation framework. Specifically, our framework is organized as two synergistic modules. In Sec. 3.2, we design a Physics-driven Event Chain Reasoning (PECR) module, which interprets each complex phenomenon described in user-provided description into an ordered collection of physical events. In Sec. 3.3, we develop a Transition-aware Cross-modal Prompting (TCP) module, which bridges the event chain inferred by PECR module to the video generation process. Instead of time-invariant linguistic descriptions and reference images, our TCP module dynamically synthesizes dual-conditions evolving with physical processes.
+3.2 Physics-driven Event Chain Reasoning
+Figure 2: Overview of our PECR module ( Sec. 3.2). This module conceptualizes physical phenomena in user-provided descriptions as a series of causally ordered events governed by real-world physical formulas, where each event encompasses semantic descriptions and measurable physical parameters for key objects. This characterizes the underlying scene changes induced by such phenomena.
+Physical phenomenon involves the progression of events together with the corresponding changes of the physical parameters. Current studies [8, 6] typically bind a physical phenomenon to an individual object, and simply use a semantic tag to coarsely describe each phenomenon. Unlike such approaches, we conceptualize physical phenomena as a series of causally ordered events, as shown in Fig. 2. Each event can be regarded as a composite unit, encompassing descriptive information of objects’ semantic and interactions, as well as measurable physical conditions governed by physics formulas. This enables the characterization of crucial moments in a physical process from both qualitative and quantitative perspectives.
+Physics Formula Grounding. To numerically describe physical processes, we perform reasoning over the physics formulas ℱ∗\mathcal{F}^{*} based on the physical laws ℒ\mathcal{L} embedded in the linguistic description ww. Specifically, physical laws ℒ\mathcal{L} are determined by question answering, where options are defined according to [35]. Formula names associated with physical laws are inferred from the linguistic description. After that, inferred formula names 𝒩ℒ\mathcal{N}_{\mathcal{L}} are used as queries to retrieve physical formulas ℱ∗\mathcal{F}^{*} from knowledge bases.
+ℱ∗=TopKf∈ℱℒ⁡P⁡(f∣𝒩ℒ,ℒ),\mathcal{F}^{*}=\operatorname{TopK}_{f\in\mathcal{F}_{\mathcal{L}}}P(f\mid\mathcal{N}_{\mathcal{L}},\mathcal{L}),
+(2)
+where ℱℒ\mathcal{F}_{\mathcal{L}} denotes all formulas in the online knowledge base associated with physical laws ℒ\mathcal{L}. P⁡(⋅)P(\cdot) is the scoring function over the candidate formulas ℱℒ\mathcal{F}_{\mathcal{L}}. When no direct match of inferred formula names 𝒩ℒ\mathcal{N}_{\mathcal{L}} is found in ℱℒ\mathcal{F}_{\mathcal{L}}, we regenerate formula names using ℱℒ\mathcal{F}_{\mathcal{L}}. Once the formula is retrieved, the physical parameters required for formula analysis are set by commonesense reasoning.
+Physical Phenomena Decomposition. To characterize the scene changes induced by complex physical phenomena, we decompose these phenomena into an ordered sequence of key events {ℰt}t=1T={{𝒞t}t=1T,{𝒢t}t=1T}\{\mathcal{E}_{t}\}_{t=1}^{T}=\{\{\mathcal{C}_{t}\}_{t=1}^{T},\{\mathcal{G}_{t}\}_{t=1}^{T}\}. Where {ℰt}t=1T\{\mathcal{E}_{t}\}_{t=1}^{T} denotes the metadata of events, {𝒞t}t=1T\{\mathcal{C}_{t}\}_{t=1}^{T} specifies the physical conditions, {𝒢t}t=1T\{\mathcal{G}_{t}\}_{t=1}^{T} denotes the dynamic scene graph, and TT is the event number.
+Physical conditions are calculated on the basis of our retrieved physics formulas. Intermediate quantities produced during the analytical calculation provide additional physically meaningful signals. By analyzing whether significant variations occur in physical parameters, the boundaries of physical events can be determined. These boundaries enable the continuous video to be discretized into a sequence of events.
+𝒞t={(𝐏t,ℱ∗​(𝐏t))|‖𝐏t−𝐏t−1‖>τp},\mathcal{C}_{t}=\left\{\big(\mathbf{P}_{t},\mathcal{F}^{*}(\mathbf{P}_{t})\big)\,\big|\,\|\mathbf{P}_{t}-\mathbf{P}_{t-1}\|>\tau_{p}\right\},
+(3)
+where 𝐏t\mathbf{P}_{t} denotes the physical parameter vectors of all objects within the tt-th event. τp\tau_{p} is the variation threshold, determining whether the change in physical parameters is sufficient to indicate a new event. In order to ensure physical consistency, the parameters inferred for current event are validated against those of neighboring events by detecting abrupt changes that violate physical continuity. When invalid changes are found, the corresponding parameters and physical contexts are fed back for re-inference.
+After that, we update the scene graph based on physical conditions. Given 𝒞t\mathcal{C}_{t}, we update the nodes 𝒱t\mathcal{V}_{t} and edges ℛt\mathcal{R}_{t} of the scene graph 𝒢t={𝒱t,ℛt}\mathcal{G}_{t}=\{\mathcal{V}_{t},\mathcal{R}_{t}\}. For nodes 𝒱t\mathcal{V}_{t}, appearance (e.g., liquid changes color) or semantic label (e.g., burn to ashes) would be updated according to variations in their physical parameters. Update of edges ℛt\mathcal{R}_{t} is driven by changes of interactions between objects (e.g., a decrease in distance), which requires considering coordinated variations of physical parameters across multiple objects:
+𝒢t=Φ⁡(𝒢t−1,𝒞t),\mathcal{G}_{t}=\Phi(\mathcal{G}_{t-1},\mathcal{C}_{t}),
+(4)
+where Φ⁡(⋅)\Phi(\cdot) denotes the scene graph update function, which incorporates physical variations captured in 𝒞t\mathcal{C}_{t} into previous scene graph 𝒢t−1\mathcal{G}_{t-1} to produce current new graph 𝒢t\mathcal{G}_{t}.
+3.3 Transition-aware Cross-modal Prompting
+With a sequence of events inferred from the previous stage, the key challenge is to bridge such events to physically realistic video generation. A dual-condition framework [26, 28] serves as a promising solution. However, current frameworks fail to make conditions evolve over time, leading to an inability to capture events’ progression. Unlike prior work, we progressively synthesize semantic–visual prompts for each event while preserving seamless temporal progression, as shown in Fig. 3. The semantic prompt serves as a guidance during the denoising and the visual prompt replaces original Gaussian noise to provide physics-aware priors. Generation process is formally defined as:
+𝐙τz−1=ϵθ​(𝐙τz,𝐖),\mathbf{Z}_{\tau_{z}-1}=\epsilon_{\theta}(\mathbf{Z}_{\tau_{z}};\mathbf{W}),
+(5)
+where 𝐙τz\mathbf{Z}_{\tau_{z}} denotes the visual priors. 𝐖\mathbf{W} specifies the embedding of linguistic description. ϵθ\epsilon_{\theta} is denoising network of the video diffusion model.
+Figure 3: Overview of our TCP module ( Sec. 3.3). This module aims to generate semantic-visual prompts for each event based on its meta data. Semantic prompts are inferred by our proposed progressive narrative revision, serving as the guidance during denoising steps. Visual prompts are obtained by our proposed interactive keyframe synthesis, replacing original noise to provide physics-aware priors.
+Progressive Narrative Revision. Describing events independently can disrupt holistic coherence of narratives. Therefore, we perform minimal progressive revisions conditioned on the preceding context. Specifically, physical conditions 𝒞t\mathcal{C}_{t} constrain physically permissible transitions, e.g., rising temperature allows “melting” and excludes “freezing”. We employ scene graphs 𝒢t\mathcal{G}_{t} to preserve object identities and to specify which attributes and relations may change. Let wtw_{t} denotes the description of the tt-th event, we obtain wtw_{t} via:
+wt=LLM​(wt−1+Δ⁡(wt−1,𝒞t,𝒢t)),w_{t}=\text{LLM}\big(w_{t-1}+\Delta(w_{t-1},\mathcal{C}_{t},\mathcal{G}_{t})\big),
+(6)
+where Δ⁡(⋅)\Delta(\cdot) denotes an incremental semantic revision guided by 𝒞t\mathcal{C}_{t} and 𝒢t\mathcal{G}_{t}.
+Video diffusion models typically condition on a single sentence. However, concatenating multiple event descriptions produces semantic redundancy. Given this, we merge event descriptions into a positive semantic prompt via semantic condensation and causal connectives. Additionally, we construct a negative description w−∗w^{*}_{-}. Two descriptions are embedded separately and concatenated as:
+𝐖=[ψtext​(w+∗);ψtext​(w−∗)],\mathbf{W}=[\,\psi_{\text{text}}(w^{*}_{+});\;\psi_{\text{text}}(w^{*}_{-})\,],
+(7)
+where ψtext​(⋅)\psi_{\text{text}}(\cdot) is the text encoder.
+Interactive Keyframe Synthesis. While language provides conceptual semantic guidance, physically realistic details remain under-specified, due to the ambiguity of linguistic description. To embed physics-aware details into random Gaussian noise, we synthesize keyframes vtv_{t} for each physical event by interactive image editing. These generated keyframes serve as priors to guide video generation process. To be specific, we select the appropriate editing operator from a predefined set (e.g., drag or mask). The change in physical parameters across consecutive conditions acts as a numerical regularizer. It bounds the action space, including dragging magnitude and area of visual change. Practically, we draw operator cues on a source image to lead the modifications through Qwen-Image-Edit [36]. Each keyframe is obtained as follows:
+𝒪t=LLM​((𝒞t−1,𝒢t−1)→(𝒞t,𝒢t)),\mathcal{O}_{t}=\text{LLM}\big((\mathcal{C}_{t-1},\mathcal{G}_{t-1})\rightarrow(\mathcal{C}_{t},\mathcal{G}_{t})\big),
+(8)
+vt=Edit​(vt−1,𝒪t)v_{t}=\text{Edit}(v_{t-1};\mathcal{O}_{t})
+(9)
+where 𝒪t\mathcal{O}_{t} denotes the editing operator. The keyframe v1v_{1} is directly synthesized from the event description.
+To provide a smooth progression, we apply linear interpolation between keyframes. In parallel with inferring 𝒪t\mathcal{O}_{t}, a physically plausible time span dtd_{t} for the variation from the (t−1)(t-1)-th to the tt-th event is also predicted, which determines how many in-between frames are interpolated between vt−1v_{t-1} and vtv_{t}. Because video diffusion models often operate in a compressed feature space, we use VAE [37] to encode each keyframe. Based on predicted time span and embedded keyframe features, we perform frame interpolation as follows:
+𝐳0,t=INTERP⁡(ψimg​(vt−1),ψimg​(vt),dt),\mathbf{z}_{0,t}=\mathrm{INTERP}(\psi_{\text{img}}(v_{t-1}),\;\psi_{\text{img}}(v_{t});\;d_{t}\big),
+(10)
+where 𝐳0,t\mathbf{z}_{0,t} denotes the interpolated features for variation between two events. INTERP⁡(⋅)\mathrm{INTERP}(\cdot) specifies linear interpolation. ψimg​(⋅)\psi_{\text{img}}(\cdot) is VAE encoder. Given a predefined timestep τz\tau_{z}, we add noise to [𝐳0,…,𝐳T][\mathbf{z}_{0},…,\mathbf{z}_{T}], serving as priors to denoising process of the video diffusion model.
+𝐙τz=[𝐳0,…,𝐳T]+στz2​ϵ,ϵ∼𝒩⁡(0,I),\mathbf{Z}_{\tau_{z}}=[\mathbf{z}_{0},…,\mathbf{z}_{T}]+\sigma_{\tau_{z}}^{2}\epsilon,\quad\epsilon\sim\mathcal{N}(0,I),
+(11)
+where στz2\sigma_{\tau_{z}}^{2} denotes the variance of Gaussian noise.
+4 Experiments
+4.1 Experimental Setups
+Figure 4: Visualization of physics-aware video generation results across four physical domains. Compared with baseline CogVideo-5B [38], our approach yields causally coherent progressions of physical phenomena, e.g., the glass ball sinks, the bottom shadow extends in the direction of the light, gradual melting of ice, fire spreading through the paper. All prompts are sourced from PhyGenBench [9].
+Datasets. We evaluate on PhyGenBench [9] and VideoPhy [10] datasets. Specifically, PhyGenBench comprises 160 designed linguistic descriptions spanning 27 physical laws across four fundamental domains, namely mechanics, optics, thermal, and material. VideoPhy provides a collection of 688 human-verified linguistic prompts, describing various physical interactions between objects, comprising solid-solid, solid-fluid, and fluid-fluid.
+Evaluation Metrics. Following PhyGenBench [9], we use Physical Commonsense Alignment (PCA) as our metric, which indicates video quality by considering key phenomena detection, physics order verification, and overall naturalness evaluation. For VideoPhy [10], we use its provided VideoCon-Physics evaluator to assess Semantic Adherence (SA) and Physical Commonsense (PC). SA evaluates whether a linguistic description is semantically grounded in generated video frames. PC examines whether the depicted actions and object properties conform to real-world physics laws.
+Implementation Details. We use CogVideoX 5B [38] as our video generation baseline. Following the official implementation, the video generation model is configured with 161 frames per sample and a resolution of 1360×\times768. For language reasoning, we employ an open-source GPT-OSS-20B [39] with the default configuration. We use the Qwen-Image family [36] for keyframe generation.
+Table 1: Performance comparison on PhyGenBench [9] across four physical domains. The best and second-best results are highlighted and underlined, respectively.
+Methods
+Physical domains (↑\uparrow)
+Avg.
+Mechanics
+Optics
+Thermal
+Material
+Video Foundation Model
+Lavie [40]
+0.30
+0.44
+0.38
+0.32
+0.36
+VideoCrafter v2.0 [41]
+-
+-
+-
+-
+0.48
+Open-Sora v1.2 [42]
+0.43
+0.50
+0.34
+0.37
+0.44
+Vchitect v2.0 [43]
+0.41
+0.56
+0.44
+0.37
+0.45
+Wan [44]
+0.36
+0.53
+0.36
+0.33
+0.40
+Kling [45]
+0.45
+0.58
+0.50
+0.40
+0.49
+Pika [46]
+0.35
+0.56
+0.43
+0.39
+0.44
+Gen-3 [47]
+0.45
+0.57
+0.49
+0.51
+0.51
+Physics-aware Video Generation Model
+WISA [15]
+-
+-
+-
+-
+0.43
+DiffPhy [8]
+0.53
+0.59
+0.58
+0.46
+0.54
+CogVideoX-5B [38]
+0.39
+0.55
+0.40
+0.42
+0.45
++ PhyT2V [6]
+0.45
+0.55
+0.43
+0.53
+0.50
++ SGD [7]
+0.49
+0.58
+0.42
+0.48
+0.49
++ PhysHPO [16]
+0.55
+0.68
+0.50
+0.65
+0.61
++ Ours
+0.67
+0.72
+0.65
+0.60
+0.66
+Table 2: Performance comparisons on VideoPhy [10] across various physical interactions between objects. The best and second-best results are highlighted and underlined, respectively.
+Methods
+Overall (%)
+Solid-Solid (%)
+Solid-Fluid (%)
+Fluid-Fluid (%)
+SA, PC
+SA
+PC
+SA, PC
+SA
+PC
+SA, PC
+SA
+PC
+SA, PC
+SA
+PC
+Video Foundation Model
+VideoCrafter2 [41]
+19.0
+48.5
+34.6
+4.9
+31.5
+23.8
+27.4
+57.5
+41.8
+32.7
+69.1
+43.6
+LaVIE [40]
+15.7
+48.7
+28.0
+8.5
+37.3
+19.0
+15.8
+52.1
+30.8
+34.5
+69.1
+43.6
+SVD-T2I2V [48]
+11.9
+42.4
+30.8
+4.2
+25.9
+27.3
+17.1
+52.7
+32.9
+18.2
+58.2
+34.5
+OpenSora [42]
+4.9
+18.0
+23.5
+1.4
+7.7
+23.8
+7.5
+30.1
+21.9
+7.3
+12.7
+27.3
+Pika [46]
+19.7
+41.1
+36.5
+13.6
+24.8
+36.8
+16.3
+46.5
+27.9
+44.0
+68.0
+58.0
+Dream Machine [49]
+13.6
+61.9
+21.8
+12.6
+50.0
+24.3
+16.6
+68.1
+23.6
+9.0
+76.3
+11.0
+Lumiere [50]
+9.0
+38.4
+27.9
+8.4
+26.6
+27.3
+9.6
+47.3
+26.0
+9.1
+45.5
+34.5
+Physics-aware Video Generation Model
+CogVideoX-5B [38]
+39.6
+63.3
+53
+24.4
+50.3
+43.3
+53.1
+76.5
+59.3
+43.6
+61.8
+61.8
++ PhyT2V [6]
+40.1
+-
+-
+25.4
+-
+-
+48.6
+-
+-
+55.4
+-
+-
++ Vanilla DPO [51]
+41.3
+-
+-
+28.2
+-
+-
+50.0
+-
+-
+51.8
+-
+-
++ Ours
+49.3
+79.5
+59.4
+40.6
+73.4
+53.8
+60.0
+85.6
+66.7
+54.5
+85.4
+61.8
+Figure 5: Visualization of physics-aware video generation results across various physical interactions between objects. Compared with baseline CogVideo-5B [38], our approach demonstrates clearer causal progression, e.g., butter spread along the knife movement, continuous honey inflow with a rising level, and monotonic spring compression. All prompts are sourced from VideoPhy [10].
+4.2 Evaluation on PhyGenBench
+We compare our framework with video foundation models [40, 41, 42, 43, 44, 45, 47, 38] and physics-aware video generation models [15, 8, 6, 7, 16] on the PhyGenBench [9] benchmark. As shown in Tab. 1, our framework consistently achieves the best overall performance of 0.66, surpassing PhysHPO [16] (previous SOTA) by 8.19% on average. As shown in Fig. 4, compared with the baseline CogVideo-5B [38], our framework achieves visually more realistic generation of gradual sinking (row 1), light refraction (row 2), realistic melting (row 3), and natural combustion (row 4). These results indicate the ability of our framework to understand physical laws and their corresponding visual dynamics by explicitly considering causally ordered events.
+4.3 Evaluation on VideoPhy
+We compare our framework with some video generation models [41, 40, 48, 42, 46, 49, 50, 38, 16, 6] on the VideoPhy [10] benchmark. As shown in Tab. 2, our approach achieves 49.3% scores (SA=1, PC=1) in general, significantly outperforming previous SOTA approach PhysHPO [16] by approximately 3.4%. This confirms the effectiveness of our framework in adhering to the semantic cues and following physical laws by leveraging vision-language prompts inferred via CoT reasoning. As shown in Fig. 5, compared with the baseline CogVideo-5B [38], our approach shows butter spreads along the knife path (row 1), honey pouring as a continuous viscous stream with a steadily rising liquid level (row 2), and the spring shortens monotonically under sustained compression (row 3). These cases emphasize that our framework can capture interactions between objects in diverse physical phases.
+4.4 Ablation Studies
+We perform ablation studies based on PhyGenBench [9] to systematically analyze the contributions of each block in our proposed PECR and TCP modules.
+Table 3: Ablation analysis of PECR and TCP modules, including Physics Formula Grounding (PFG) and Physical Phenomena Decomposition (PPD) in PECR, and Progressive Narrative Revision (PNR) and Interactive Keyframe Synthesis (IRS) in TCP.
+Variant
+Physical domains (↑\uparrow)
+Avg.
+Mechanics
+Optics
+Thermal
+Material
+Ours
+0.67
+0.72
+0.65
+0.60
+0.66
+Ablations of PECR module
+w/o PFG
+0.63
+0.69
+0.61
+0.53
+0.62
+w/o PPD
+0.58
+0.67
+0.61
+0.52
+0.59
+Ablations of TCP module
+w/o PNR
+0.65
+0.70
+0.64
+0.56
+0.64
+w/o IKS
+0.50
+0.64
+0.58
+0.48
+0.55
+Figure 6: Ablation of the PECR module. Physical-driven CoT reasoning in PECR is crucial for modeling gradual changes in physical conditions and preserving causal consistency across events.
+PFG and PPD blocks in PECR. We analyze the effectiveness of the Physics Formula Grounding (PFG) and Physical Phenomena Decomposition (PPD) blocks in PECR module. When removing the PFG block, physical events are inferred solely from original descriptions; whereas without PPD block, cross-modal conditions are derived only from physical formulas. As shown in Tab. 3, excluding the PFG block causes an average performance drops of about 6% across physical domains, underscoring the necessity of formulas to quantitatively understand physical laws. Similarly, removing the PPD block leads to an average decline of around 11%, indicating its effectiveness in generating realistic physical progressions by decomposing complex processes into logically ordered event chains.
+To validate the role of PECR module in our overall framework, we disable its CoT reasoning and verification procedures. In this setup, the module directly infers the scene graph of individual events from original descriptions. As shown in Fig. 6, our framework correctly generates the gradual color transition in the litmus solution from purple to red, whereas the baseline produces a persistently red solution. Upon inspecting inferred scene graphs, we observe that the PECR module updates the color property of the litmus node across events, but the variant leaves it unchanged. This indicates that PECR helps capture the causal progression of events by modeling how physical conditions evolve across events.
+PNR and IKS blocks in TCP. We investigate the impact of the Progressive Narrative Revision (PNR) and Interactive Keyframe Synthesis (IRS) blocks in TCP module. As shown in Tab. 3, without PNR block causes a moderate average drop of about 3%, demonstrating its supportive role in improving the continuity and smooth evolution of scenes. Conversely, excluding the IKS block results in a significant average decrease of approximately 17%, which underscores the essential role of explicitly generating dedicated keyframes for each physical phase in anchoring cross-frame dynamics and preserving a physically grounded visual progression. We also evaluate the effectiveness of visual prompts in TCP module. As shown in Fig. 7, the rounded shape of the rugby ball is preserved when keyframes provide reasonable visual cues. Conversely, the baseline produces an implausible result in which the ball sinks into the ground rather than resting on the surface. This result shows that the physical realism of visual prompts directly affects the structural fidelity of the generated content.
+Figure 7: Ablation of visual prompts in TCP module. Physically consistent visual keyframe prompts are crucial, as unrealistic keyframes mislead the generator and lead to structurally implausible content.
+5 Conclusion
+This paper addresses the challenge of generating physics-aware videos characterizing the ordered progression of physical phenomena governed by real-world physical laws. In place of depicting a complex physical phenomenon by simple semantic labels, we decompose each phenomenon into a sequence of causally linked physical events based on standard physical formulas. We infer physical events and translate them into vision-language prompts that correspond to each event. These prompts are then used to condition the video generation process, ensuring alignment with physical dynamics. Comprehensive experiments confirm the effectiveness of our framework in generating physically plausible videos, especially in modeling complex and evolving physical phenomena.
+Acknowledgement: This work was supported by the National Natural Science Foundation of China (No. U23B2013, 62276176). This work was also partly supported by the SICHUAN Provincial Natural Science Foundation (No. 2024NSFJQ0023).
+References
+[1]
+R. Zhang, B. Yu, J. Min, Y. Xin, Z. Wei, J. N. Shi, M. Huang, X. Kong, N. L. Xin, S. Jiang, et al. (2025)
+Generative ai for film creation: a survey of recent advances.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR),
+pp. 6267–6279.
+Cited by: §1.
+[2]
+B. Deng, R. Tucker, Z. Li, L. Guibas, N. Snavely, and G. Wetzstein (2024)
+Streetscapes: large-scale consistent street view generation using autoregressive video diffusion.
+In ACM SIGGRAPH 2024 Conference Papers,
+pp. 1–11.
+Cited by: §1.
+[3]
+N. Agarwal, A. Ali, M. Bala, Y. Balaji, E. Barker, T. Cai, P. Chattopadhyay, Y. Chen, Y. Cui, Y. Ding, et al. (2025)
+Cosmos world foundation model platform for physical ai.
+arXiv preprint arXiv:2501.03575.
+Cited by: §1.
+[4]
+Kuaishou (2024)
+Kling.
+Note: https://klingai.kuaishou.com/Accessed: 2024-09-03
+Cited by: §1.
+[5]
+Y. Liu, K. Zhang, Y. Li, Z. Yan, C. Gao, R. Chen, Z. Yuan, Y. Huang, H. Sun, J. Gao, et al. (2024)
+Sora: a review on background, technology, limitations, and opportunities of large vision models.
+arXiv preprint arXiv:2402.17177.
+Cited by: §1.
+[6]
+Q. Xue, X. Yin, B. Yang, and W. Gao (2025)
+Phyt2v: llm-guided iterative self-refinement for physics-grounded text-to-video generation.
+In Proceedings of the Computer Vision and Pattern Recognition Conference (CVPR),
+pp. 18826–18836.
+Cited by: §1,
+§2,
+§3.2,
+§4.2,
+§4.3,
+Table 1,
+Table 2.
+[7]
+Y. Hao, C. Chen, A. S. Mian, C. Xu, and D. Liu (2025)
+Enhancing physical plausibility in video generation by reasoning the implausibility.
+arXiv preprint arXiv:2509.24702.
+Cited by: §1,
+§2,
+§4.2,
+Table 1.
+[8]
+K. Zhang, C. Xiao, Y. Mei, J. Xu, and V. M. Patel (2025)
+Think before you diffuse: llms-guided physics-aware video generation.
+arXiv preprint arXiv:2505.21653.
+Cited by: §1,
+§2,
+§3.2,
+§4.2,
+Table 1.
+[9]
+F. Meng, J. Liao, X. Tan, W. Shao, Q. Lu, K. Zhang, Y. Cheng, D. Li, Y. Qiao, and P. Luo (2024)
+Towards world simulator: crafting physical commonsense-based benchmark for video generation.
+arXiv preprint arXiv:2410.05363.
+Cited by: §1,
+Figure 4,
+Figure 4,
+§4.1,
+§4.1,
+§4.2,
+§4.4,
+Table 1,
+Table 1.
+[10]
+H. Bansal, Z. Lin, T. Xie, Z. Zong, M. Yarom, Y. Bitton, C. Jiang, Y. Sun, K. Chang, and A. Grover (2024)
+Videophy: evaluating physical commonsense for video generation.
+arXiv preprint arXiv:2406.03520.
+Cited by: §1,
+Figure 5,
+Figure 5,
+§4.1,
+§4.1,
+§4.3,
+Table 2,
+Table 2.
+[11]
+Y. Hu, L. Anderson, T. Li, Q. Sun, N. Carr, J. Ragan-Kelley, and F. Durand (2019)
+Difftaichi: differentiable programming for physical simulation.
+arXiv preprint arXiv:1910.00935.
+Cited by: §2.
+[12]
+Y. Hu, T. Li, L. Anderson, J. Ragan-Kelley, and F. Durand (2019)
+Taichi: a language for high-performance computation on spatially sparse data structures.
+ACM Transactions on Graphics (TOG) 38 (6), pp. 1–16.
+Cited by: §2.
+[13]
+H. Hsu, C. Lin, A. J. Zhai, H. Xia, and S. Wang (2025)
+Autovfx: physically realistic video editing from natural language instructions.
+In 2025 International Conference on 3D Vision (3DV),
+pp. 769–780.
+Cited by: §2.
+[14]
+X. Zhang, J. Liao, S. Zhang, F. Meng, X. Wan, J. Yan, and Y. Cheng (2025)
+VideoREPA: learning physics for video generation through relational alignment with foundation models.
+arXiv preprint arXiv:2505.23656.
+Cited by: §2.
+[15]
+J. Wang, A. Ma, K. Cao, J. Zheng, Z. Zhang, J. Feng, S. Liu, Y. Ma, B. Cheng, D. Leng, et al. (2025)
+Wisa: world simulator assistant for physics-aware text-to-video generation.
+arXiv preprint arXiv:2503.08153.
+Cited by: §2,
+§4.2,
+Table 1.
+[16]
+H. H. Chen, H. Huang, Q. Chen, H. Yang, and S. Lim (2025)
+Hierarchical fine-grained preference optimization for physically plausible video generation.
+arXiv preprint arXiv:2508.10858.
+Cited by: §2,
+§4.2,
+§4.3,
+Table 1.
+[17]
+X. Yang, B. Li, Y. Zhang, Z. Yin, L. Bai, L. Ma, Z. Wang, J. Cai, T. Wong, H. Lu, et al. (2025)
+VLIPP: towards physically plausible video generation with vision and language informed physical prior.
+arXiv preprint arXiv:2503.23368.
+Cited by: §2.
+[18]
+J. Wei, X. Wang, D. Schuurmans, M. Bosma, F. Xia, E. Chi, Q. V. Le, D. Zhou, et al. (2022)
+Chain-of-thought prompting elicits reasoning in large language models.
+Advances in Neural Information Processing Systems (NeurIPS) 35, pp. 24824–24837.
+Cited by: §2.
+[19]
+W. Huang, S. Chen, Z. Xie, S. Cao, S. Tang, Y. Shen, Q. Yin, W. Hu, X. Wang, Y. Tang, et al. (2025)
+Interleaving reasoning for better text-to-image generation.
+arXiv preprint arXiv:2509.06945.
+Cited by: §2.
+[20]
+Z. Zeng, J. Zhang, W. Li, and M. Z. Shou (2025)
+Draw-in-mind: learning precise image editing via chain-of-thought imagination.
+arXiv preprint arXiv:2509.01986.
+Cited by: §2.
+[21]
+Y. Zhang, J. Li, and Y. Tai (2025)
+Layercraft: enhancing text-to-image generation with cot reasoning and layered object integration.
+arXiv preprint arXiv:2504.00010.
+Cited by: §2.
+[22]
+R. Fang, C. Duan, K. Wang, L. Huang, H. Li, S. Yan, H. Tian, X. Zeng, R. Zhao, J. Dai, et al. (2025)
+Got: unleashing reasoning capability of multimodal large language model for visual generation and editing.
+arXiv preprint arXiv:2503.10639.
+Cited by: §2.
+[23]
+L. Bai, S. Shao, Z. Zhou, Z. Qi, Z. Xu, H. Xiong, and Z. Xie (2024)
+Zigzag diffusion sampling: diffusion models can self-improve via self-reflection.
+arXiv preprint arXiv:2412.10891.
+Cited by: §2.
+[24]
+Y. Li, P. Chen, M. Han, B. Pi, H. Shi, R. Zhao, Y. Yao, X. Zhang, and J. Song (2025)
+Visual-cog: stage-aware reinforcement learning with chain of guidance for text-to-image generation.
+arXiv preprint arXiv:2508.18032.
+Cited by: §2.
+[25]
+R. Girdhar, M. Singh, A. Brown, Q. Duval, S. Azadi, S. S. Rambhatla, A. Shah, X. Yin, D. Parikh, and I. Misra (2024)
+Factorizing text-to-video generation by explicit image conditioning.
+In European Conference on Computer Vision (ECCV),
+pp. 205–224.
+Cited by: §2.
+[26]
+Z. Lin, W. Liu, C. Chen, J. Lu, W. Hu, T. Fu, J. Allardice, Z. Lai, L. Song, B. Zhang, et al. (2025)
+Stiv: scalable text and image conditioned video generation.
+In Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV),
+pp. 16249–16259.
+Cited by: §2,
+§3.3.
+[27]
+B. Lai, S. Lee, X. Cao, X. Li, and J. M. Rehg (2025)
+Incorporating flexible image conditioning into text-to-video diffusion models without training.
+arXiv preprint arXiv:2505.20629.
+Cited by: §2.
+[28]
+H. Ni, B. Egger, S. Lohit, A. Cherian, Y. Wang, T. Koike-Akino, S. X. Huang, and T. K. Marks (2024)
+Ti2v-zero: zero-shot image conditioning for text-to-video diffusion models.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR),
+pp. 9015–9025.
+Cited by: §2,
+§3.3.
+[29]
+X. Li, W. Chu, Y. Wu, W. Yuan, F. Liu, Q. Zhang, F. Li, H. Feng, E. Ding, and J. Wang (2023)
+Videogen: a reference-guided latent diffusion approach for high definition text-to-video generation.
+arXiv preprint arXiv:2309.00398.
+Cited by: §2.
+[30]
+F. Liu, H. Fu, X. Wang, W. Ye, P. Wan, D. Zhang, and L. Gao (2025)
+SketchVideo: sketch-based video generation and editing.
+In Proceedings of the Computer Vision and Pattern Recognition Conference (CVPR),
+pp. 23379–23390.
+Cited by: §2.
+[31]
+W. He, M. Liu, Y. Yu, Z. Wang, and C. Wu (2025)
+DyST-xl: dynamic layout planning and content control for compositional text-to-video generation.
+arXiv preprint arXiv:2504.15032.
+Cited by: §2.
+[32]
+W. Feng, C. Liu, S. Liu, W. Y. Wang, A. Vahdat, and W. Nie (2025)
+Blobgen-vid: compositional text-to-video generation with blob video representations.
+In Proceedings of the Computer Vision and Pattern Recognition Conference (CVPR),
+pp. 12989–12998.
+Cited by: §2.
+[33]
+H. Zhou, C. Wang, R. Nie, J. Liu, D. Yu, Q. Yu, and C. Wang (2025)
+Trackgo: a flexible and efficient method for controllable video generation.
+In Proceedings of the AAAI Conference on Artificial Intelligence (AAAI),
+Vol. 39, pp. 10743–10751.
+Cited by: §2.
+[34]
+X. He, S. Wang, J. Yang, X. Wu, Y. Wang, K. Wang, Z. Zhan, O. Ruwase, Y. Shen, and X. E. Wang (2024)
+Mojito: motion trajectory and intensity control for video generation.
+arXiv preprint arXiv:2412.08948.
+Cited by: §2.
+[35]
+M. Lin, X. Wang, Y. Wang, S. Wang, F. Dai, P. Ding, C. Wang, Z. Zuo, N. Sang, S. Huang, et al. (2025)
+Exploring the evolution of physics cognition in video generation: a survey.
+arXiv preprint arXiv:2503.21765.
+Cited by: §3.2.
+[36]
+C. Wu, J. Li, J. Zhou, J. Lin, K. Gao, K. Yan, S. Yin, S. Bai, X. Xu, Y. Chen, et al. (2025)
+Qwen-image technical report.
+arXiv preprint arXiv:2508.02324.
+Cited by: §3.3,
+§4.1.
+[37]
+D. P. Kingma and M. Welling (2013)
+Auto-encoding variational bayes.
+arXiv preprint arXiv:1312.6114.
+Cited by: §3.3.
+[38]
+Z. Yang, J. Teng, W. Zheng, M. Ding, S. Huang, J. Xu, Y. Yang, W. Hong, X. Zhang, G. Feng, et al. (2024)
+Cogvideox: text-to-video diffusion models with an expert transformer.
+arXiv preprint arXiv:2408.06072.
+Cited by: Figure 4,
+Figure 4,
+Figure 5,
+Figure 5,
+§4.1,
+§4.2,
+§4.3,
+Table 1,
+Table 2.
+[39]
+OpenAI (2025)
+GPT-oss-20b model card.
+Note: https://openai.com/index/gpt-oss-model-card/
+Cited by: §4.1.
+[40]
+Y. Wang, X. Chen, X. Ma, S. Zhou, Z. Huang, Y. Wang, C. Yang, Y. He, J. Yu, P. Yang, et al. (2025)
+Lavie: high-quality video generation with cascaded latent diffusion models.
+International Journal of Computer Vision (IJCV) 133 (5), pp. 3059–3078.
+Cited by: §4.2,
+§4.3,
+Table 1,
+Table 2.
+[41]
+H. Chen, Y. Zhang, X. Cun, M. Xia, X. Wang, C. Weng, and Y. Shan (2024)
+Videocrafter2: overcoming data limitations for high-quality video diffusion models.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR),
+pp. 7310–7320.
+Cited by: §4.2,
+§4.3,
+Table 1,
+Table 2.
+[42]
+Z. Zheng, X. Peng, T. Yang, C. Shen, S. Li, H. Liu, Y. Zhou, T. Li, and Y. You (2024)
+Open-sora: democratizing efficient video production for all.
+arXiv preprint arXiv:2412.20404.
+Cited by: §4.2,
+§4.3,
+Table 1,
+Table 2.
+[43]
+W. Fan, C. Si, J. Song, Z. Yang, Y. He, L. Zhuo, Z. Huang, Z. Dong, J. He, D. Pan, et al. (2025)
+Vchitect-2.0: parallel transformer for scaling up video diffusion models.
+arXiv preprint arXiv:2501.08453.
+Cited by: §4.2,
+Table 1.
+[44]
+T. Wan, A. Wang, B. Ai, B. Wen, C. Mao, C. Xie, D. Chen, F. Yu, H. Zhao, J. Yang, et al. (2025)
+Wan: open and advanced large-scale video generative models.
+arXiv preprint arXiv:2503.20314.
+Cited by: §4.2,
+Table 1.
+[45]
+K. AI (2024)
+Kling.
+Note: https://www.klingai.com/
+Cited by: §4.2,
+Table 1.
+[46]
+Pika (2024)
+Pika.
+Note: https://pika.art/
+Cited by: §4.3,
+Table 1,
+Table 2.
+[47]
+A. Germanidis and R. Research (2024)
+Introducing gen-3 alpha: a new frontier for video generation.
+Note: https://runwayml.com/research/introducing-gen-3-alpha/
+Cited by: §4.2,
+Table 1.
+[48]
+A. Blattmann, T. Dockhorn, S. Kulal, D. Mendelevitch, M. Kilian, D. Lorenz, Y. Levi, Z. English, V. Voleti, A. Letts, et al. (2023)
+Stable video diffusion: scaling latent video diffusion models to large datasets.
+arXiv preprint arXiv:2311.15127.
+Cited by: §4.3,
+Table 2.
+[49]
+L. AI (2024)
+Luma dream machine: ai video generator.
+Note: https://lumalabs.ai/dream-machine
+Cited by: §4.3,
+Table 2.
+[50]
+O. Bar-Tal, H. Chefer, O. Tov, C. Herrmann, R. Paiss, S. Zada, A. Ephrat, J. Hur, G. Liu, A. Raj, et al. (2024)
+Lumiere: a space-time diffusion model for video generation.
+In SIGGRAPH Asia 2024 Conference Papers,
+pp. 1–11.
+Cited by: §4.3,
+Table 2.
+[51]
+B. Wallace, M. Dang, R. Rafailov, L. Zhou, A. Lou, S. Purushwalkam, S. Ermon, C. Xiong, S. Joty, and N. Naik (2024)
+Diffusion model alignment using direct preference optimization.
+In CVPR,
+pp. 8228–8238.
+Cited by: Table 2.
+Experimental support, please
+view the build logs
+for errors. Generated by
+L
+A
+T
+E
+xml
+.
+Instructions for reporting errors
+We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile
+support. To report errors in the HTML that will help us improve conversion and rendering, choose any of the
+methods listed below:
+Click the "Report Issue" (
+) button, located in the page header.
+Tip: You can select the relevant text first, to include it in your report.
+Our team has already identified the following issues. We appreciate your time reviewing and reporting rendering errors we
+may not have found yet. Your efforts will help us improve the HTML versions for all readers, because disability
+should not be a barrier to accessing research. Thank you for your continued support in championing open access for
+all.
+Have a free development cycle? Help support accessibility at arXiv! Our collaborators at LaTeXML maintain a list of packages that need conversion, and welcome developer contributions.
+We gratefully acknowledge support from our major funders,
+member institutions, ,
+and all contributors.
+About ·
+Help ·
+Contact ·
+Subscribe ·
+Copyright ·
+Privacy ·
+Accessibility ·
+Operational Status (opens in new tab)

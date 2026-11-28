@@ -1,0 +1,29 @@
+继续同一候选对话。用户将新版正式命名R20IT9.2，目录experiments/physical_content_r20i9_2，原IT9快照/配置/视频均保留。用户再次明确：不做上述审计清单，直接形成有依据的有效最终设计。画质比native好但PC不如native且off/swap没证明物理收益，是不能接受的；只修Qwen输入再赌训练也不足以完成任务。IT10所有架构已撤回，不可改名恢复。
+
+先纠正你78轮：你又提enhancement_off/semantic_query_off/c_i和“读方差小就不能提升PC”，这是撤回IT10的控制/机制，不是当前IT9。IT9没有c_i模块。语义侧是contextual64；现有六控制为off/swap/mean/V-O初值/iterations_off/association_off。正常vssemantic_off如何改变swap需要交叉条件，现有并无结果。不要把小方差推成物理无效定理。
+
+输入修正已实际实现并通过官方小Qwen真实尾层input hook、两MQ梯度、来源隔离、重算梯度精确一致；原Qwen不更新、语义MQ仍用原finalnormalized输出，物理MQ/R/law/融合地址改为真实最后decoder输入。报告在新目录reports/aligned_source_checks.json。这只是接口修复，不是物理收益。
+
+40新增证据（原始分数已逐题对齐，非物理因果定理）：nativePC3.85有9个5分；A3.675有5个，B3.75有6个，A/B都没有新增5分。A/B各修好3个3->4，同时损失更多4/5案例。B正常/off/swap PC均4，normal比off或swap均3升3降10平；off与swap逐例PC相同。B normalSA3.25/off3/swap3.1875，J5/3/5。相同分数不等于相同画面。B没有concept.02，不能用A辅助项解释B。5%joint-null是当前CFG训练匹配，不是证明R能被忽略的根因。零初始化不是终态小输出证据，不能虚构逐层RMS。不同源架构与native比较还有共同LoRA适配，未识别纯分支根因。
+
+用户新转来的建议包括“分支唯一信息源/先冻LoRA/缩容量低秩/拼R到caption正对照/从latent造接触能量标签”。GPT不采纳：旧IT7先200物理独训已出主体擦除，不能机械恢复；瓶颈不能迫使学物理；latent距离不能冒称接触/能量；同checkpoint未训练过的拼接context失败不能证明文本物理无效；不在固定40上选择训练样本；不追PC5假阳性；不加新大评测。
+
+GPT现在提出一个可落地、不同于撤回IT10的联合设计，请你认真批判并给出你自己的改进，不要再退回“只改输入先跑”：
+
+1) 物理增强从离线静态64条件，改成同一全视频前向内、根据当前视频状态再次读取完整R。保留原contextual64与R-only physical64，没有新token家族，没有对象槽。
+   旧IT9的全部C在prepare_content里形成，尚未见本层视频。新方案每个site用当前视频状态作反馈：已有R-only MQ条件决定该看当前帧哪些视觉特征，得到64个视觉证据；视觉证据只修正物理MQ的查询，再用该查询重读完整R的K/V。最终物理内容的值仍全部来自完整R，视频证据绝不进入执行V，不是视觉内容旁路。
+   概念式：visual_evidence(t,m)=Attn(Q_R(C_m),K_video(h_t),V_video(h_t)); q_R(t,m)=q_R(m)+W_feedback visual_evidence(t,m); C_R(t,m)=Attn(q_R(t,m),K_R(full_R),V_R(full_R))。完整R的条件/作用/结果共同解释，不叫逐词因果。
+   每个真实latent时刻t都有当前状态的读取，全部T同时批处理，Wan仍对全视频整体前向，不分段生成。64查询是同一组现有MQ在各时刻使用，不是64物体/事件，也不把词序绑定视频阶段；actual seconds/progress/duration沿用。无额外未来预测、轨迹、因果mask假装严格因果。基础Wan h本就双向，所以只声称推理语义含因果而不是数学因果隔离。
+   视觉读可以复用现有视频Q与R的nativeK匹配空间做反向打分，或用各层独立native投影；新3072->4096反馈桥全宽0初始化，以免随机反馈破坏现有语义/物理表示。最终回到R读取，堵住“把视频值经MQ写回”的旁路，这与IT3 video_to_content把视频backread直接加到execute不同。
+   成本是O(T*64*spatial)注意力，不做额外N*N全视频混合；全宽桥每site12.6M，五site63M，若需private视觉V再+47M。每层独立参数、原Qwen冻结，现有MQ/增强SwiGLU预训练初始化继续用。
+
+2) 真实下一层物理作用从Q-only改成受当前视频状态和R共同影响的Q/K/V。基于IT3 V路径曾有PC作用、IT9仅Q没有净PC收益，但正面处理其历史SA/颜色损伤，绝不当安全保证。
+   仍在1/8/15/22/29实际native self-attention内，不增加第二次视频attention。定义d=LN_private(h_next+read)-LN_private(h_next)，乘原生AdaScale；dq=Q_private d，dk=K_private d，dv=V_private d。三个private投影从当前对应Wan原始Q/K/V独立初始化，bias-free且可训练。q/k用当前原生norm的FP32响应差，v=V_native(h)+dv。现有原生V不是冻结状态借口——这里是真正新增生成V的条件响应，和已可训练的R-reader V/O不同。
+   三个增量都必须依赖当前h和这次R-read；read=0时严格0。不是旧IT3的W_v(read_C)从全局槽直接造值，没有1.5增益，也不动原生caption。保持现有独立物理FFN响应，让其承担原有SA/局部内容收益；QKV用于跨位置、跨时间的状态更新，不以全局写入RMS作为物理强度目标。
+   代价新增K/V约94M参数，五层同构，原有Flash128head/RoPE/scale不换；无IT10独立physicalpair分数、无head256。
+
+3) 监督仍为实际生成的FM/tail+现有过程项，no teacher/RGB/帧差/未来任务/margin/错误R惩罚/质量门控/幅度限制。优先让新时间化物理内容与真实QKV执行接通生成学习；不要再说只接通就已证明有效。正常/off/swap及新反馈关闭、K/V增量关闭的必要16即可归因，不加审计矩阵或600。
+
+请评判：反馈是否真的增加有用的物理选择能力还是重复reader？如何设计反馈计算/初始化最合理，不引入视频值执行旁路？新的K/V差分能否比Q-only更有实际状态作用，怎样避免重演IT3来源公共化损伤（靠内容与执行结构，不靠clamp/gate）？如果你反对具体某项，提出你自己的同等实质、可落地替代计算，而不是回到“先修输入/接受上限/等指标”。我们要选一个整合后的IT9.2主线，不排列组合抽盲盒。
+
+你可以提出有用Expert或可靠物理标签，但必须进入真正执行、无k类槽和未知物理量真值，算清1600/400下成本。保留完整R、明确每条信息用途，不能把query敏感性或先验模拟当结果保证。最多2200中文字。

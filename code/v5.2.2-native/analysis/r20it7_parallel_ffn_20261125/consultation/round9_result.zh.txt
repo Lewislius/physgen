@@ -1,0 +1,45 @@
+先修正三点。接受五套独立尾层适配：共享同一份冻结Qwen基底，不复制12.5GiB；前28层一次no_grad，五个尾层适配各跑8层，共40层可微，对照当前MQ的36层，不是5倍完整Qwen。按Qwen实际4096/12288、Q32/KV8/head128，r32只加Q/K/V/O+up/down约15.2M/深度，五套约76M；gate另计，IT8先不加。E_key、E_content各4096×3072约12.58M/深度，五套约126M；加caption Q/K小LoRA约1M，总新增约203M。撤回H_train−H_frozen双attention：键相同会消掉native锚点，键不同又混入键路由变化，不作为主接口。
+
+## 主候选：词级锚定物理内容 + 原生文本注意力复用
+
+原生Wan支路保留self-attn、T5 caption cross-attn、3072→14336→3072 GELU FFN、shift/scale和现有视觉LoRA。只加一个小的**语义路由适配**：原生caption cross-attn的Q/K加rank16、零初始化LoRA，V/O冻结；这不是第二套semantic value，只改caption词到视频token的路由。物理路径使用原生文本注意力的base K/V/O，不用caption LoRA，避免两条路径共享适配权重。
+
+Qwen侧：完整R在线输入，前28层冻结no_grad；后8层保留一份预训练基底，五个Wan深度各配一套独立LoRA，覆盖Q/K/V/O+up/down，rank32。每个Wan深度用自己adapter跑一次尾层，得到逐词\(H_j^\ell\in\mathbb R^{4096}\)，词身份和上下文由Qwen因果自注意力保留，不另加随机增强器。R默认只用R本身，不加request前缀；若40显示指代错误，合规替代是request+R编码但物理K/V只取R词行，request行不执行，不声称完全隔离。
+
+每站定义
+\[
+K_j=K_{\rm native}(N_j)+E_{key}^\ell(H_j),\quad
+V_j=V_{\rm native}(N_j)\odot E_{content}^\ell(H_j),
+\]
+其中\(N_j\)是现有同词native锚点，\(K_{\rm native},V_{\rm native},O\)是原生文本注意力base投影；\(E_{key}\)小随机初始化，\(E_{content}=0\)。物理查询取原生caption更新后的状态：
+\[
+q=\mathrm{Norm}^{cap}(a^{cap})W_Q^{\rm base},\quad
+p=\mathrm{MHA}(q,K,V)W_O^{\rm base}.
+\]
+融合为
+\[
+a'=a^{cap}+p,
+\]
+在原生FFN归一化前加回，之后走原生FFN。没有独立物理norm、没有独立物理FFN、没有\(W_f[d_s;d_p]\)、没有256槽、没有视频写回R。\(p\)是全宽3072逐token残差；\(E_{content}=0\)时\(p=0\)，整站严格等于原生；但\(W_O\)、\(V_{\rm native}\)非零，第一步\(E_{content}\)有真实梯度，不是双零。
+
+## A/B判断
+
+**B优先，A不进入IT8。** A的独立物理FFN、独立norm和Wan时间调制是第二个生成器；即使做“同FFN无源响应”差分，差分本身仍可学成大的自由变换，SA风险高于B。只有MQ实际40同时出现“PC升、SA不降、R交换依赖”且B被证明容量不足时，A才值得单开对照；不能把A、B混在一个版本里。B的风险是TAR式公共加法：若\(E_{content}\)学成词间几乎相同的通道门，物理读只是对native词值的第二次通用重读，PC可能升但R内容没被用。这是最强反例之一，必须用swapped R/mean控制和画面审查拒绝。
+
+## 学习目标与数据流
+
+目标只沿用真实目标：
+\[
+L=L_{\rm FM}+\lambda_tL_{\rm tail}+\lambda_pL_{\rm process}.
+\]
+\(L_{\rm process}\)沿用现有最终clean latent局部状态/视频相邻状态pair KL，不是DDPM后验；不加未来预测、不加末段FM、不加source重建、不加物理分类loss。当前794 unlabeled、806 missing、interactions/objects为0，不能假设标签。空T5+空R的CFG负条件保留：R为空时物理路径无词，直接令\(p=0\)，走原生uncond。
+
+前两步：初始化时caption Q/K LoRA、现有视觉LoRA的B=0，\(E_{content}=0\)，整站原生。第一步梯度只打开\(E_{content}\)、caption Q/K和原生视觉LoRA；Qwen尾层LoRA的B和\(E_{key}\)因\(E_{content}=0\)梯度为零。第二步\(E_{content}\)非零后，Qwen LoRA和\(E_{key}\)才获得梯度。BF16确有吞小增量风险：\(E_{content}\)、V调制和\(p\)至少用FP32主权重与FP32残差累加，记录第一步后\(\|E_{content}\|\)和\(\|p\|/\|a^{cap}\|\)；若连续多步低于BF16相对ulp，改用FP32物理分支，不用可学习门控补救。这些检查只证明接口打开，不证明PC/SA。
+
+相比从零桥接，本候选依赖同词native锚点、预训练Qwen尾层和真实过程梯度，样本效率理由更充分；但MetaQuery/ThinkDiff的大规模预训练和代理对齐不能当作本地效果证据。
+
+## 最强反例与决策
+
+最强反例：Qwen LoRA只学出通用语言/request特征，\(E_{content}\)和\(E_{key}\)在词间塌成近似常量；物理注意力变成对native词值的通用二次读，swapped R输出近似normal，mean控制仍得高PC，但主体、手、气球消失，HARD SApass仍0。若caption Q/K LoRA只强化常见词、忽略困难词，也会出现PC升SA降。两种都必须拒绝，不能因PC单项过线保留。
+
+同例SA/PC/Joint共同提高的唯一机制是：\(p\)补上R中遗漏的物理关系，同时原生caption residual和FFN不被覆盖；HARD SApass=0只能靠caption Q/K路由与物理R读共同尝试，不能保证。若HARD仍0，本版失败，不靠调CFG或缩小物理通过。IT8代码可准备，但必须等IT7-MQ的40/60/16实际结果再决定是否启动；若MQ显示源路径未被使用或SA崩，不因本候选理论好听就硬上。最终仍以同一normal checkpoint全40的PC≥3.9、SA≥3.25、Joint≥13及真实画面/过程审查为准，未过不跑600/HARD180。

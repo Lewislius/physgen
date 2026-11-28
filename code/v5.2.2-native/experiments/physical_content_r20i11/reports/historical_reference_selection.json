@@ -1,0 +1,169 @@
+{
+  "utc": "2026-11-28T01:55:14.116843+00:00",
+  "status": "reference_selection_not_final_architecture",
+  "source_index": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/analysis/t2v_40_60_all_versions_20261127/all_versions.csv",
+  "candidates": [
+    {
+      "version": "R20IT2",
+      "role": "primary_physical_reference",
+      "original40": {
+        "sa": 3.15,
+        "pc": 3.725,
+        "joint": 11
+      },
+      "original60": {
+        "sa": 3.05,
+        "pc": 3.75,
+        "joint": 14
+      },
+      "reference_to_retain": "完整物理条件通过对应层的物理处理参与生成；物理分支在配对16中有PC增益。",
+      "paired_evidence": "16例normal 3.3125/3.9375/6，no_c 3.3125/3.6875/4（SA/PC/Joint）。",
+      "unresolved": "有高PC但没有完整动作的实际视频；不能将PC通过率等同于过程正确。",
+      "source40": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i2/inference_outputs/r20it2_dual_branch400/step0400_seed42/videophy40/scores.json",
+      "source60": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i2/inference_outputs/r20it2_dual_branch400/step0400_seed42/full60/videophy60/scores.json"
+    },
+    {
+      "version": "R20GT",
+      "role": "primary_execution_reference",
+      "original40": {
+        "sa": 3.1,
+        "pc": 3.75,
+        "joint": 9
+      },
+      "original60": {
+        "sa": 3.066666666666667,
+        "pc": 3.783333333333333,
+        "joint": 15
+      },
+      "reference_to_retain": "对应深度独立物理块、视频与条件共同处理、参考差分执行。",
+      "paired_evidence": "16例normal 3.0625/4.125/4，no_c 3.125/3.875/4；features_off 3.1875/4.0/4。",
+      "unresolved": "正确R相对置换的优势并不稳定；全局分数未达目标，600正在运行。",
+      "source40": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20g/inference_outputs/r20gt_source_local_execution400/step0400_seed42/videophy40/scores.json",
+      "source60": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20g/inference_outputs/r20gt_source_local_execution400/step0400_seed42/full60/videophy60/scores.json"
+    },
+    {
+      "version": "R20BT-new",
+      "role": "joint_and_visual_reference",
+      "original40": {
+        "sa": 3.175,
+        "pc": 3.6,
+        "joint": 12
+      },
+      "original60": {
+        "sa": 3.066666666666667,
+        "pc": 3.6,
+        "joint": 16
+      },
+      "reference_to_retain": "对应深度预训练初始化和完整物理处理容量。",
+      "paired_evidence": "16例normal 3.375/3.9375/7，no_c 3.125/3.875/4。",
+      "unresolved": "均值/置换仍表现接近；完整分支可包含通用视频/语义适配，不能原样继承。",
+      "source40": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20bt_new/inference_outputs/r20bt_new_depth_matched400/step0400_seed42/videophy40/scores.json",
+      "source60": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20bt_new/inference_outputs/r20bt_new_depth_matched400/step0400_seed42/full60/videophy60/scores.json"
+    },
+    {
+      "version": "R20IT7-MQ",
+      "role": "semantic_enhancement_reference",
+      "original40": {
+        "sa": 3.15,
+        "pc": 3.6,
+        "joint": 11
+      },
+      "original60": {
+        "sa": 3.05,
+        "pc": 3.716666666666667,
+        "joint": 14
+      },
+      "reference_to_retain": "整段说明加工后再交给独立物理执行；保留其语义与Joint方面的参考价值。",
+      "paired_evidence": "16例normal 3.3125/3.9375/6，MQ+词增强关闭 3.1875/3.9375/3。",
+      "unresolved": "这个控制同时移除两部分，且PC相等，不能声称单独MQ已证明增强物理。",
+      "source40": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/analysis/r20it7_parallel_ffn_20261125/runs/fresh400_mq_1600_blk96_20261125T124308Z/evaluation/videophy40/scores.json",
+      "source60": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/analysis/r20it7_parallel_ffn_20261125/runs/fresh400_mq_1600_blk96_20261125T124308Z/evaluation/videophy60/scores.json"
+    },
+    {
+      "version": "R20FT",
+      "role": "quality_reference",
+      "original40": {
+        "sa": 3.225,
+        "pc": 3.625,
+        "joint": 9
+      },
+      "original60": {
+        "sa": 3.0833333333333335,
+        "pc": 3.7,
+        "joint": 13
+      },
+      "reference_to_retain": "视频状态参与条件处理，考察主体和动作表达的较好案例。",
+      "paired_evidence": "16例normal 3.25/3.9375/5，video_binding_off 3.25/4.0/5。",
+      "unresolved": "视频反馈组件无配对收益，不能仅凭整版SA就重新加入同样反馈。",
+      "source40": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20f/inference_outputs/r20ft_grounded_physical_response400/step0400_seed42/videophy40/scores.json",
+      "source60": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20f/inference_outputs/r20ft_grounded_physical_response400/step0400_seed42/full60/videophy60/scores.json"
+    },
+    {
+      "version": "R20IT3",
+      "role": "selective_attention_reference",
+      "original40": {
+        "sa": 3.075,
+        "pc": 3.8,
+        "joint": 9
+      },
+      "original60": {
+        "sa": 2.9833333333333334,
+        "pc": 3.8333333333333335,
+        "joint": 12
+      },
+      "reference_to_retain": "完整物理分支曾影响PC，但进一步区分注意力与新增值的贡献。",
+      "paired_evidence": "16例normal 3.0625/4.0/3，no_c 3.1875/3.6875/4，value_off 3.1875/4.0/4。",
+      "unresolved": "新增V通道未显示净收益；其较高PC伴随SA/Joint取舍，不整版照搬。",
+      "source40": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i3/inference_outputs/r20it3_centered_value400/step0400_seed42/videophy40/scores.json",
+      "source60": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i3/inference_outputs/r20it3_centered_value400/step0400_seed42/full60/videophy60/scores.json"
+    },
+    {
+      "version": "R20IT6",
+      "role": "secondary_source_reference",
+      "original40": {
+        "sa": 3.125,
+        "pc": 3.775,
+        "joint": 8
+      },
+      "original60": {
+        "sa": 3.0166666666666666,
+        "pc": 3.8,
+        "joint": 10
+      },
+      "reference_to_retain": "完整来源读取和原生执行接合的历史参考。",
+      "paired_evidence": "600 SA/PC/Joint通过率为27.17%/60.67%/23.0%。",
+      "unresolved": "完整600没有超过IT2的PC，也未突破Joint；不因名称带物理而优先。",
+      "source40": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6/runs/r20it6_source_local400/evaluation/videophy40/scores.json",
+      "source60": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6/runs/r20it6_source_local400/evaluation/videophy60/scores.json"
+    }
+  ],
+  "decisions": [
+    "以IT2和GT作为物理执行的主要参考；BT-new/MQ作为共同提升语义与Joint的参考，FT作为画面样例参考。不是把所有组件拼在一起。",
+    "当前IT11候选沿GT的独立对应层处理发展，但修改来源执行与原生协同方式，并处理caption可替代reasoning的训练责任问题。",
+    "与旧版相同的设计不计为新增创新；从这些版本继承的是有依据的能力，新增部分须具体回应已观察失败。",
+    "原生初始化保持官方Wan2.2，Qwen基础冻结；不继承任何实验权重。",
+    "IT10原始40与必要16完成后结合视频定稿IT11；IT12–14由实际结果逐版确定，不预排组合。"
+  ],
+  "not_primary": [
+    {
+      "version": "R19CT",
+      "reason": "PC40=3.925但SA2.9、Joint8；不符合共同提升目标。"
+    },
+    {
+      "version": "旧IT7/已停止的旧IT10",
+      "reason": "主体擦除或雪花/画质崩坏，不恢复其失败写入作为主线。"
+    },
+    {
+      "version": "IT9 A/B",
+      "reason": "扩写提示词结果不与原提示词混排，现有配对没有PC净收益；画面保留仍可作局部参考。"
+    }
+  ],
+  "comparison_limits": [
+    "表中全部为原提示词、Wan2.2、400步；版本间数据与设计仍有差异，不是单一组件重训消融。",
+    "不同历史600的sampler/negative可能不同；不能据整版分差把全部收益归给物理分支。",
+    "ProPhy论文聚合值与本地40不可直接等价比较；最终使用可比的600/HARD180协议。"
+  ],
+  "formal_training_initialization": "fresh_official_foundations_only",
+  "maximum_version": "R20IT14",
+  "goal_achieved": false
+}

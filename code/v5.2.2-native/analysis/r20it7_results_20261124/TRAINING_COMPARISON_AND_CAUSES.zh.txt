@@ -1,0 +1,77 @@
+IT6 / IT6.2 / IT7 训练对照与画面崩坏分析
+2026-11-25。基于冻结提交、正式配置、实际训练日志和已完成的配对视频。不是新训练结果。
+
+一、核实的历史训练流程
+
+IT6 Search71124：400步、原1600条、batch4；1–128物理分支，129–400物理+LoRA。LoRA峰值2e-5、启用后51步warmup；物理warmup13步。目标0.8FM+0.2tail+0.0005读匹配+0.03*ramp32*4sigma(1-sigma)*process。
+条件设计95%完整/5%文字物理全空；实际1522/78。128步LoRA梯度0，129步0.0032518，确实在第129步启用。
+40例SA3.125/PC3.775/Joint8；60例3.016667/3.8/10。
+
+IT6.2 Search71279：同为128+272、1600、batch4、同一LoRA峰值和51步warmup。目标0.8FM+0.2tail+0.10*ramp32*4sigma(1-sigma)*局部process；没有IT6的wrong-read margin。
+条件设计85%完整/10%文字空reasoning在/5%全空；实际1348/174/78。128步LoRA梯度0，129步0.0021826。reasoning-only微批另冻结主干LoRA，不让它为该臂补场景；这不等于语义分支不会损伤场景。
+40例SA3.025/PC3.725/Joint7；60例2.983333/3.716667/12。不能把别的版本或中途PC3.55记录当成这个正式400结果。
+
+IT7原1600 Search71994：200+200、400步、batch4；LoRA峰值2e-5、启用后25步warmup。目标0.8FM+0.2tail+0.02*ramp32*source_cycle；没有process KL。
+95%完整/5%仅物理空；实际1520/80，仅文本样本集中在后200步。没有全空微调样本。
+40例SA2.675/PC4.125/Joint6；60例2.683333/4.133333/9。
+
+两版历史LoRA学习率逐步相加为0.003652；IT7原1600为0.002952。这只是预定学习率预算，不能当成实际学习量或单独解释崩坏。
+IT6与IT6.2的78条全空中，32条在冻结LoRA阶段，只有46条在联合阶段；前面的全空没有有效的可训练生成路径。新候选可在不改全局95/5的前提下，把全空安排在联合阶段。
+
+二、最有依据的成因排序
+
+1. 物理路径在当前checkpoint上伤害主体/细节：证据强。
+同一16例、同一checkpoint和协议，normal SA2.6875，off3.1875，swapped3.125。VP004/026等可见主体恢复。off保留当前LoRA，不是官方原生，但已足以定位当前物理路径的净损伤。
+不能反推成“所有物理方法无用”，也不能拿PC4.125掩盖损伤。
+
+2. 执行接口与内容表示同时变化：机制明确，贡献大小尚未隔离。
+IT6的逐词memory是native_words+Qwen增量，供K/V读取；IT7的K有native参照，V却是从零学习的Qwen投影。
+IT7又把读出r直接加到已经LN2/AdaLN的FFN输入u，最终h+F(u)+[F(u+r)-F(u)]等于h+F(u+r)。它并不只修物理通道。
+冻结V/O和共用原生FFN不能阻止r改变视觉通道。五个站点反复执行，可影响主体、颜色和材质。r可以逐位置变化，所以“同一种全局常数写入”不是代码事实；公共来源也可通过不同视觉状态产生不同输出。
+新的原生归一化接口与逐词原生参照有明确的接口动机，不能声称因此主体不会消失。独立小Wan反例已验证：公共内容在新接口下仍可产生非零且随位置变化的修正。
+
+3. 条件训练与CFG不对应：事实确认，是需要实际修正的缺口。
+IT7用95%完整/5%仅物理空训练LoRA，却用空文字+空物理作为两路CFG的负支路。微调改变了LoRA，不能假定空条件函数仍等于官方模型。
+两路CFG=u+5(c-u)，若引入同状态仅文本预测t，则为u+5(t-u)+5(c-t)。参考误差及物理增量都进入引导。当前没有数据证明这一项是全部崩坏来源；off较好尤其说明不能只归罪于负支路。
+按用户最新授权，新候选实际改为95%完整/5%全空；不靠调低CFG或物理幅度作主修复。
+
+4. 词回读辅助缺少有效学习与结果约束：证据强，但不能唯一判定它造成崩坏。
+原1600末20步，去除text-only零值后为1.002878，全零参照1.005026。原先约0.93的批均值混入无回读任务的零值，不能当作显著重建改善。
+词回读发生在FFN执行前，即使重建成功，也不检查手、尺子、接触或结果。原始参数组梯度范数不可直接当作学习能力之比。
+隔离候选已撤掉回读解码器与其损失，没有把权重加大当成解决方法。
+
+5. 两阶段长度可能影响协调，但“先训物理必然导致崩坏”不成立。
+IT6/IT6.2也先训物理，画面与SA却比IT7好。IT7的600步任务增加了联合训练，仍未解决质量。因此撤回“LoRA首步加入就是必要修复”的定稿；候选参考实际IT6的128+272，避免同时盲改训练范式。
+
+6. 数据与监督提供的物理证据有限，是背景风险，不是本次退化的唯一解释。
+同一原1600条也产生当前崩坏，不能归罪于新增800条。长caption/短评测prompt、短训练动作、说明与可见区间不完全对应会影响泛化；这些因素也存在于较好的旧版，必须与执行路径变化区分。
+固定40/60是81帧24fps约3.375秒；不能误按全600的16fps约5.06秒解释本次差距。
+
+三、关于FM/tail、process与PC的必要澄清
+
+训练没有PC反向。官方PC不带目标caption，近空/简化视频可得高分，这属于实际评分盲点；不是已经证明优化器在追求PC奖励。
+FM/tail以真实视频为目标，不直接奖励删主体。条件预测不充分、模型欠拟合或错误写入可以导致平滑和简化，但不能因存在MSE就认定正确解是空画面。IT6也用了相同FM/tail，进一步反对“FM本身解释全部退化”。
+历史process并非真实物理定律。IT6.2同帧3x3候选的中心化键秩至多8，5个时间位置x3x3邻域的键秩至多44，远低于局部latent描述维度。因此KL可以对部分结构误差不敏感。不能盲目恢复0.10权重或认定它能保住所有细节。
+source_mean_values仍是本条来源的均值，不是全数据公共向量；它改变内容选择，也改变分布。它反对当前逐词执行有稳定综合收益，但不能唯一证明学到的是request或来源均值。
+swapped带供体request语境。当前可以判断整份来源替换的影响，不能据此唯一识别某条因果句。后续严格对照需保持目标request编码语境；本轮未重新计算Qwen缓存。
+
+四、本轮已动手修正的范围
+
+隔离位置：analysis/r20it7_native_interface_20261125。原正式实验及所有结果未改。
+1. 已实现原生归一化/AdaLN之前接入条件的FFN响应；增量数值使用FP32并检查偏置抵消。
+2. 已实现对应深度的原生词参照与Qwen内容增量读取，各深度参数独立；完整源词保留。没有额外request执行值，也没有旧跨帧邻居value写回。
+3. 已删除候选的词回读解码器/目标；不采用两步采样训练。探索代码与结果仅留档。
+4. 已改为参考IT6的阶段机制与学习率函数；临时冻结的LoRA从初始化就在优化器参数列表中，避免第二阶段有梯度却不更新。
+5. 已改95%完整/5%全空，共1520/80，80条安排在可训练LoRA的联合阶段。全空只去文字/物理条件，真实视频目标、噪声和时间信息不被置零。
+6. 必要CPU检查通过实际小30层Wan：0/7/14/21/28正确、初始原生误差0、重计算前后梯度一致、阶段切换真实更新LoRA、全空样本训练原生适配且不夹带物理内容。
+
+这些检查是实现证据，不是SA、PC或画质收益证据。普通生成损失之外的过程监督尚未定稿；公共内容捷径尚未被证实消除。未运行新的全尺寸训练/推理，没有把候选标为可提交，也没有宣称目标达成。
+
+证据路径
+  experiments/physical_content_r20i6/snapshots/20261121T142902Z/{train.py,physical_content/model.py,physical_content/objectives.py,physical_content/content.py}
+  experiments/physical_content_r20i6/runs/r20it6_source_local400/{config.json,train.jsonl,evaluation/*/scores.json}
+  experiments/physical_content_r20i6_2/snapshots/20261121T162642Z/{train.py,physical_content/model.py,physical_content/objectives.py,physical_content/process_supervision.py}
+  experiments/physical_content_r20i6_2/runs/r20it6_2_source_execution400/{config.json,train.jsonl,evaluation/*/scores.json}
+  experiments/physical_content_r20i7/runs/fresh400_1600_blk96_20261124T114241Z/{config.json,train.jsonl,evaluation/*/scores.json}
+  analysis/r20it7_results_20261124/{RESULTS.zh.txt,source_cycle_reference.json,original1600_400_paired_reasoning_swapped_results.json}
+  analysis/r20it7_native_interface_20261125/{interface_report.json,model_report.json,protocol_report.json}

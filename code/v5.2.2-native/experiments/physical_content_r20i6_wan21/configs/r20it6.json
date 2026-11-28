@@ -1,0 +1,148 @@
+{
+  "version": "R20IT6-Wan21-1.3B-v1",
+  "status": "ready_for_training",
+  "task": "t2v",
+  "paths": {
+    "wan_code": "/home/liuzhirui/model/Wan2.1",
+    "wan_checkpoint": "/home/liuzhirui/model/Wan2.1/Wan2.1-T2V-1.3B",
+    "qwen_checkpoint": "/home/liuzhirui/model/Qwen3-VL/Qwen3-VL-8B-Instruct",
+    "train_cache": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20f_wan2.1/preparation/wan21_cache",
+    "input_cache": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20f/preparation/full_reasoning_cache/input",
+    "words_cache": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20f/preparation/full_reasoning_cache/words",
+    "native_words_cache": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20f_wan2.1/preparation/wan21_cache/native_words",
+    "interface_output": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20f/preparation/input_normalization.pt",
+    "inference_evidence": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20f_wan2.1/preparation/wan21_cache/inference",
+    "cache": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20f_wan2.1/preparation/wan21_cache",
+    "run_dir": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_wan21/runs/r20it6_wan21_fresh400",
+    "pair_manifest": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6/preparation/source_pairs.json",
+    "eval_noise_cache": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6_wan21/preparation/eval_noise"
+  },
+  "base": {
+    "video_lora_rank": 32,
+    "video_lora_alpha": 32,
+    "freeze_text_qkvo": true
+  },
+  "model": {
+    "qwen_width": 4096,
+    "q_heads": 32,
+    "q_tokens": 256,
+    "content_rounds": 2,
+    "injection_layers": [
+      0,
+      7,
+      14,
+      21,
+      28
+    ],
+    "width": 1536,
+    "ffn_width": 8960,
+    "native_heads": 12,
+    "native_layers": 30,
+    "local_spatial_dilation": 2
+  },
+  "input": {
+    "evidence_scope": "request_only"
+  },
+  "train": {
+    "seed": 42,
+    "max_updates": 400,
+    "gradient_accumulation": 4,
+    "interface_updates": 128,
+    "sample_sequence": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r19/preparation/sample_sequence_at.json",
+    "sigma_min": 0.001,
+    "sigma_max": 0.999,
+    "physics_warmup": 13,
+    "video_lora_warmup": 51,
+    "peak_end_update": 240,
+    "minimum_lr_ratio": 0.2,
+    "peak_lrs": {
+      "wan_video_lora": 2e-05,
+      "enhancement": 5e-05,
+      "physics_read": 2e-05,
+      "physics_write": 3e-05,
+      "physics_video": 2e-05
+    },
+    "grad_clip_per_group": 1.0,
+    "save_every": 100,
+    "matrix_weight_decay": 0.01,
+    "condition_dropout": 0.05,
+    "gradient_checkpointing": true
+  },
+  "loss": {
+    "generation": {
+      "tail_weight": 0.2,
+      "tail_fraction": 0.25
+    },
+    "read_matching_weight": 0.0005,
+    "process_weight": 0.03,
+    "auxiliary_warmup": 32,
+    "state_cell": 8,
+    "state_energy_floor": 0.02
+  },
+  "inference": {
+    "num_frames": 81,
+    "width": 832,
+    "height": 480,
+    "steps": 50,
+    "sampler": "shifted_euler",
+    "shift": 5.0,
+    "cfg": 5.0,
+    "seed": 42,
+    "best_of_n": 1,
+    "clamp_first": false,
+    "fps": 16
+  },
+  "evaluation": {
+    "primary40": true,
+    "complete60": true,
+    "paired16": true,
+    "full600_and_hard180_required": false,
+    "paired_modes": [
+      "off",
+      "reasoning_swapped"
+    ],
+    "paired_case_ids": [
+      "VP002",
+      "VP004",
+      "VP005",
+      "VP009",
+      "VP010",
+      "VP013",
+      "VP015",
+      "VP016",
+      "VP017",
+      "VP018",
+      "VP024",
+      "VP025",
+      "VP026",
+      "VP027",
+      "VP034",
+      "VP038"
+    ]
+  },
+  "reference": {
+    "architecture": "R20IT6-v2 with audited same-request source matching correction",
+    "source": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i6",
+    "official_model": "Wan-AI/Wan2.1-T2V-1.3B",
+    "fresh": true
+  },
+  "data": {
+    "latent_shape": [
+      16,
+      21,
+      60,
+      104
+    ],
+    "vae_stride": [
+      4,
+      8,
+      8
+    ],
+    "patch_size": [
+      1,
+      2,
+      2
+    ],
+    "cache_revision": "Wan21-R20FT-20261116"
+  }
+}

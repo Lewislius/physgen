@@ -1,0 +1,33 @@
+先确认：GPT 把增强器最后一轮 `enhanced` 直接作为 `PhysicalExplanation.conditions`，不再返回原始 `read_R(state)`，这一步是实质修正；否则只是改查询。下面按这个版本收敛。
+
+## 采用 A，拒绝 B、C 作为默认
+
+**A 采用**：当前状态 × 完整 R/law 的非线性响应，经同词 native_R、reader V/O、独立物理 FFN、下一层 Q + V 实际执行；语义 64 只负责 request 的主体/动作定位，物理响应通过后续视频 state 间接影响原生 caption 读取。它没有重加 caption 侧自由 V 写入，也没有把 R 拼进 caption softmax；物理内容先加工，再走同词载体，边界比旧 caption routing 清楚。
+
+**B 拒绝作为默认**：给原生 caption 做“物理条件响应”，干净接口很难。动 caption cross-attn 的 K/V，等于改原生 caption 文本语义，可能重演 semantic_value 的主体/构图损伤；动 Q 只是路由，不能冒充内容物理增强；动 O 是输出投影，可能改颜色。用“同一当前参数有/无物理条件差”也不能自动安全，因为差分仍可学成公共视觉修正。若未来有证据显示 caption 读取物理不足，只能单变量测，不并版。
+
+**C 不默认**：caption Q/O 小 LoRA 成本低，但没有证据表明它提高 SA；它可能成为更便宜的 caption 捷径，让物理分支更可绕过。保留为可关闭候选，不进主线。
+
+## 统一方案：SGCP
+
+**物理提取**：双 64。语义 64 看 request+完整 R，只用 final-normalized 输出，仅影响物理 reader 查询；物理 64 只看完整 R，物理 MQ、完整 R memory、law 全文用 Qwen 最后 decoder 真实输入。Qwen 冻结。A 有 law 时，每层独立 law Q/K/V/O 和 norm 从 Qwen 复制、可训练，完整 law 直接作记忆；R 读取后用 `state+R_read` 查 law；B 不构造 law。取消概念分类头；WISA 标签不作为物理真值。law 保留可选接口，主核心不依赖 WISA 特有标签；训练是否全给 law 按用户既有要求，不偷偷改 dropout。
+
+**因果内容加工**：每轮读 R/law 得 evidence；  
+`enhanced = evidence + FFN(norm(state+evidence)) - FFN(norm(state))`。  
+state 是已有物理状态和当前视频反馈形成的查询状态；两项 FFN 同一当前参数，都反传；evidence=0 时严格 0。最后一轮 `enhanced` 直接作为 `C_t,j`，按 R 词地址融合，不再二次 `read_R(state)`。循环 `state += enhanced; state += feedback(enhanced)`，取消单独 `state += ffn(norm(state))`。视频反馈只更新下一轮查询，不成为执行值；每个 latent 时刻保留全部空间 token，不池化。
+
+**语义物理融合**：`C_t,j` 按原 R 词地址融合回同词 `native_R`；语义 64 只影响视频位置读哪些 R 词，不作执行值。原生 caption 冻结、视觉 LoRA 训练；物理通过后续视频 state 影响 caption 读取，不直接给 caption 加物理 V。
+
+**强执行**：reader 的 `K=N_R+key_update(C)`、`V=V_l(N_R*E(C))`，E 零初始化、V/O 同层 Wan 初始化可训练。私有物理 FFN 同层 Wan 初始化，`u=LN_phi(h)*(1+fc)+fs`，`du=[LN_phi(h+read)-LN_phi(h)]*(1+fc)`，`delta=Wdown[GELU(a+da)-GELU(a)]*fg`，两路同参数反传。下一层真实原生 self-attn 保留 Q 增量，新增 V 增量：`d=LN_private(h_next+read)-LN_private(h_next)`，`dv=V_private(d)`，`V=V_native(h)+dv`；V_private 同层 Wan V 初始化、无 bias、可训练；不改原生 K，不加第二次视频 attention。read=0 时 Q/V 增量严格 0。不加 gate/clamp/输出系数。
+
+**真实状态 KL**：保留现有 0.1 过程项，空间邻域 + 相邻实际状态联合 + 多时刻关系，对齐 GT VAE latent 同关系；不新增“接触/因果 KL”，不把 R 注意力当 GT。FM 0.8 + 细 tail 0.2，process 0.1、32 步 ramp。KL 监督最终生成预测，梯度经执行内容回到 enhanced、law/R、reader、V 增量、物理 FFN。
+
+**学习**：新接口 E、key_update、time_query、反馈桥、物理 MQ 峰值 1e-4，20 步 warmup；预训练矩阵、原生视觉 LoRA、物理 FFN、native 初始化 V 仍 2e-5。首步只有 E 和原生 LoRA 有生成梯度；第二步 R/law/MQ/反馈输出；第三步反馈 query/KV。如实写，不称首步全通。
+
+**评测**：原始短提示词和官方扩写分别报告，不挑较好一组。law 是提示词辅助说明，不是 VideoPhy2 原生标注，必须申明；WISA 是外部弱数据，引用不等于模块创新。
+
+## 必须避免的说法
+
+公共 read 仍可经私有 FFN、Q 增量、V 增量、语义 MQ 优化器忽视产生通用修正；enhanced 差分不能保证逐条内容有效；V 增量在 read 公共时仍是 h 的函数；caption 间接读取不能证明物理内容被用。只能由 off/swap/mean/V-O初值/iterations_off/association_off、V 增量关闭、反馈关闭、law-off（B）、短/扩写分别报告和画面判断，不能由 CPU 梯度或 A/B 差异推断。
+
+当前 v1 已确认 canceled，无全尺寸/正式更新证据；不改冻结源码，先小模型验证再替换未开始候选。不承诺 PC3.9/SA3.25。

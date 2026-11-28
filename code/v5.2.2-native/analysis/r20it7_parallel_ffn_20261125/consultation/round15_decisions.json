@@ -1,0 +1,27 @@
+{
+  "round": 15,
+  "deepseek_result": "round15_result.zh.txt",
+  "actual_change": "The unsubmitted source-word query prototype now renders the full unchanged reasoning with the existing official Qwen system/user chat template and assistant readout prefix. Its exact template and instruction are part of the source recipe. Current MQ72115 is unchanged.",
+  "implementation": "../../r20it8_source_adaptation_20261125/source_encoder.py",
+  "agreed": [
+    "The input uses the Instruct foundation's official template, no generated tokens, add_special_tokens=False, and exact source-body offset mapping.",
+    "Each original-word query starts from its last-subtoken layer28 state and receives a post-template RoPE position. It directly reads only original reasoning-body rows, never role/instruction/assistant-prefix/query rows.",
+    "The reading instruction still influences reasoning rows indirectly. Neither its existence nor ordinary gradient checks prove causal correctness or useful generation.",
+    "C's proposed incremental calculation must preserve original native arithmetic order, use the same current LoRA, avoid duplicate biases, and distinguish finite-precision behavior from a real-valued algebraic identity.",
+    "No extra native-context query branch: the actual current query already receives post-self-attention and post-caption states."
+  ],
+  "not_adopted": [
+    "A new process-pair auxiliary decoder on source readouts is rejected. Video-conditioned queries/attention weights can transmit visual information into that decoder even with generic source values; better decoding would not prove reasoning-specific execution. It also adds a head/loss without first establishing improved generated outcomes.",
+    "No per-case request-context fallback and no automatic future model branch selection.",
+    "No decision to choose C or BF16 source multiplication merely for speed. If C is selected, compare its actual increments/gradients with FP32 source multiplication before declaring an accepted precision recipe."
+  ],
+  "clarifications": [
+    "The instruction-off preparation retains the same system/user/assistant role wrapper with an empty system body, rather than inserting a different substantive neutral instruction.",
+    "Caption Q/K LoRA remains a candidate, not an established SA gain. An unchanged swapped score alone would not uniquely prove that caption adaptation caused source neglect.",
+    "Private full-width source queries are an intentional feature-readout adaptation. They are not claimed to reproduce an original native language-generation sequence."
+  ],
+  "unsubmitted_prototype_schema": "R20-full-context-source-word-queries-chat-v2",
+  "new_formal_training_submitted": false,
+  "current_MQ_preserved": 72115,
+  "goal_achieved": false
+}

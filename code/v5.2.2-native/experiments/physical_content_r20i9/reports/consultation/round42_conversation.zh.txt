@@ -1,0 +1,13 @@
+===== round42_implemented_causal_flow_precision.zh.txt =====
+本轮按共同提案已真实改代码并执行小实际Wan/Qwen生成反向，不再停在审查。增强现在b=softmax(QR KMQ), t=QMQ KR, word_logits=QR KR+b@t；每词读取其他实际R词V，same-word身份由native_R值另供(不物化64份全局内容)，Qwen本体全冻。5站read同时供私有FFN和下一真实nativeblockQ。原生norm1实际无affine，association norm冻结；association query对应下一层nativeQ初始化无bias、非零。全部矩阵FP32、原本Qwen BF16原权重不动。小真实30block Wan/2block Qwen32Q8KV，三次实际FM+process更新：所有新增路径第二步非零梯度，Qwen bitwise不变，初始float预测严格native，checkpoint开关前向/反向逐参数相同，保存恢复预测完全相等，空条件仅nativeLoRA更新。
+同seed相同fixture：旧两次全局汇总增强+association的C均值广播对最终预测影响9.08e-6；改为直接实际词关联增强后4.76e-4，约52倍。正常vsallphysicaloff范数分别.00685/.00695，量级相近，说明这个检查不是单纯把所有物理放大；仍只是随机小模型三步路径证据，不证明正确因果内容、真视频或PC改善。源码后续会用实际预训练全尺寸验证与40/16裁决。
+
+还补了真实数值隐患：native q是BF16时，直接q.float()+delta再用原nativeRMSNorm，会改零条件的舍入；直接cast回BF16又会吞小delta。当前实现：
+ q_native = native.norm_q(raw_q)  # 保留真实原精度reference
+ q = q_native.float() + [native.norm_q(raw_q.float()+delta) - native.norm_q(raw_q.float())]
+再reshape/native3DRoPE/原Flash/K/V/O。两个FP32 norm用同一个当前nativeNorm，均反向、不detach；rawdelta在归一化前进入，归一化的增量在其后加，数学含义是同一归一化响应、原精度reference保持，不号称与无舍入整个norm恒等。零delta两FP32项严格抵消。没有输出clamp/RMS/gate、额外注意力或FFN输入替换。CPU BF16零源对照正在补验；GPU原Flash有效Q/attention影响将实测。
+
+数据原native_R缓存也核实了源码：逐条完整reasoning句单独T5→Wan text_embedding，没有caption前缀，所以clean swap donor nativeR不夹donor caption；线上Qwen理解时固定target request+target PTS interval，缓存Qwen words完全不被消费。
+
+请最后针对这些已实现机制做共同设计结论与最重要隐患，不能再只列“等控制”。重点：1 新增强中同词排除的合理性(身份由N_j保留、关系只读其他词)，是否需要撤它；2 b/t关系分数可能大、但有原Q/KNorm与原sqrt128，与初始attention过尖的实质风险，有没有不用门控/硬限幅的合理参数/接口修正；3 源因果知识如何具体经执行改生成关系，不能称causal mask=物理因果；4 上述native qnorm精度补偿反向是否合理，有无reference错误；5 独立物理FFN和native查询关联分工与是否真需多类物理专家：无可靠标签，不用添加一排未监督专家冒充创新；6 自己提出剩余一个最值得真正修的设计或接口缺口，若无实质改进就明确不要加模块。请用通俗中文，用户最新强调因果、有效性、创新、全套提取增强融合注入，不是排列组合。
+

@@ -1,0 +1,60 @@
+{
+  "scope": "30-layer tiny native Wan, random inputs, CPU math attention",
+  "not_tested": [
+    "CUDA attention kernels",
+    "full-size memory/runtime",
+    "training/scoring pipelines",
+    "real-video performance"
+  ],
+  "sites": [
+    0,
+    7,
+    14,
+    21,
+    28
+  ],
+  "matched_depth_initialization_and_independence": true,
+  "uniform_noise_initial_prediction_max_error": 0.0,
+  "nonuniform_noise_initial_prediction_max_error": 0.0,
+  "first_connection_gradients": {
+    "0": 0.012958064675331116,
+    "7": 0.007708807475864887,
+    "14": 0.0064997486770153046,
+    "21": 0.00637475261464715,
+    "28": 0.011811804957687855
+  },
+  "subsequent_reader_gradients": {
+    "0": {
+      "q": 5.0264837625491054e-08,
+      "k": 7.273222735193485e-08
+    },
+    "7": {
+      "q": 2.5046208662615754e-08,
+      "k": 3.3531762255734066e-08
+    },
+    "14": {
+      "q": 2.6460682533979707e-08,
+      "k": 2.652286923421343e-08
+    },
+    "21": {
+      "q": 1.7799903773152437e-08,
+      "k": 2.1964895680071095e-08
+    },
+    "28": {
+      "q": 8.404507667592043e-08,
+      "k": 9.345140483674186e-08
+    }
+  },
+  "subsequent_qwen_K_V_update_gradients": {
+    "key_update.weight": 1.6403630809236347e-07,
+    "value_update.weight": 5.620206593448529e-07
+  },
+  "source_query_contract": "native post-text state; no auxiliary neighborhood module",
+  "source_absent_has_no_stale_physical_execution": true,
+  "cpu_bf16_response": {
+    "zero_initialization": true,
+    "finite_output_and_gradients": true,
+    "value_update_gradient": 0.0015565677313134074,
+    "not_a_CUDA_autocast_test": true
+  }
+}

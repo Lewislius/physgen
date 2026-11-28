@@ -1,0 +1,1319 @@
+<title>PhysGen T2V 评测汇报</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  :root {
+    --bg: #f5f6f2;
+    --surface: #ffffff;
+    --surface-2: #edf1ec;
+    --ink: #18201b;
+    --muted: #5c665f;
+    --line: #d9dfd8;
+    --line-strong: #b9c3ba;
+    --accent: #0b6b5e;
+    --accent-ink: #ffffff;
+    --accent-soft: #dff0ea;
+    --good: #067647;
+    --good-soft: #e4f4ea;
+    --warn: #a85a0a;
+    --warn-soft: #fbf0df;
+    --bad: #b42318;
+    --bad-soft: #fce9e7;
+    --chart-sa: #2a78d6;
+    --chart-pc: #eb6834;
+    --chart-joint: #1baf7a;
+    --chart-grid: #e3e7e1;
+    --font-body: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", sans-serif;
+    --font-display: "Space Grotesk", "Noto Sans SC", "PingFang SC", sans-serif;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #101512;
+      --surface: #171d19;
+      --surface-2: #1e2621;
+      --ink: #ecf2ed;
+      --muted: #a6b3aa;
+      --line: #2b352e;
+      --line-strong: #3e4c43;
+      --accent: #63cdb8;
+      --accent-ink: #0b1a16;
+      --accent-soft: #1a332c;
+      --good: #6edc9b;
+      --good-soft: #1a3326;
+      --warn: #f0b269;
+      --warn-soft: #332614;
+      --bad: #f08a82;
+      --bad-soft: #3a1d1b;
+      --chart-sa: #3987e5;
+      --chart-pc: #d95926;
+      --chart-joint: #199e70;
+      --chart-grid: #2a332c;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #101512;
+    --surface: #171d19;
+    --surface-2: #1e2621;
+    --ink: #ecf2ed;
+    --muted: #a6b3aa;
+    --line: #2b352e;
+    --line-strong: #3e4c43;
+    --accent: #63cdb8;
+    --accent-ink: #0b1a16;
+    --accent-soft: #1a332c;
+    --good: #6edc9b;
+    --good-soft: #1a3326;
+    --warn: #f0b269;
+    --warn-soft: #332614;
+    --bad: #f08a82;
+    --bad-soft: #3a1d1b;
+    --chart-sa: #3987e5;
+    --chart-pc: #d95926;
+    --chart-joint: #199e70;
+    --chart-grid: #2a332c;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 15px;
+    line-height: 1.72;
+    -webkit-font-smoothing: antialiased;
+  }
+  .page {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  a:focus-visible, button:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+  h1, h2, h3, h4 { font-family: var(--font-display); text-wrap: balance; margin: 0; line-height: 1.25; }
+  p { margin: 0; max-width: 74ch; }
+  strong { font-weight: 700; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  .masthead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-block: 22px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+  .brand-mark {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: var(--accent);
+    color: var(--accent-ink);
+    display: inline-grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .masthead meta, .meta-line {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.75fr);
+    gap: 42px;
+    padding-block: 44px 34px;
+    align-items: start;
+  }
+  .kicker {
+    font-family: var(--font-display);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 12px;
+  }
+  h1 {
+    font-size: clamp(30px, 5vw, 52px);
+    letter-spacing: -0.035em;
+    font-weight: 700;
+    max-width: 16ch;
+  }
+  .hero-lead {
+    margin-top: 18px;
+    font-size: clamp(16px, 1.6vw, 18px);
+    color: var(--muted);
+    max-width: 60ch;
+  }
+  .hero-note {
+    margin-top: 18px;
+    padding: 12px 15px;
+    border-left: 3px solid var(--accent);
+    background: var(--accent-soft);
+    border-radius: 0 8px 8px 0;
+    font-size: 13px;
+    color: var(--ink);
+    max-width: 62ch;
+  }
+  .stats {
+    display: grid;
+    gap: 10px;
+  }
+  .stat {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 15px 16px;
+  }
+  .stat-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  .stat-value {
+    font-family: var(--font-display);
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+  .stat-value small { font-size: 13px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+  .stat-desc { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .stat.accent { border-color: var(--accent); background: var(--accent-soft); }
+  .stat.accent .stat-value { color: var(--accent); }
+  .stat.warn { border-color: var(--warn); background: var(--warn-soft); }
+  .stat.warn .stat-value { color: var(--warn); }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 46px;
+    padding-bottom: 60px;
+  }
+  .toc {
+    position: sticky;
+    top: 24px;
+    align-self: start;
+    padding-block: 26px;
+  }
+  .toc-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 10px;
+  }
+  .toc nav { display: grid; gap: 2px; }
+  .toc a {
+    display: block;
+    padding: 6px 8px;
+    border-radius: 6px;
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .toc a:hover { background: var(--surface-2); color: var(--ink); }
+  .toc a .toc-num {
+    font-family: var(--font-display);
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--accent);
+    margin-right: 7px;
+  }
+  main { min-width: 0; }
+  section {
+    padding-block: 38px;
+    border-bottom: 1px solid var(--line);
+    scroll-margin-top: 16px;
+  }
+  section:last-of-type { border-bottom: 0; }
+  .section-head {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+  .section-num {
+    font-family: var(--font-display);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+  }
+  h2 {
+    font-size: clamp(22px, 3vw, 30px);
+    letter-spacing: -0.025em;
+  }
+  .section-sub {
+    margin-top: 8px;
+    color: var(--muted);
+    font-size: 14px;
+    max-width: 70ch;
+  }
+  h3 {
+    font-size: 17px;
+    margin-top: 28px;
+    margin-bottom: 10px;
+    letter-spacing: -0.01em;
+  }
+  h4 { font-size: 14px; margin-bottom: 6px; }
+  .body-copy { display: grid; gap: 12px; }
+  .body-copy p { color: var(--ink); }
+
+  .callout {
+    margin-top: 16px;
+    padding: 14px 18px;
+    border-left: 3px solid var(--accent);
+    background: var(--accent-soft);
+    border-radius: 0 10px 10px 0;
+    font-size: 14px;
+    max-width: 78ch;
+  }
+  .callout strong { color: var(--accent); }
+  .callout.warn { border-color: var(--warn); background: var(--warn-soft); }
+  .callout.warn strong { color: var(--warn); }
+  .callout.bad { border-color: var(--bad); background: var(--bad-soft); }
+  .callout.bad strong { color: var(--bad); }
+
+  .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px 17px;
+  }
+  .card h4 { margin-bottom: 8px; }
+  .card p, .card li { font-size: 13px; color: var(--muted); }
+  .card ul { margin: 0; padding-left: 18px; display: grid; gap: 5px; }
+  .card .big {
+    font-family: var(--font-display);
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .card .big span { font-size: 12px; color: var(--muted); font-weight: 500; }
+
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    margin-top: 14px;
+  }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    min-width: 760px;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+  }
+  th, td {
+    padding: 9px 11px;
+    border-bottom: 1px solid var(--line);
+    text-align: right;
+    white-space: nowrap;
+  }
+  th:first-child, td:first-child { text-align: left; }
+  thead th {
+    background: var(--surface-2);
+    color: var(--muted);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr:hover { background: var(--accent-soft); }
+  tbody tr.target-row { background: var(--surface-2); }
+  tbody tr.target-row td { font-weight: 600; }
+  td.best { color: var(--good); font-weight: 700; background: var(--good-soft); }
+  td.fail { color: var(--bad); }
+  td.muted, .muted { color: var(--muted); }
+  .table-note {
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--muted);
+    max-width: 80ch;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .chip.good { background: var(--good-soft); color: var(--good); border-color: var(--good); }
+  .chip.warn { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
+  .chip.bad { background: var(--bad-soft); color: var(--bad); border-color: var(--bad); }
+
+  .chart-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 18px 16px 14px;
+    margin-top: 16px;
+  }
+  .chart-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .chart-title { font-family: var(--font-display); font-size: 14px; font-weight: 700; }
+  .chart-sub { font-size: 12px; color: var(--muted); }
+  .chart-scroll { overflow-x: auto; }
+  .chart-scroll svg { display: block; min-width: 620px; width: 100%; height: auto; }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    font-size: 12px;
+    color: var(--muted);
+    padding-top: 6px;
+  }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .legend .sq { border-radius: 2px; }
+  .tooltip {
+    position: fixed;
+    pointer-events: none;
+    background: var(--ink);
+    color: var(--bg);
+    padding: 7px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: pre-line;
+    opacity: 0;
+    transform: translate(-50%, -110%);
+    transition: opacity 0.12s ease;
+    z-index: 50;
+    max-width: 240px;
+  }
+  .tooltip.show { opacity: 1; }
+
+  .problem-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+  .problem {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px 17px;
+  }
+  .problem .tag {
+    display: inline-block;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+  .problem h4 { font-size: 15px; margin-bottom: 7px; }
+  .problem p { font-size: 13px; color: var(--muted); }
+  .problem .evidence {
+    margin-top: 9px;
+    padding-top: 9px;
+    border-top: 1px solid var(--line);
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .problem .evidence strong { color: var(--ink); }
+
+  .timeline { margin-top: 18px; padding-left: 20px; border-left: 2px solid var(--line); display: grid; gap: 0; }
+  .timeline-item { position: relative; padding: 0 0 24px 18px; }
+  .timeline-item:last-child { padding-bottom: 0; }
+  .timeline-item::before {
+    content: "";
+    position: absolute;
+    left: -27px;
+    top: 5px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid var(--bg);
+  }
+  .timeline-date {
+    font-family: var(--font-display);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--accent);
+    text-transform: uppercase;
+  }
+  .timeline-item h4 { font-size: 15px; margin: 3px 0 5px; }
+  .timeline-item p { font-size: 13px; color: var(--muted); max-width: 72ch; }
+
+  .status-list { display: grid; gap: 10px; margin-top: 16px; }
+  .status-row {
+    display: grid;
+    grid-template-columns: 140px minmax(0, 1fr) auto;
+    gap: 14px;
+    align-items: start;
+    padding: 14px 16px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+  .status-row .name { font-family: var(--font-display); font-weight: 700; font-size: 14px; }
+  .status-row .desc { font-size: 13px; color: var(--muted); max-width: 64ch; }
+  .status-row .state { justify-self: end; }
+
+  .gates { display: grid; gap: 12px; margin-top: 16px; }
+  .gate {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr);
+    gap: 16px;
+    padding: 14px 16px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+  .gate-label {
+    font-family: var(--font-display);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--accent);
+    text-transform: uppercase;
+  }
+  .gate p, .gate li { font-size: 13px; color: var(--muted); }
+  .gate ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+
+  details {
+    margin-top: 14px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 12px 16px;
+  }
+  summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+  details > .details-body { padding-top: 10px; }
+  details p, details li { font-size: 13px; color: var(--muted); }
+  details ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+
+  .evidence-list { margin-top: 14px; display: grid; gap: 6px; }
+  .evidence-list code {
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    font-size: 11.5px;
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 1px 5px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .evidence-list li { font-size: 12.5px; color: var(--muted); }
+
+  footer {
+    padding-block: 28px 40px;
+    color: var(--muted);
+    font-size: 12px;
+    border-top: 1px solid var(--line);
+  }
+
+  @media (max-width: 980px) {
+    .layout { grid-template-columns: 1fr; gap: 0; }
+    .toc {
+      position: static;
+      padding-block: 10px 16px;
+      border-bottom: 1px solid var(--line);
+      overflow-x: auto;
+    }
+    .toc-title { display: none; }
+    .toc nav { display: flex; gap: 6px; width: max-content; }
+    .toc a {
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 5px 11px;
+      background: var(--surface);
+      white-space: nowrap;
+    }
+    .hero { grid-template-columns: 1fr; gap: 24px; }
+    .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 760px) {
+    .cards { grid-template-columns: 1fr; }
+    .problem-grid { grid-template-columns: 1fr; }
+    .stats { grid-template-columns: 1fr; }
+    .status-row { grid-template-columns: 1fr; }
+    .status-row .state { justify-self: start; }
+    .gate { grid-template-columns: 1fr; gap: 6px; }
+    .hero { padding-block: 30px 24px; }
+    section { padding-block: 30px; }
+  }
+  @media (max-width: 480px) {
+    body { font-size: 14px; }
+    h1 { font-size: 30px; }
+    .stat-value { font-size: 24px; }
+  }
+</style>
+
+<header class="page masthead">
+  <div class="brand"><span class="brand-mark">P</span> PHYSGEN · T2V</div>
+  <div class="meta-line">工作汇报 · 2026-11-23 · 数据截至 11:36 UTC</div>
+</header>
+
+<div class="page hero">
+  <div>
+    <div class="kicker">T2V 评测与架构迭代</div>
+    <h1>从 R18 到 IT6.5：物理视频生成走到了哪里</h1>
+    <p class="hero-lead">最近两周的 T2V 迭代覆盖了 40 例固定集、完整 60 例、16 例配对消融，以及 IT2/IT3 的全量 600/HARD180。结论并不乐观：架构一直在变好，但 40 例门禁从未达标，600 全量只有 IT2 的 PC 追平了 ProPhy。</p>
+    <div class="hero-note"><strong>阅读提示：</strong>40/60 是 1–5 分均分，600 是 SA≥4 且 PC≥4 的通过率。两者口径不同，不能直接比较；16 例是同一 checkpoint 的推理关路，不是独立重训消融。</div>
+  </div>
+  <aside class="stats" aria-label="关键数字">
+    <div class="stat accent">
+      <div class="stat-label">600 全量最好</div>
+      <div class="stat-value">65.0<small>% PC</small></div>
+      <div class="stat-desc">IT2 追平 ProPhy-Wan；SA 27.5% vs 32.0%</div>
+    </div>
+    <div class="stat warn">
+      <div class="stat-label">40 例门禁</div>
+      <div class="stat-value">0<small> 个版本同时达标</small></div>
+      <div class="stat-desc">目标 3.25 / 3.85 / 13；最均衡 IT2 3.150 / 3.725 / 11</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">当前任务</div>
+      <div class="stat-value">173<small> / 600 步</small></div>
+      <div class="stat-desc">IT6.5 单卡 RTX A6000 训练中；预计 18:30 UTC 前后完成</div>
+    </div>
+  </aside>
+</div>
+
+<div class="page layout">
+  <aside class="toc">
+    <div class="toc-title">目录</div>
+    <nav aria-label="页内导航">
+      <a href="#summary"><span class="toc-num">01</span>结论摘要</a>
+      <a href="#protocol"><span class="toc-num">02</span>评测口径</a>
+      <a href="#results"><span class="toc-num">03</span>主结果</a>
+      <a href="#problems"><span class="toc-num">04</span>问题清单</a>
+      <a href="#progress"><span class="toc-num">05</span>推进脉络</a>
+      <a href="#status"><span class="toc-num">06</span>当前状态</a>
+      <a href="#next"><span class="toc-num">07</span>后续计划</a>
+      <a href="#evidence"><span class="toc-num">08</span>证据索引</a>
+    </nav>
+  </aside>
+
+  <main>
+    <section id="summary">
+      <div class="section-head"><span class="section-num">01</span><h2>结论摘要</h2></div>
+      <div class="body-copy">
+        <p>先把最重要的五件事说清楚，后面的表格和证据都是围绕它们展开。</p>
+      </div>
+      <div class="cards">
+        <div class="card">
+          <div class="big">0 <span>个版本同时达标</span></div>
+          <h4>40 例门禁从未达标</h4>
+          <p>目标 PC≥3.85、SA≥3.25、Joint≥13。已评测版本无一达标；40 例最均衡的是 IT2：3.150 / 3.725 / 11。R20FT 的 SA 最高 3.225，但 PC 只有 3.625。</p>
+        </div>
+        <div class="card">
+          <div class="big">+6.0 <span>PC 点</span></div>
+          <h4>600 全量只有 PC 追上</h4>
+          <p>IT2 相对原生 Wan2.2：PC 59.0%→65.0%，与 ProPhy-Wan 持平；SA 27.5% vs 32.0%，Joint 23.3% vs 26.5%。IT3 回退到 61.83%。</p>
+        </div>
+        <div class="card">
+          <div class="big">normal ≤ off</div>
+          <h4>正确 reasoning 没被稳定使用</h4>
+          <p>IT6.4 的 16 例里 normal 是 3.125/3.875/3，swapped 是 3.188/3.938/5；IT6.3 的 swapped 也不低于 normal。多组配对都指向同一件事。</p>
+        </div>
+        <div class="card">
+          <div class="big">PC=5 <span>≠ 成功</span></div>
+          <h4>评估器会放过崩坏画面</h4>
+          <p>IT6 的 VP004/VP019 出现大面积彩色块，SA 只有 2，但 PC 给了 5。PC 只问“是否遵守物理规律”，不带 caption，不能单独作为物理证据。</p>
+        </div>
+        <div class="card">
+          <div class="big">IT6.5 <span>running</span></div>
+          <h4>最新候选尚无结果</h4>
+          <p>source-wise 逐词执行、5 个站点、791.5M 参数、2400 条/600 步；目前 173/600。IT6.5-DIFF 因 FSDP 预检 NCCL 挂起，正式训练未提交。</p>
+        </div>
+        <div class="card">
+          <div class="big">先门禁 <span>后 600</span></div>
+          <h4>不要再提前跑全量</h4>
+          <p>IT6/6.2/6.3/6.4 都没有 600/HARD180。40/60/16 未过门禁前跑 600，只会重复消耗资源，不能回答“是否超过 ProPhy”。</p>
+        </div>
+      </div>
+      <div class="callout warn"><strong>一句话判断：</strong>这两周解决的是“写入方式”和“表征接口”的局部问题，没有解决“正确推理 → 可见物理过程”的训练信号问题。只要物理分支还在写视频特征，配对消融就会反复出现 normal 打不过 off/swapped；换模块不能绕开这一点。</div>
+    </section>
+
+    <section id="protocol">
+      <div class="section-head"><span class="section-num">02</span><h2>评测口径</h2></div>
+      <p class="section-sub">先把口径钉死，否则 40/60/600 的数字会被混着解读。</p>
+      <div class="cards">
+        <div class="card">
+          <h4>固定 40 / 完整 60</h4>
+          <ul>
+            <li>81 帧、832×480、24 fps，文件约 3.375 秒</li>
+            <li>seed 42，50 步 shifted Euler，shift 5，CFG 5</li>
+            <li>SA/PC 为 1–5 分均分；Joint = 同一视频 SA≥4 且 PC≥4</li>
+            <li>60 例包含 40 例 + 新增 20 例，不是两次独立重复</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>全量 600 / HARD180</h4>
+          <ul>
+            <li>81 帧、832×480、16 fps，文件约 5.063 秒</li>
+            <li>seed 42+index，50 步 shifted Euler，shift 5，CFG 5</li>
+            <li>SA/PC 通过率 = 分数≥4 的比例；Joint = 两者同时≥4</li>
+            <li>与 40/60 的 24 fps 不是同一协议，不能混作同一评测</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>配对 16</h4>
+          <ul>
+            <li>同一 checkpoint、同一 prompt/noise 的推理关路</li>
+            <li>常见控制：off、reasoning_swapped、局部/语义/执行关闭</li>
+            <li>n=16，一个评分点 = 0.0625；只用于归因，不外推总体</li>
+            <li>16 例中的“off”仍保留训练后的 LoRA，不是官方原生模型</li>
+          </ul>
+        </div>
+      </div>
+      <div class="callout bad"><strong>口径陷阱：</strong>ProPhy 论文的 600 是论文报告口径，基座是 Wan2.1-1.3B / CogVideoX-5B，采样器和训练预算都不同。IT2 的 600 PC=65.0% 只能说明“在同一套本地 600 复跑里追平了 ProPhy-Wan 的 PC”，不能直接宣布全面超过 ProPhy。</div>
+      <div class="callout warn"><strong>另一个陷阱：</strong>PC 评估器只读 32 帧，问“视频是否遵守物理规律”，不带原 caption。空画面、抽象画面、崩坏画面都可能因为没有可见违反而拿 5。PC=5 不是画质或过程完成证明，必须和 SA、过程检查表、实际视频一起看。</div>
+    </section>
+
+    <section id="results">
+      <div class="section-head"><span class="section-num">03</span><h2>主结果</h2></div>
+      <p class="section-sub">按 40/60 → 600 → 16 例配对的顺序看。所有数字都来自本地评测文件，未做重算以外的修正。</p>
+
+      <h3>3.1 固定 40 / 完整 60</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>版本</th><th>训练预算</th><th>40 SA</th><th>40 PC</th><th>40 Joint</th><th>60 SA</th><th>60 PC</th><th>60 Joint</th><th>结论</th></tr>
+          </thead>
+          <tbody>
+            <tr class="target-row"><td>目标</td><td>—</td><td>≥3.25</td><td>≥3.85</td><td>≥13</td><td>≥3.05</td><td>≥3.83</td><td>≥13</td><td>设计门禁</td></tr>
+            <tr><td>原生 Wan2.2</td><td>—</td><td>3.025</td><td>3.625</td><td>9</td><td>2.917</td><td>3.683</td><td>13</td><td>基线</td></tr>
+            <tr><td>R18G</td><td>400 / 1600</td><td>2.975</td><td>3.725</td><td>9</td><td>2.950</td><td>3.717</td><td>13</td><td>早期参考</td></tr>
+            <tr><td>R19CT</td><td>400 / 1600</td><td>2.900</td><td>3.925</td><td>8</td><td>2.817</td><td>3.967</td><td>10</td><td>PC 列最高，SA/Joint 低</td></tr>
+            <tr><td>R20FT</td><td>400 / 1600</td><td>3.225</td><td>3.625</td><td>9</td><td>3.083</td><td>3.700</td><td>13</td><td>SA 列最高，PC 平</td></tr>
+            <tr><td>R20GT</td><td>400 / 1600</td><td>3.100</td><td>3.750</td><td>9</td><td>3.067</td><td>3.783</td><td>15</td><td>均衡但未达标</td></tr>
+            <tr><td>R20HT</td><td>400 / 1600</td><td>3.075</td><td>3.625</td><td>11</td><td>3.000</td><td>3.717</td><td class="best">16</td><td>60 Joint 列最高</td></tr>
+            <tr><td>IT2</td><td>400 / 1600</td><td>3.150</td><td>3.725</td><td>11</td><td>3.050</td><td>3.750</td><td>14</td><td>综合最均衡；600 PC 65</td></tr>
+            <tr><td>IT3</td><td>400 / 1600</td><td>3.075</td><td>3.800</td><td>9</td><td>2.983</td><td>3.833</td><td>12</td><td>IT 系列 60 PC 最高；600 回退</td></tr>
+            <tr><td>IT5</td><td>400 / 1600</td><td>3.125</td><td>3.525</td><td>10</td><td>—</td><td>—</td><td>—</td><td>全局写，黑帧/主体消失</td></tr>
+            <tr><td>IT5.2</td><td>400 / 1600</td><td>3.075</td><td>3.575</td><td>8</td><td>—</td><td>—</td><td>—</td><td>回退</td></tr>
+            <tr><td>IT5.3</td><td>400 / 1600</td><td>3.125</td><td>3.700</td><td>10</td><td>—</td><td>—</td><td>—</td><td>40 小幅提升，未达标</td></tr>
+            <tr><td>IT6</td><td>400 / 1600</td><td>3.125</td><td>3.775</td><td>8</td><td>3.017</td><td>3.800</td><td>10</td><td>逐词 C/去 V 写；VP004/019 色块</td></tr>
+            <tr><td>IT6.2</td><td>400 / 1600</td><td>3.025</td><td>3.725</td><td>7</td><td>2.983</td><td>3.717</td><td>12</td><td>修色块但 40 退步；语义替代构图</td></tr>
+            <tr><td>IT6.3</td><td>400 / 1600</td><td>3.175</td><td class="fail">3.550</td><td>9</td><td>3.083</td><td>3.617</td><td>12</td><td>IT 系列 40 SA 最高；PC 降</td></tr>
+            <tr><td>IT6.4</td><td>600 / 2400</td><td>2.975</td><td>3.800</td><td>7</td><td>2.883</td><td>3.767</td><td>10</td><td>direct write 偏红；normal 输 swapped/off</td></tr>
+            <tr><td>IT6.5</td><td>600 / 2400</td><td colspan="3" class="muted">训练中 173/600</td><td colspan="3" class="muted">尚无结果</td><td><span class="chip warn">running</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="table-note">“训练预算”为 更新步数 / 训练片段数。60 的目标是“先恢复 IT3 水平”的工作目标，不是官方门禁；40 的目标来自设计文档。IT6.4 的 2400/600 与 IT6/IT6.2/IT6.3 的 1600/400 不同协议，跨行比较只作趋势参考。逐列最高：40 SA R20FT 3.225；40 PC R19CT 3.925；40 Joint IT2/R20HT 11；60 SA R20FT/IT6.3 3.083；60 PC R19CT 3.967；60 Joint R20HT 16。</p>
+
+      <div class="chart-card">
+        <div class="chart-head">
+          <div class="chart-title">40 例：SA 与 PC 的距离，离目标还有多远</div>
+          <div class="chart-sub">每个版本一行；竖虚线为 SA 3.25 / PC 3.85 目标</div>
+        </div>
+        <div class="chart-scroll">
+          <svg id="dumbbell" viewBox="0 0 760 392" role="img" aria-label="各版本固定 40 例 SA 与 PC 的哑铃图"></svg>
+        </div>
+        <div class="legend" aria-hidden="true">
+          <span><i style="background:var(--chart-sa)"></i>SA</span>
+          <span><i style="background:var(--chart-pc)"></i>PC</span>
+          <span><i class="sq" style="background:var(--line-strong)"></i>目标线</span>
+          <span>J = Joint 通过例数 / 40</span>
+        </div>
+      </div>
+      <div class="callout"><strong>读图：</strong>没有任何一行同时越过两条目标线。IT2 离门禁最近，但 PC 仍差 0.125、SA 差 0.10、Joint 差 2 例；IT6.3 把 SA 拉到 3.175，却把 PC 拉到 3.550；IT6.4 把 PC 拉回 3.800，却把 SA 拉到 2.975、Joint 降到 7。</div>
+
+      <h3>3.2 全量 600 / HARD180</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>模型 / 协议</th><th>ALL SA</th><th>ALL PC</th><th>ALL Joint</th><th>HARD SA</th><th>HARD PC</th><th>HARD Joint</th><th>说明</th></tr>
+          </thead>
+          <tbody>
+            <tr class="target-row"><td>ProPhy-Wan2.1-1.3B（论文）</td><td>32.0</td><td>65.0</td><td>26.5</td><td>12.2</td><td>48.9</td><td>7.2</td><td>论文口径，非本地复跑</td></tr>
+            <tr><td>ProPhy-CogVideoX-5B（论文）</td><td>32.2</td><td>72.5</td><td>26.7</td><td>11.7</td><td>52.8</td><td>6.1</td><td>论文口径，强基线</td></tr>
+            <tr><td>原生 Wan2.2-5B</td><td>27.0</td><td>59.0</td><td>23.17</td><td>10.56</td><td>46.67</td><td>6.67</td><td>本地 600 复跑</td></tr>
+            <tr><td>IT2 · 原提示</td><td>27.5</td><td>65.0</td><td>23.33</td><td>11.67</td><td>50.0</td><td>6.67</td><td>PC 追平 ProPhy-Wan</td></tr>
+            <tr><td>IT2 · 扩写提示</td><td>27.17</td><td>63.83</td><td>23.67</td><td>7.22</td><td>48.33</td><td>4.44</td><td>与 IT3 扩写输入同口径</td></tr>
+            <tr><td>IT3 · 原提示</td><td>26.17</td><td>61.83</td><td>22.17</td><td>6.67</td><td>47.22</td><td>4.44</td><td>低于原生 SA/Joint</td></tr>
+            <tr><td>IT3 · 扩写提示</td><td>26.17</td><td>64.0</td><td>22.67</td><td>9.44</td><td>52.78</td><td>5.0</td><td>PC 回升，SA/Joint 仍低</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="table-note">600 的 SA/PC/Joint 均为通过率（%）。本地复跑最高：IT2 原提示 27.5 / 65.0 / 23.33，HARD180 11.67 / 50.0 / 6.67。IT2 的 PC 65.0% 与 ProPhy-Wan 持平，但 SA 低 4.5 个百分点、Joint 低 3.2 个百分点；IT3 的 600 PC 在扩写提示下回到 64.0%，仍低于 IT2 的原提示结果，且 SA/Joint 没有改善。</p>
+
+      <div class="chart-card">
+        <div class="chart-head">
+          <div class="chart-title">600 全量：通过率对照</div>
+          <div class="chart-sub">左：ALL600；右：HARD180。虚线为 ProPhy-Wan 的 PC 参考值</div>
+        </div>
+        <div class="chart-scroll">
+          <svg id="dot600" viewBox="0 0 760 640" role="img" aria-label="各模型在 ALL600 和 HARD180 上的 SA、PC、Joint 通过率点图"></svg>
+        </div>
+        <div class="legend" aria-hidden="true">
+          <span><i style="background:var(--chart-sa)"></i>SA 通过率</span>
+          <span><i style="background:var(--chart-pc)"></i>PC 通过率</span>
+          <span><i style="background:var(--chart-joint)"></i>Joint 通过率</span>
+        </div>
+      </div>
+      <div class="callout warn"><strong>最关键的差距：</strong>IT2 已经把 PC 拉平 ProPhy-Wan，但 SA 仍低 4.5 点、Joint 低 3.2 点。现有架构里没有一个稳定的 SA 杠杆；IT6.2 的语义 value 注入反而在 VP026 上替代了构图。SA/Joint 不是靠“再换一个写入模块”能补的。</div>
+
+      <h3>3.3 16 例配对消融</h3>
+      <p class="table-note" style="margin-top:0;margin-bottom:8px">同一 checkpoint 的推理干预。normal 是完整物理条件；off 是关闭物理路径；swapped 是换成另一条样本的 reasoning。数值为 SA / PC / Joint（/16）。</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>版本</th><th>normal</th><th>off</th><th>swapped</th><th>其他关键控制</th><th>判读</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>R19BI</td><td>3.000 / 3.938 / 5</td><td>3.250 / 3.625 / 6</td><td>3.000 / 3.688 / 3</td><td>direct 3.125 / 3.750 / 5</td><td>normal 输 off；物理有 PC 作用但不转 Joint</td></tr>
+            <tr><td>R20A</td><td>2.875 / 3.813 / 3</td><td>3.313 / 3.875 / 4</td><td>—</td><td>请求读取 off 3.250 / 4.000 / 5</td><td>normal 全面输；关掉读取反而更好</td></tr>
+            <tr><td>R20HT</td><td>3.188 / 3.938 / 6</td><td>3.125 / 3.750 / 3</td><td>3.188 / 3.750 / 4</td><td>FFN 执行 off 3.188 / 3.875 / 5</td><td>normal 有弱 PC 优势；SA 与 swapped 相同</td></tr>
+            <tr><td>IT2</td><td>3.313 / 3.938 / 6</td><td>no_c 3.313 / 3.688 / 4</td><td>—</td><td>PWCA off 3.375 / 3.813 / 6</td><td>物理 PC +0.25；PWCA 只有边际 PC 收益</td></tr>
+            <tr><td>IT3</td><td>3.063 / 4.000 / 3</td><td>no_c 3.188 / 3.688 / 4</td><td>—</td><td>value_off 3.188 / 4.000 / 4</td><td>PC +0.31，但 SA/Joint 输；V 写无净收益</td></tr>
+            <tr><td>IT5.3</td><td>3.250 / 3.938 / 6</td><td>3.188 / 3.750 / 4</td><td>3.375 / 4.000 / 6</td><td>C 回读 off 3.313 / 3.938 / 7</td><td>swapped ≥ normal；正确 reasoning 无稳定收益</td></tr>
+            <tr><td>IT6</td><td>3.188 / 4.000 / 4</td><td>3.188 / 3.875 / 4</td><td>3.063 / 4.000 / 3</td><td>—</td><td>弱正效应，但 swapped PC 相同</td></tr>
+            <tr><td>IT6.2</td><td>3.125 / 3.938 / 5</td><td>3.125 / 3.875 / 3</td><td>3.063 / 3.875 / 4</td><td>semantic_off 3.063 / 4.063 / 4；local_off 3.188 / 3.875 / 5</td><td>混合；语义/局部关闭各有更高项</td></tr>
+            <tr><td>IT6.3</td><td>3.313 / 3.813 / 5</td><td>3.250 / 3.750 / 4</td><td>3.313 / 3.875 / 5</td><td>routing_off 3.188 / 3.875 / 3；execution_off 3.125 / 3.875 / 4</td><td>normal 不优；swapped PC 更高；多个 off 控制更好</td></tr>
+            <tr><td>IT6.4</td><td class="fail">3.125 / 3.875 / 3</td><td>3.125 / 3.750 / 4</td><td>3.188 / 3.938 / 5</td><td>reasoning_output_off 3.188 / 3.875 / 4；local_execution_off 3.125 / 3.938 / 3</td><td>normal 全输；正确 reasoning 最差</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout bad"><strong>反复出现的模式：</strong>从 R19BI 到 IT6.4，normal 多次输给 off 或 swapped。这不是某一版的实现 bug，而是“物理分支写视频特征 + 只有 FM 目标”的结构性结果：base+caption 已经能解释数据，旁路分支没有压力必须被使用。</div>
+
+      <h3>3.4 早期筛选（附录）</h3>
+      <details>
+        <summary>展开 R19 / R20 早期候选的 40/60（12 个版本）</summary>
+        <div class="details-body">
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>版本</th><th>40 SA</th><th>40 PC</th><th>40 Joint</th><th>60 SA</th><th>60 PC</th><th>60 Joint</th><th>关键问题</th></tr></thead>
+              <tbody>
+                <tr><td>R19AI</td><td>2.975</td><td>3.600</td><td>10</td><td>2.917</td><td>3.633</td><td>13</td><td>扩大 FFN 未解决条件执行；PC 明显下降</td></tr>
+                <tr><td>R19BI</td><td>2.850</td><td>3.750</td><td>8</td><td>2.783</td><td>3.833</td><td>10</td><td>normal 输 off；VP008 人体破碎、VP026 结构消失</td></tr>
+                <tr><td>R19CT</td><td>2.900</td><td>3.925</td><td>8</td><td>2.817</td><td>3.967</td><td>10</td><td>PC 达标但 SA/Joint 低；VP001/002/004/006/007/028/036 画面失败</td></tr>
+                <tr><td>R19DI</td><td>2.875</td><td>3.600</td><td>7</td><td>2.833</td><td>3.733</td><td>11</td><td>过程停滞；VP037 人体巨大变形、VP058 沙袋崩解</td></tr>
+                <tr><td>R19EI</td><td>3.100</td><td>3.400</td><td>10</td><td>3.033</td><td>3.417</td><td>14</td><td>9/60 严重失败；C 公共分量主导</td></tr>
+                <tr><td>R20A（AT）</td><td>2.950</td><td>3.650</td><td>9</td><td>2.933</td><td>3.633</td><td>14</td><td>关闭请求关联读取反而更好</td></tr>
+                <tr><td>R20B（BT）</td><td>2.975</td><td>3.875</td><td>7</td><td>2.917</td><td>3.867</td><td>10</td><td>完整视频块差分；PC 较好但有偏色/主体损伤</td></tr>
+                <tr><td>R20C（CT）</td><td>3.100</td><td>3.550</td><td>8</td><td>3.033</td><td>3.583</td><td>13</td><td>源物理交互；PC 下降</td></tr>
+                <tr><td>R20C（CI）</td><td>3.000</td><td>3.500</td><td>9</td><td>2.983</td><td>3.533</td><td>12</td><td>交互物理；PC 下降</td></tr>
+                <tr><td>R20D（DT）</td><td>3.025</td><td>3.550</td><td>9</td><td>2.967</td><td>3.583</td><td>14</td><td>原生物理注意力；过程仍停滞</td></tr>
+                <tr><td>R20E（ET）</td><td>3.025</td><td>3.425</td><td>8</td><td>3.017</td><td>3.467</td><td>12</td><td>内容恢复但 PC 最低；关闭特征调制更好</td></tr>
+                <tr><td>R20I（IT）</td><td>3.025</td><td>3.650</td><td>8</td><td>—</td><td>—</td><td>—</td><td>双分支初版；未跑完整 60</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="table-note">R19/R20 系列每一版都只改一个或两个机制，但都没有同时越过 SA/Joint；R20A 的 16 例结论直接导致 R20B 改为“完整视频块 + 条件差分”，R20C/D/E 又逐步暴露出 PC 与画质的交换。R20I 是 IT2 的前身，只有 40 例结果。</p>
+        </div>
+      </details>
+    </section>
+
+    <section id="problems">
+      <div class="section-head"><span class="section-num">04</span><h2>问题清单</h2></div>
+      <p class="section-sub">按“分数 → 画面 → 机制 → 评测”四层拆。每条都给出对应的版本和证据，避免把单例推广成总体结论。</p>
+
+      <h3>4.1 版本 → 指标 → 画面：一张对照表</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>版本</th><th>关键指标信号</th><th>已确认的画面问题</th></tr></thead>
+          <tbody>
+            <tr><td>IT2</td><td>40 3.150 / 3.725 / 11；600 PC 65.0% 追平 ProPhy，但 SA 27.5%、Joint 23.33%；PWCA 消融 PC +0.125、SA −0.05、Joint 不稳</td><td>VP004/VP019 SA2/PC4；VP026 SA3/PC3；VP033 SA2/PC3；物理分支主要是条件扰动，不是可复用因果执行</td></tr>
+            <tr><td>IT3</td><td>40 PC 3.800（IT 系列最高）；60 PC 3.833；600 原提示 PC 61.83、扩写 64.0；C 槽塌缩：执行槽中心化能量 1.96%、c_pair_cosine 0.888</td><td>V 写带来主体/形变损伤；600 SA/Joint 低于原生；16 例 value_off 的 SA/Joint 反而更好</td></tr>
+            <tr><td>IT5.3</td><td>40 3.125 / 3.700 / 10；16 例 normal 对 off PC +0.1875，但 swapped 3.375/4.000/6 ≥ normal</td><td>VP004 开启物理时尺子逐渐消失、关闭时仍可见；VP015 抬桨滴水改善；VP034 Joint 来自 SA3→4、PC 仍 5</td></tr>
+            <tr><td>IT6</td><td>40 3.125 / 3.775 / 8；60 3.017 / 3.800 / 10；1.724B 参数、1600/400≈1 epoch；read_matching 平在 0.69</td><td>VP004/VP019 大面积彩色块（SA2/PC5）；VP026 人物细小/重复；VP033 前景人物迅速退出</td></tr>
+            <tr><td>IT6.2</td><td>40 3.025 / 3.725 / 7；60 2.983 / 3.717 / 12；reasoning_swapped 14/16 例 SA/PC 不变</td><td>VP004 尺子可辨但未显示可信弯折；VP019 尖端近景、无投掷落地；VP026 语义 value 替代构图（semantic_off 人物回来）；VP033 头颈/手臂不稳、异常跃起/蜷缩/跌落</td></tr>
+            <tr><td>IT6.3</td><td>40 3.175 / 3.550 / 9；60 3.083 / 3.617 / 12；normal 不优于 off/swapped；detail/schedule/local 控制未跑完</td><td>VP004 无大色块但尺子大体平直、缺口前段就有；VP019 尖端近景横移；VP026 红黑带状物与衣物/身体混合拉伸；VP033 前景俯倒/翻转退出、背景半透明并与网纹混合</td></tr>
+            <tr><td>IT6.4</td><td>40 2.975 / 3.800 / 7；60 2.883 / 3.767 / 10；normal 3.125/3.875/3 全输 swapped 3.188/3.938/5；local_execution_off PC 3.938 &gt; normal</td><td>整体偏红；VP001 无失衡落地；VP002 木条未成弓形（PC5）；VP003 无后手翻/落地；VP004 尺子基本未弯、裂纹在背景；VP005 球拍短暂入镜、无清楚接触；VP019 标枪近乎悬停（PC5）；VP026 绳索分裂成多条黑线；VP033 球员前段后基本消失</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="table-note">这张表只列“有明确证据”的问题。未列出的样本不代表没有问题，只代表尚未逐例核对；抽帧审查也不等于完整连续视频验收。</p>
+
+      <h3>4.2 八个反复出现的问题</h3>
+      <div class="problem-grid">
+        <div class="problem">
+          <div class="tag">问题 01 · 写入损伤</div>
+          <h4>只要物理分支写视频特征，画质和语义就可能被损伤</h4>
+          <p>IT3 的 V 写、IT5 的全局写、IT6 的整块差分、IT6.4 的 direct write，都出现过色块、偏红、主体消失或形变。IT6.2 删掉整块差分后色块消失，但 FFN 输入 operand 仍会改变整个生成状态。</p>
+          <div class="evidence"><strong>证据：</strong>IT6 normal 16 3.188/4.000/4 vs off 3.188/3.875/4；IT6.4 normal 3.125/3.875/3 vs swapped 3.188/3.938/5；VP004/VP019 在 IT6 出现大面积彩色块。</div>
+        </div>
+        <div class="problem">
+          <div class="tag">问题 02 · reasoning 被忽略</div>
+          <h4>正确 reasoning 没有稳定转化为生成收益</h4>
+          <p>FM 目标下，base+caption 已能解释数据，零初始化旁路没有压力必须被使用。IT6.2 换无关 reasoning，14/16 例 SA/PC 完全不变；IT5.3、IT6.3、IT6.4 的 swapped 都不低于 normal。</p>
+          <div class="evidence"><strong>证据：</strong>IT6.4 normal 3.125/3.875/3，swapped 3.188/3.938/5；IT6.3 normal 3.313/3.813/5，swapped 3.313/3.875/5；IT5.3 normal 3.250/3.938/6，swapped 3.375/4.000/6。</div>
+        </div>
+        <div class="problem">
+          <div class="tag">问题 03 · 语义替代构图</div>
+          <h4>语义补充会替代主体，而不是补充物理</h4>
+          <p>IT6.2 新增 semantic value 流，在 10% text-null/reasoning-only 臂里被训练去“补全场景”。VP026 正常只剩大幅带状物，两人不完整；semantic_off 人物回来、SA 从 2 升到 3。语义梯度远大于 reader 和 ffn_update。</p>
+          <div class="evidence"><strong>证据：</strong>VP026 IT6.2 SA2/PC3；semantic_off SA3/PC3。IT6.2 训练日志中 semantic_value 梯度 3.12/2.21/1.86，reader 约 2e-4、ffn_update 约 2e-2。</div>
+        </div>
+        <div class="problem">
+          <div class="tag">问题 04 · 时间与过程</div>
+          <h4>时间模块不是跨位置关联，过程损失也不保证结果发生</h4>
+          <p>IT6.2 的 TemporalPhysicalContext 在 reshape 后沿同一空间格点跨全部时刻做 attention；人物大幅移动后，同一格点可能已是背景或另一部位。过程损失是秩受限的分布匹配：9 个空间 key 中心化后秩≤8，45 个时空 key 秩≤44，对正交方向的结构误差不敏感。</p>
+          <div class="evidence"><strong>证据：</strong>VP033 头颈/手臂不稳、异常跃起/蜷缩/跌落；训练 PTS 中位 2.669 秒，固定 40/60 输出 3.375 秒，600 输出 5.063 秒。</div>
+        </div>
+        <div class="problem">
+          <div class="tag">问题 05 · 模块叠加</div>
+          <h4>细节头、σ 调度、全视频、第二 reader 一起上，稳定性丢失</h4>
+          <p>IT6.3 在 IT6.2 上同时加了 LatentDetailHead、每层 σ 多项式、14/21 全视频 attention、第二次 context_reader、10% text-only 臂。结果是 PC 3.550、40 Joint 9、VP033 背景半透明并与网纹混合。</p>
+          <div class="evidence"><strong>证据：</strong>IT6.3 40 3.175/3.550/9；60 3.083/3.617/12。normal 不优于 off/swapped；detail/schedule/local 控制当时未跑完。</div>
+        </div>
+        <div class="problem">
+          <div class="tag">问题 06 · 参数与数据</div>
+          <h4>参数远大于数据，训练/评测时长错配</h4>
+          <p>IT6 可训练 1.724B，1600 条 × 400 步 ≈ 1 epoch；IT6.3 仍有 1.17B。IT2 的 2000 步版本在 step1100 反而降到 40 3.125/3.5/8；IT3 的 wisa20k1600 版本 40 3.05/3.725/8，也没有更好。加步数/加数据不是自动解。</p>
+          <div class="evidence"><strong>证据：</strong>IT2-2000 step1100 40 3.125/3.500/8；IT3-wisa1600 40 3.050/3.725/8；训练片段中位 2.669 秒，固定 40/60 为 3.375 秒，600 为 5.063 秒。</div>
+        </div>
+        <div class="problem">
+          <div class="tag">问题 07 · 评估器失真</div>
+          <h4>PC=5 可以和坏画面同时出现</h4>
+          <p>PC 评估只读 32 帧、只问“是否遵守物理规律”、不带 caption。IT6 的 VP004/VP019 是 SA2/PC5，画面是彩色块/尖端近景，没有完成弯折或投掷落地。VP019 的 PC5 不能证明请求过程完成。</p>
+          <div class="evidence"><strong>证据：</strong>IT6 VP004 SA2/PC5、VP019 SA2/PC5；IT6.2 VP019 SA2/PC5；IT6.4 VP002 PC5 但木条未形成弓形、VP019 PC5 但标枪近乎悬停。</div>
+        </div>
+        <div class="problem">
+          <div class="tag">问题 08 · 协议不统一</div>
+          <h4>40/60、600、16 例的结论不能混着说</h4>
+          <p>40/60 是 24 fps、3.375 秒；600 是 16 fps、5.063 秒；16 例是同一 checkpoint 的推理关路。跨版本还存在 1600/400 与 2400/600 的预算差异、不同 native 基线、不同 prompt 口径。把所有数字放进一张图会制造假趋势。</p>
+          <div class="evidence"><strong>证据：</strong>IT6.4 的 2400/600 与 IT6/6.2/6.3 的 1600/400 不同；IT2 原提示 600 与 IT3 扩写 600 的 SA 口径不同；ProPhy 论文基座与本地 Wan2.2 不同。</div>
+        </div>
+      </div>
+
+      <div class="callout bad" style="margin-top:20px"><strong>最该记住的一条：</strong>“物理分支有影响、有梯度、有有限 PC 增益”不等于“物理分支值得保留”。IT2 的 PWCA 同 checkpoint 消融：40/60/16 的 PC 分别 +0.125/+0.117/+0.125，但 SA 分别 −0.050/−0.033/−0.063，Joint +1/−1/0，全部置信区间跨 0。方向一致但统计不显著，不能归因成“PWCA 有效”。</div>
+    </section>
+
+    <section id="progress">
+      <div class="section-head"><span class="section-num">05</span><h2>工作如何逐步推进</h2></div>
+      <p class="section-sub">不是一条直线，而是“表征修正 → 写入方式修正 → 训练信号修正”的反复试错。每一版都解决了一个局部问题，也都暴露了下一个瓶颈。</p>
+
+      <div class="timeline">
+        <div class="timeline-item">
+          <div class="timeline-date">11/12 – 11/14 · R19 筛选</div>
+          <h4>先解决“C 的公共分量压过输入差异”</h4>
+          <p>R19BI/CI/CT/DI/EI 分别尝试完整物理块差分、独立文本读取、并行读取、扩大输入专家。CT 把 PC 做到 3.925，但 SA 只有 2.900；DI 的过程几乎停滞；EI 有 9/60 严重失败。共同发现：训练后的 C 加性修正出现强烈公共分量，执行 C 的 token cosine 升到 0.93–0.99。结论是“C 差异恢复”必要但不充分。</p>
+        </div>
+        <div class="timeline-item">
+          <div class="timeline-date">11/14 – 11/17 · R20 A–H</div>
+          <h4>把物理执行改成完整视频块，HT 拿到 60 Joint 16</h4>
+          <p>R20A 的 16 例显示 normal 2.875/3.813/3 全面输给关闭请求读取 3.250/4.000/5，于是 R20B 改为“完整视频块 + 条件差分”。R20FT/GT/HT 在 40/60 上小幅提升，HT 的 60 Joint 到 16，但 PC 始终与原生持平；VP004 正常版变成透明直条、VP009 像贴画、VP026 像长飘带。物理通路有作用，但没转成综合收益。</p>
+        </div>
+        <div class="timeline-item">
+          <div class="timeline-date">11/17 – 11/18 · IT2</div>
+          <h4>双分支 + PWCA + 256 C，600 PC 追平 ProPhy</h4>
+          <p>IT2 是第一个跑完 600/HARD180 的版本：ALL600 27.5/65.0/23.33，HARD180 11.67/50.0/6.67。PC 追平 ProPhy-Wan，但 SA 仍低 4.5 点。PWCA 的同 checkpoint 消融显示 PC +0.125、SA −0.05、Joint 不稳定，效应不显著。IT2 的 2000 步版本在 step1100 反而降到 3.125/3.5/8。</p>
+        </div>
+        <div class="timeline-item">
+          <div class="timeline-date">11/19 · IT3</div>
+          <h4>居中值写入，600 PC 回退到 61.83</h4>
+          <p>IT3 试图用 specific_key/specific_value 和 value_update 增强 V 写，40 PC 3.800 是同期最高，但 16 例 value_off 的 SA/Joint 更好，600 原提示 PC 61.83、扩写 64.0，低于 IT2。C 槽塌缩：execute 槽内去均值能量 1.96%，c_pair_cosine 0.888。V 写不是免费的。</p>
+        </div>
+        <div class="timeline-item">
+          <div class="timeline-date">11/20 · IT5 / 5.2 / 5.3</div>
+          <h4>全局写导致黑帧/主体消失，回退到 IT3 路径</h4>
+          <p>IT5 的全局写出现黑帧和主体消失；IT5.1–5.3 逐步回退，IT5.3 的 40 到 3.125/3.700/10。16 例里 normal 对 off 的 PC +0.1875，但 swapped 3.375/4.000/6 不低于 normal，C 回读关闭的 Joint 7 还高于 normal 6。VP004 开启物理时尺子逐渐消失，关闭时仍可见。</p>
+        </div>
+        <div class="timeline-item">
+          <div class="timeline-date">11/21 – 11/22 · IT6 / 6.2 / 6.3 / 6.4</div>
+          <h4>逐词 C、去 V 写、FFN operand，再到 direct write 的失败</h4>
+          <p>IT6 用完整逐词 C、post-text query + 3×3×3 local、FFN 输入 operand，40 3.125/3.775/8；VP004/VP019 出现彩色块。IT6.2 删掉整块差分、改成 operand，色块消失但 40 退到 3.025/3.725/7；VP026 语义 value 替代构图。IT6.3 加 detail/σ/全视频/第二 reader，PC 降到 3.550。IT6.4 改成 direct write，偏红、normal 全输 swapped/off，40 2.975/3.800/7。</p>
+        </div>
+        <div class="timeline-item">
+          <div class="timeline-date">11/23 · IT6.5 / DIFF / 设计复核</div>
+          <h4>source-wise 逐词执行；开始认真做“写入方式”的干净 A/B</h4>
+          <p>IT6.5 保留逐词来源到实际局部执行，5 个站点、V/O 冻结、791.5M、2400/600，当前训练中。IT6.5-DIFF 用 0.2×([B_P(x,C)−B_W(x)]−[B_P(x,0)−B_W(x)]) 在 14/21/28 做干净差分，但 FSDP 预检在 NCCL barrier 挂起，未提交。设计复核给出 TAR-FRTC-Route 和 clean diff A/B（C：冻结 Wan + g=1.0）两条备选路径。</p>
+        </div>
+      </div>
+
+      <div class="callout"><strong>推进的主线：</strong>R19 修 C 的表征，R20 修执行的结构，IT2/IT3 修写入的路径，IT5 发现全局写的代价，IT6 修 C 的词身份和 V 写，IT6.2/6.3 修语义/时间/细节，IT6.4 证明 direct write 不行，IT6.5 回到“逐词来源 + 局部执行”。每一步都在把问题定位得更窄，但没有一步解决“训练信号不强迫使用 reasoning”。</div>
+    </section>
+
+    <section id="status">
+      <div class="section-head"><span class="section-num">06</span><h2>当前状态</h2></div>
+      <p class="section-sub">截至 2026-11-23 11:36 UTC。IT6.5 还在训练，任何“提升/超过”的说法都还没有证据。</p>
+
+      <div class="status-list">
+        <div class="status-row">
+          <div class="name">IT6.5</div>
+          <div class="desc">任务 71734/73611，单卡 RTX A6000（amp-48g）。update 173/600，约 58 秒/步，预计 18:30 UTC 前后完成。前 200 步物理分支，201–600 步联合 LoRA；2400 条、95% 完整条件 / 5% 仅文本；训练后自动 40/60/配对 16，ALL600 暂缓。可训练参数 791,507,968。</div>
+          <div class="state"><span class="chip warn">training</span></div>
+        </div>
+        <div class="status-row">
+          <div class="name">IT6.5-DIFF</div>
+          <div class="desc">独立候选，14/21/28 层做 0.2×条件差分；双卡 FSDP FULL_SHARD。预检在模型加载前的 NCCL barrier 停住，未完成全尺寸前向/反向/显存验证，正式训练未提交。目录、原 IT6.5 训练和评测均未改动。</div>
+          <div class="state"><span class="chip bad">held</span></div>
+        </div>
+        <div class="status-row">
+          <div class="name">设计复核</div>
+          <div class="desc">TAR-FRTC-Route：不写视频特征，完整 reasoning 进原生 text context，TAR read 产生零均值 text-attention route bias；5 组消融 normal/swapped/route_off/reasoning_off/off。clean diff A/B：A direct、B 可训练副本+1.5、C 冻结 Wan+g=1.0、D text-side route。IT7/CPC/PVE/PRM/PRS/FRTC/RCI 是更重的备选设计，尚未训练。</div>
+          <div class="state"><span class="chip">design only</span></div>
+        </div>
+        <div class="status-row">
+          <div class="name">600 覆盖</div>
+          <div class="desc">只有 IT2/IT3 跑过全量 600/HARD180。IT5/IT6/IT6.2/IT6.3/IT6.4/IT6.5 都没有 600 结果；不要用 40/60 的小样本宣布“超过 ProPhy”，也不要提前启动 600。</div>
+          <div class="state"><span class="chip bad">gap</span></div>
+        </div>
+      </div>
+
+      <div class="callout warn"><strong>训练日志里值得盯的信号：</strong>IT6.5 当前 weighted_process 约 0.0004–0.0016，generation 约 0.16–0.94；physics_write 梯度约 0.02–0.09，physics_interaction 约 7e-5–9e-4。这个量级说明过程监督和交互路径的梯度仍远小于写出层。它不证明最终无效，但提示“过程项是否真的塑造执行”是 40/60 之后必须回答的问题。</div>
+    </section>
+
+    <section id="next">
+      <div class="section-head"><span class="section-num">07</span><h2>后续如何推进</h2></div>
+      <p class="section-sub">顺序很重要：先让 IT6.5 出结果，再用门禁决定走哪条分支。不要在门禁未过时加模块或跑 600。</p>
+
+      <div class="gates">
+        <div class="gate">
+          <div class="gate-label">第 0 步<br>现在</div>
+          <div>
+            <p><strong>不要动正在跑的 IT6.5。</strong>让 600 步跑完，确认 40/60/配对 16 自动评测完成；同时准备统一的评测脚本和过程检查表。</p>
+            <ul>
+              <li>核对 40/60 的 24 fps、81 帧、3.375 秒协议；600 的 16 fps、5.063 秒协议不要混用。</li>
+              <li>评测时同时记录 SA/PC/Joint、逐例分数、视频路径、抽帧结果。</li>
+              <li>先看 normal vs off/swapped 的配对方向，再看绝对值。</li>
+            </ul>
+          </div>
+        </div>
+        <div class="gate">
+          <div class="gate-label">Gate 1<br>40/60/16</div>
+          <div>
+            <p><strong>硬门禁：</strong>40 例 PC≥3.85、SA≥3.25、Joint≥13；60 例先恢复 IT3 水平（SA≥3.05、PC≥3.83、Joint≥13）。同时满足：</p>
+            <ul>
+              <li>normal 在 SA/PC/Joint 上 ≥ off、≥ swapped；否则 reasoning/物理分支没有被语义使用。</li>
+              <li>60 例抽帧无灾难：0 主体消失、0 大色块、0 偏红、0 半透明/网纹混合，额外肢体不增加。</li>
+              <li>VP003 落地、VP004 裂纹、VP025 入杯、VP033 拦网至少一项过程检查改善；VP019 必须同时看 SA 和是否真的完成投掷，不能只看 PC。</li>
+            </ul>
+          </div>
+        </div>
+        <div class="gate">
+          <div class="gate-label">Gate 1 通过<br>再跑 600</div>
+          <div>
+            <p><strong>只有 Gate 1 通过才跑全量。</strong>600/HARD180 用 16 fps、42+index、50 步 shifted Euler、CFG5；目标 ALL600 SA&gt;32.0、PC&gt;65.0、Joint&gt;26.5，HARD180 12.2/48.9/7.2。</p>
+            <ul>
+              <li>同时报 SA/PC/Joint、PC_valid/Joint_valid（排除崩坏画面）、category/action 分层。</li>
+              <li>至少 40 例做 3 seeds（42/43/44）；600 可先单 seed 作为门禁，不宣布 SOTA。</li>
+              <li>与同配置原生 Wan2.2 的 600 基线逐项对照，不只对 ProPhy 论文数字。</li>
+            </ul>
+          </div>
+        </div>
+        <div class="gate">
+          <div class="gate-label">Gate 1 失败<br>分支 A</div>
+          <div>
+            <p><strong>如果 IT6.5 仍然 normal ≤ off/swapped：</strong>先做写入方式的干净 A/B，不要再换激活/再加模块。</p>
+            <ul>
+              <li>A：direct write（IT6.4 方式）——预期偏色/SA 最差。</li>
+              <li>B：可训练副本差分 + g=1.5（IT6 方式）——比 A 稳，但 normal 仍可能输。</li>
+              <li>C：冻结 Wan reference + g=1.0 + 零初始化小 read 更新——最干净的差分。</li>
+              <li>D：text-side route（FRTC/TAR），完全不写视频特征。</li>
+              <li>判据：如果 C ≈ off/swapped ≈ D，说明写视频没有额外收益，直接选 D 或承认上限；如果 C &gt; off/swapped 且 C &gt; D，差分值得保留，再打 40/60/600。</li>
+            </ul>
+          </div>
+        </div>
+        <div class="gate">
+          <div class="gate-label">Gate 1 失败<br>分支 B</div>
+          <div>
+            <p><strong>如果写入方式不是主因：</strong>转向 TAR-FRTC-Route，把完整 reasoning 放进原生 text V，只加 text-attention route bias，不做视频特征写入。</p>
+            <ul>
+              <li>5 组消融：normal / reasoning_swapped / route_off / reasoning_off / off；同一 checkpoint、同 prompt/noise。</li>
+              <li>如果 normal 仍 ≤ swapped/off：停止加模块。说明在“无训练信号、原生条件、400/1600”下 reasoning 对 FM 是冗余的；只剩数据/reasoning 质量/更强基座，或重新允许 FM margin / 4 arm / caption-drop。</li>
+              <li>不要把“换一个视频写入模块”当作继续推进的理由；IT6.4 已经证明这条路会重复失败。</li>
+            </ul>
+          </div>
+        </div>
+        <div class="gate">
+          <div class="gate-label">并行<br>评测整改</div>
+          <div>
+            <p><strong>把评测从“只看均分”改成“均分 + 过程 + 画质 + 配对”。</strong></p>
+            <ul>
+              <li>PC 改成 quality-aware：崩坏/空画面/主体消失时 PC 不能给 5；PC 与 SA、过程检查表联合判定。</li>
+              <li>40/60 建立逐例过程检查表：初态、作用、结果、顺序、应有状态变化；每例记录 0/20/40/60/80 帧。</li>
+              <li>所有版本报告配对变化例数（升/平/降），不只报均值；16 例只做归因，不做总体结论。</li>
+              <li>建立协议注册表：24 fps 40/60 与 16 fps 600 分开；1600/400 与 2400/600 分开；native 基线版本写清楚。</li>
+            </ul>
+          </div>
+        </div>
+        <div class="gate">
+          <div class="gate-label">并行<br>数据整改</div>
+          <div>
+            <p><strong>时长和覆盖是硬约束，不是模块能补的。</strong></p>
+            <ul>
+              <li>训练片段 PTS 中位 2.669 秒，固定 40/60 是 3.375 秒，600 是 5.063 秒；先决定是否重编码 TRE（同一批 1600 源视频，不新增 Qwen 调用）。</li>
+              <li>human/sports 重加权前先做关键词抽取和人工核对；记录动作覆盖、重复率、静态/材料类比例。</li>
+              <li>如果 TRE 不允许：加 duration token / 时间尺度，但明确把 2.67s vs 5.06s 列为风险，不能假装解决。</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="callout" style="margin-top:20px"><strong>建议的决策顺序：</strong>IT6.5 结果 → Gate 1（40/60/16）→ 若过则 600；若不过先做 C vs D 的干净 A/B；若 C≈D≈off/swapped，停止在架构上找答案，转向数据/推理质量/基座，或回到用户重新评估被否决的训练信号。不要再出现“40 还没过就加 detail head/σ/全视频/第二 reader”的循环。</div>
+
+      <details>
+        <summary>为什么“直接上 IT7/PVE/CPC”不是当前第一选择</summary>
+        <div class="details-body">
+          <p>IT7/PVE 把物理执行移到 velocity 层，CPC 用 48 通道 Δv，PRM/PRS 重新引入 plan/relation 模块。这些设计的共同优点是“不写原生特征”，理论上能同时保护画质和物理；但它们都是更大的重构，且当前约束（400/1600、无 4 arm、无 caption-drop、无 FM margin）没有变。先用 IT6.5 和 clean diff A/B 回答“写视频到底有没有额外收益”，再决定是否值得上 PVE/CPC，能避免又一次 1B 参数级的试错。</p>
+          <p>另外，IT7/FRTC/RCI 的部分草案要求 4 arm、caption-drop 或 FM margin，与当前约束冲突；如果后续要采用，必须先明确约束是否放宽，不能在实现里悄悄加回。</p>
+        </div>
+      </details>
+    </section>
+
+    <section id="evidence">
+      <div class="section-head"><span class="section-num">08</span><h2>证据索引</h2></div>
+      <p class="section-sub">报告中的每个数字都能在这些文件里找到；路径相对 <code>/home/liuzhirui/Project/physGen</code>。</p>
+      <ul class="evidence-list">
+        <li><code>design/R20IT6_2_REVIEW_AND_IT6_3.zh.md</code> — IT6/IT6.2 的 40/60/16、逐例问题、IT6.3 设计。</li>
+        <li><code>design/R20IT6_3_DIAGNOSIS_AND_IT6_4.zh.md</code> — IT6.3 诊断、模块归因、IT6.4 稳定性优先设计。</li>
+        <li><code>design/R20IT6_4_400_TARGET.zh.md</code> — 40 例目标算术、逐例靶点、400 步门禁。</li>
+        <li><code>design/R20IT6_5_BLOCK_DIFFERENCE_ANALYSIS.zh.md</code> — 差分算子理论、IT2/IT3/IT6/IT6.3/IT6.4/ProPhy 对照表、clean A/B 建议。</li>
+        <li><code>design/R20IT6_5_TAR_FRTC_ROUTE.zh.md</code> — 不写视频特征的 TAR-FRTC-Route 设计、5 组消融、600 门禁。</li>
+        <li><code>design/R20IT6_6_2_IT7_PVE_DESIGN.zh.md</code> — IT7/PVE 速度层方案、与 ProPhy 的对照。</li>
+        <li><code>design/R21_PHYRE_REVIEW_IT2_IT3.zh.md</code> — IT2/IT3 600 数字、协议差异、数据/时长核对。</li>
+        <li><code>code/v5.2.2-native/experiments/physical_content_r20i2_prophy600/summary.json</code> — IT2 600/HARD180 通过率。</li>
+        <li><code>code/v5.2.2-native/experiments/physical_content_r20i3/benchmark600_original/summary.json</code> — IT3 原提示 600。</li>
+        <li><code>code/v5.2.2-native/experiments/physical_content_r20i3/benchmark600_upsampled/outputs/r20it3_step0400_upsampled/prophy_comparison.json</code> — IT3 扩写 600 与 ProPhy 差值。</li>
+        <li><code>code/v5.2.2-native/experiments/physical_content_r20i6_2/reports/CONSOLIDATED_VISUAL_REVIEW.zh.txt</code> — IT6/IT6.2 统一复核、VP004/019/026/033、16 例表。</li>
+        <li><code>code/v5.2.2-native/experiments/physical_content_r20i6_4/reports/final_40_60_review_20261122.zh.md</code> — IT6.4 40/60、16 例、视频核对。</li>
+        <li><code>code/v5.2.2-native/experiments/physical_content_r20i6_5/progress.json</code> — IT6.5 当前状态与 pending。</li>
+        <li><code>code/v5.2.2-native/experiments/physical_content_r20i6_5_diff/DESIGN_REVIEW.zh.md</code> — IT6.5-DIFF 差分公式与预检状态。</li>
+        <li><code>code/v5.2.2-native/experiments/physical_content_r20h/RESULTS.zh.txt</code> — R20FT/GT/HT 40/60 与 16 例。</li>
+        <li><code>code/v5.2.2-native/experiments/physical_content_r20i2/PWCA_OFF_RESULTS.zh.txt</code> — PWCA 同 checkpoint 消融与置信区间。</li>
+        <li><code>code/v5.2.2-native/experiments/physical_content_r20i5_3/reports/FINAL_EVALUATION.zh.md</code> — IT5.3 40/16 与画面问题。</li>
+        <li><code>code/v5.2.2-native/experiments/physical_content_r20f/reports/matched_native_baseline.json</code> — 原生 Wan2.2 40/60 匹配基线。</li>
+        <li><code>code/v5.2.2-native/experiments/physical_content_v7/prophy_wan22_ti2v_5b/summary.json</code> — 原生 Wan2.2 全量 600 基线。</li>
+      </ul>
+      <div class="callout" style="margin-top:18px"><strong>数据边界：</strong>本报告只覆盖 T2V；所有 16 例结论都是同 checkpoint 推理干预，不是独立重训架构消融；所有画面核对都是抽帧审查，不是逐帧连续播放验收；IT6.5 尚无结果，报告中的“后续”是计划，不是已完成事实。</div>
+    </section>
+  </main>
+</div>
+
+<footer class="page">
+  <div>PhysGen T2V 工作汇报 · 2026-11-23 · 数据截至 11:36 UTC · 仅 T2V</div>
+</footer>
+
+<div class="tooltip" id="tooltip" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  var NS = "http://www.w3.org/2000/svg";
+  var tooltip = document.getElementById("tooltip");
+
+  function el(name, attrs, parent) {
+    var node = document.createElementNS(NS, name);
+    if (attrs) {
+      for (var k in attrs) {
+        if (Object.prototype.hasOwnProperty.call(attrs, k)) node.setAttribute(k, attrs[k]);
+      }
+    }
+    if (parent) parent.appendChild(node);
+    return node;
+  }
+
+  function text(parent, x, y, str, attrs) {
+    var node = el("text", Object.assign({ x: x, y: y }, attrs || {}), parent);
+    node.textContent = str;
+    return node;
+  }
+
+  function fmt(v, digits) {
+    return Number(v).toFixed(digits);
+  }
+
+  function bindTip(node, str) {
+    node.dataset.tip = str;
+    node.setAttribute("tabindex", "0");
+    node.addEventListener("pointerenter", function (e) { showTip(e, str); });
+    node.addEventListener("pointermove", function (e) { showTip(e, str); });
+    node.addEventListener("pointerleave", hideTip);
+    node.addEventListener("focus", function (e) {
+      var r = node.getBoundingClientRect();
+      showTipAt(r.left + r.width / 2, r.top, str);
+    });
+    node.addEventListener("blur", hideTip);
+  }
+
+  function showTip(e, str) { showTipAt(e.clientX, e.clientY, str); }
+  function showTipAt(x, y, str) {
+    tooltip.textContent = str;
+    tooltip.style.left = x + "px";
+    tooltip.style.top = y + "px";
+    tooltip.classList.add("show");
+  }
+  function hideTip() { tooltip.classList.remove("show"); }
+
+  function renderDumbbell() {
+    var svg = document.getElementById("dumbbell");
+    if (!svg) return;
+    var data = [
+      { name: "原生 Wan", sa: 3.025, pc: 3.625, joint: 9 },
+      { name: "IT2", sa: 3.150, pc: 3.725, joint: 11 },
+      { name: "IT3", sa: 3.075, pc: 3.800, joint: 9 },
+      { name: "IT5.3", sa: 3.125, pc: 3.700, joint: 10 },
+      { name: "IT6", sa: 3.125, pc: 3.775, joint: 8 },
+      { name: "IT6.2", sa: 3.025, pc: 3.725, joint: 7 },
+      { name: "IT6.3", sa: 3.175, pc: 3.550, joint: 9 },
+      { name: "IT6.4", sa: 2.975, pc: 3.800, joint: 7 }
+    ];
+    var W = 760, H = 392;
+    var m = { l: 108, r: 72, t: 44, b: 38 };
+    var pw = W - m.l - m.r, ph = H - m.t - m.b;
+    var xmin = 2.9, xmax = 3.95;
+    function x(v) { return m.l + (v - xmin) / (xmax - xmin) * pw; }
+    var rowH = ph / data.length;
+
+    var style = el("style", {}, svg);
+    style.textContent = [
+      ".grid{stroke:var(--chart-grid);stroke-width:1}",
+      ".axis{fill:var(--muted);font-family:var(--font-body);font-size:10px}",
+      ".row-label{fill:var(--ink);font-family:var(--font-display);font-size:12px;font-weight:600}",
+      ".val{fill:var(--ink);font-family:var(--font-body);font-size:10.5px;font-variant-numeric:tabular-nums}",
+      ".joint{fill:var(--muted);font-family:var(--font-body);font-size:10.5px;font-variant-numeric:tabular-nums}",
+      ".link{stroke:var(--line-strong);stroke-width:2}",
+      ".sa-dot{fill:var(--chart-sa);stroke:var(--surface);stroke-width:2}",
+      ".pc-dot{fill:var(--chart-pc);stroke:var(--surface);stroke-width:2}",
+      ".target{stroke:var(--muted);stroke-width:1;stroke-dasharray:4 4}",
+      ".target-label{fill:var(--muted);font-family:var(--font-body);font-size:10px}"
+    ].join("\n");
+
+    for (var t = 2.9; t <= 3.90001; t += 0.1) {
+      el("line", { x1: x(t), x2: x(t), y1: m.t, y2: m.t + ph, "class": "grid" }, svg);
+      text(svg, x(t), H - 16, fmt(t, 1), { "class": "axis", "text-anchor": "middle" });
+    }
+    [3.25, 3.85].forEach(function (v, i) {
+      el("line", { x1: x(v), x2: x(v), y1: m.t - 6, y2: m.t + ph, "class": "target" }, svg);
+      text(svg, x(v), m.t - 12, (i === 0 ? "SA 目标 " : "PC 目标 ") + fmt(v, 2), {
+        "class": "target-label",
+        "text-anchor": v > 3.6 ? "end" : "middle"
+      });
+    });
+
+    data.forEach(function (d, i) {
+      var cy = m.t + rowH * (i + 0.5);
+      text(svg, m.l - 14, cy + 4, d.name, { "class": "row-label", "text-anchor": "end" });
+      el("line", { x1: x(d.sa), x2: x(d.pc), y1: cy, y2: cy, "class": "link" }, svg);
+      var sa = el("circle", { cx: x(d.sa), cy: cy, r: 5, "class": "sa-dot" }, svg);
+      var pc = el("circle", { cx: x(d.pc), cy: cy, r: 5, "class": "pc-dot" }, svg);
+      bindTip(sa, d.name + "\nSA " + fmt(d.sa, 3) + " · Joint " + d.joint + "/40");
+      bindTip(pc, d.name + "\nPC " + fmt(d.pc, 3) + " · Joint " + d.joint + "/40");
+      text(svg, x(d.sa), cy + 17, fmt(d.sa, 3), { "class": "val", "text-anchor": "middle" });
+      text(svg, x(d.pc), cy - 10, fmt(d.pc, 3), { "class": "val", "text-anchor": "middle" });
+      text(svg, W - m.r + 8, cy + 4, "J=" + d.joint, { "class": "joint", "text-anchor": "start" });
+    });
+  }
+
+  function renderDot600() {
+    var svg = document.getElementById("dot600");
+    if (!svg) return;
+    var data = [
+      { name: "原生 Wan2.2", all: [27.0, 59.0, 23.17], hard: [10.56, 46.67, 6.67] },
+      { name: "IT2 · 原提示", all: [27.5, 65.0, 23.33], hard: [11.67, 50.0, 6.67] },
+      { name: "IT3 · 原提示", all: [26.17, 61.83, 22.17], hard: [6.67, 47.22, 4.44] },
+      { name: "IT3 · 扩写", all: [26.17, 64.0, 22.67], hard: [9.44, 52.78, 5.0] },
+      { name: "ProPhy-Wan", all: [32.0, 65.0, 26.5], hard: [12.2, 48.9, 7.2] },
+      { name: "ProPhy-Cog", all: [32.2, 72.5, 26.7], hard: [11.7, 52.8, 6.1] }
+    ];
+    var W = 760, H = 640;
+    var m = { l: 118, r: 46, t: 46, b: 30 };
+    var panelH = (H - m.t - m.b) / 2;
+    var pw = W - m.l - m.r;
+    var xmin = 0, xmax = 80;
+    function x(v) { return m.l + (v - xmin) / (xmax - xmin) * pw; }
+    var rowH = (panelH - 48) / data.length;
+
+    var style = el("style", {}, svg);
+    style.textContent = [
+      ".grid{stroke:var(--chart-grid);stroke-width:1}",
+      ".axis{fill:var(--muted);font-family:var(--font-body);font-size:10px}",
+      ".row-label{fill:var(--ink);font-family:var(--font-display);font-size:11.5px;font-weight:600}",
+      ".panel-title{fill:var(--ink);font-family:var(--font-display);font-size:12px;font-weight:700}",
+      ".val{fill:var(--ink);font-family:var(--font-body);font-size:10px;font-variant-numeric:tabular-nums}",
+      ".sa-dot{fill:var(--chart-sa);stroke:var(--surface);stroke-width:2}",
+      ".pc-dot{fill:var(--chart-pc);stroke:var(--surface);stroke-width:2}",
+      ".joint-dot{fill:var(--chart-joint);stroke:var(--surface);stroke-width:2}",
+      ".ref{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3}",
+      ".ref-label{fill:var(--muted);font-family:var(--font-body);font-size:9px}"
+    ].join("\n");
+
+    var panels = [
+      { title: "ALL600 · 通过率（%）", key: "all", ref: 65.0, refLabel: "ProPhy-Wan PC 65.0" },
+      { title: "HARD180 · 通过率（%）", key: "hard", ref: 48.9, refLabel: "ProPhy-Wan PC 48.9" }
+    ];
+    var colors = ["sa-dot", "pc-dot", "joint-dot"];
+    var labels = ["SA", "PC", "Joint"];
+
+    panels.forEach(function (p, pi) {
+      var top = m.t + pi * panelH;
+      text(svg, m.l, top + 4, p.title, { "class": "panel-title" });
+      for (var t = 0; t <= 80.0001; t += 20) {
+        el("line", { x1: x(t), x2: x(t), y1: top + 22, y2: top + panelH - 30, "class": "grid" }, svg);
+        text(svg, x(t), top + panelH - 14, String(t), { "class": "axis", "text-anchor": "middle" });
+      }
+      el("line", { x1: x(p.ref), x2: x(p.ref), y1: top + 18, y2: top + panelH - 30, "class": "ref" }, svg);
+      text(svg, x(p.ref), top + 14, p.refLabel, {
+        "class": "ref-label",
+        "text-anchor": p.ref > 60 ? "end" : "start"
+      });
+
+      data.forEach(function (d, i) {
+        var cy = top + 34 + rowH * (i + 0.5);
+        text(svg, m.l - 12, cy + 4, d.name, { "class": "row-label", "text-anchor": "end" });
+        var vals = d[p.key];
+        vals.forEach(function (v, j) {
+          var cx = x(v);
+          var dot = el("circle", { cx: cx, cy: cy, r: 5.5, "class": colors[j] }, svg);
+          bindTip(dot, d.name + " · " + labels[j] + "\n" + fmt(v, 2) + "%");
+          text(svg, cx, cy - 10, fmt(v, 1), { "class": "val", "text-anchor": "middle" });
+        });
+      });
+    });
+  }
+
+  renderDumbbell();
+  renderDot600();
+})();
+</script>

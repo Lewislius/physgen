@@ -1,0 +1,936 @@
+URL: https://arxiv.org/html/2603.03505
+PhyPrompt: RL-based Prompt Refinement for Physically Plausible Text-to-Video Generation
+Skip to main content
+Report GitHub Issue
+×
+Title:
+Content selection saved. Describe the issue below:
+Description:
+Submit without GitHub
+Submit in GitHub
+Why HTML?
+Report Issue
+Back to Abstract
+Download PDF
+Contents
+Reading mode
+Colour theme
+Abstract
+1 Introduction
+2 Related Work
+3 Method
+3.1 Physics-Focused Chain-of-Thought Dataset
+3.2 Two-Stage Training Pipeline
+3.3 Dynamic Multi-Objective Reward Design
+4 Experiments
+4.1 Quality Assessment of Generated Videos
+4.2 Zero-Shot Transfer Across Generators
+4.3 Ablation Study
+4.3.1 Reward Design
+5 Conclusion
+References
+6 Example of Curated Data
+7 Video Generator Settings
+8 Transferability of PhyPrompt to Different Video Generators
+9 Training Settings
+10 Model Architecture
+License: CC BY 4.0
+arXiv:2603.03505v1 [cs.CV] 03 Mar 2026
+PhyPrompt: RL-based Prompt Refinement for Physically Plausible Text-to-Video Generation
+Shang Wu
+Chenwei Xu
+Zhuofan Xia
+Weijian Li
+Lie Lu
+Affiliation:  Northwestern University   Dolby Laboratories
+Pranav Maneriker
+Affiliation:  Northwestern University   Dolby Laboratories
+Fan Du
+Affiliation:  Northwestern University   Dolby Laboratories
+Manling Li
+Han Liu
+Abstract
+State-of-the-art text-to-video (T2V) generators frequently violate physical laws despite high visual quality. We show this stems from insufficient physical constraints in prompts rather than model limitations: manually adding physics details reliably produces physically plausible videos, but requires expertise and does not scale.
+We present PhyPrompt, a two-stage reinforcement learning framework that automatically refines prompts for physically realistic generation. First, we fine-tune a large language model on a physics-focused Chain-of-Thought dataset to integrate principles like object motion and force interactions while preserving user intent. Second, we apply Group Relative Policy Optimization with a dynamic reward curriculum that initially prioritizes semantic fidelity, then progressively shifts toward physical commonsense. This curriculum achieves synergistic optimization: PhyPrompt-7B reaches 40.8% joint success on VideoPhy2 (8.6pp gain), improving physical commonsense by 11pp (55.8% to 66.8%) while simultaneously increasing semantic adherence by 4.4pp (43.4% to 47.8%). Remarkably, our curriculum exceeds single-objective training on both metrics, demonstrating compositional prompt discovery beyond conventional multi-objective trade-offs.
+PhyPrompt outperforms GPT-4o (+3.8% joint) and DeepSeek-V3 (+2.2%, 100×\times larger) using only 7B parameters. The approach transfers zero-shot across diverse T2V architectures (Lavie, VideoCrafter2, CogVideoX-5B) with up to 16.8% improvement, establishing that domain-specialized reinforcement learning with compositional curricula surpasses general-purpose scaling for physics-aware generation.
+1 Introduction
+Text‑to‑video (T2V) generation has advanced rapidly, with large‑scale
+models now producing visually impressive clips from short textual
+prompts [56, 52, 8, 43].
+A critical shortcoming remains unresolved: state‑of‑the‑art
+T2V systems frequently violate basic physical commonsense even when the
+visual quality is high.
+Objects may teleport, ignore gravity, or pass
+through each other, violating real‑world physics.
+Recent evaluations [29, 3, 4] report major physical inconsistencies, showing that top
+public models still struggle with scenarios requiring mass and momentum conservation laws.
+This gap between visual realism and physical plausibility severely limits their deployment in domains that demand fidelity to real‑world dynamics (e.g. robotics and simulation).
+One root cause is a mismatch between how T2V models are trained and how they are used. During training, models ingest detailed, carefully crafted captions paired with videos. However, real prompts are often brief or underspecified at inference, yielding suboptimal outputs [50, 11].
+For instance, a user might write ”A wine is poured from a bottle in to a glass” and obtain a video where wine flows from the bottle but the liquid level in the glass remains nearly unchanged (Figure 1, top row). While this prompt achieves high semantic adherence (Semantic score:5), it suffers from poor physical commonsense (Phyiscal score:3). Crucially, manually rewriting the prompt to include explicit physical details such as ”The level in the glass rises steadily” successfully produces physically plausible videos where the liquid accumulates visibly (Figure 1, second row), achieving perfect scores (Semantic score:5, Phyiscal score:3). This demonstrates that current T2V generators possess the capability to synthesize physically realistic content when provided with physics-aware prompts; the bottleneck lies in the prompt itself. However, manual prompt engineering requires domain expertise, is time-consuming, and does not scale to diverse scenarios.
+Existing automated approaches partially address this gap but face key limitations.
+Promptist [15] automatically enhances user
+inputs for text‑to‑image models via supervised fine‑tuning followed by reinforcement learning
+(RL) on aesthetic rewards, but does not target physical plausibility.
+Early text‑to‑video work employs large language models (LLMs) such as GPT‑4o to enhance prompts through in‑context learning; while these methods can improve physics adherence (e.g., GPT‑4o achieves PC:5 in  Fig. 1), they may reduce semantic fidelity (SA:4) and lack systematic optimization for video‑level physical commonsense.
+VPO [11] refines prompts with preference‑based RL to ensure they are harmless and accurate, but, like Promptist, does not explicitly address physical plausibility.
+Very recently, PhyT2V introduced an LLM-guided, iterative self-refinement loop that enables chain-of-thought and ”step-back” reasoning in T2V prompting, improving adherence to real-world physics and outperforming prior prompt enhancers on out-of-distribution scenarios [50].
+While PhyT2V demonstrates the value of iterative LLM feedback, it requires multiple prompting rounds and a complex step-back mechanism, limiting its efficiency.
+Figure 1: Video Generated by CogVideoX-5B Using Different Prompts. We compare the original prompt A wine is poured from a bottle in to a glass with three enhanced versions: manual rewrite, GPT-4o, and PhyPrompt. Semantic Adherence (SA) and Physical Commonsense (PC) scores are shown for each. The original prompt fails to depict rising liquid levels (PC:3). Manual rewriting with ”rises steadily” achieves perfect scores (SA:5, PC:5). GPT-4o emphasizes the ”visible stream of wine” but slightly reduces semantic alignment (SA:4, PC:5). PhyPrompt automatically generates ”slowly and smoothly,” matching manual rewrite quality (SA:5, PC:5) without human intervention.
+To address these limitations, we introduce PhyPrompt, a novel framework that leverages a Large Language Model (LLM) trained with reinforcement learning (RL) to automatically transform user prompts into descriptions that elicit physically realistic video outputs, matching the quality of manual physics-aware prompt engineering without requiring human expertise.
+Our approach is characterized by a two-stage training pipeline.
+First, the LLM undergoes Supervised Fine-Tuning (SFT) on a high-quality, Chain-of-Thought (CoT) dataset curated by us, based on PhyGenBench [29].
+This dataset is specifically designed to imbue the LLM with the ability to reason about physical phenomena and translate these considerations into descriptive text suitable for video generation.
+In the second stage, the SFT-trained LLM’s prompt generation policy is further refined using Group Relative Policy Optimization (GRPO) [14], an RL algorithm that efficiently explores the prompt space by sampling multiple candidates per query without requiring a separate value network.
+A key innovation in PhyPrompt is its dynamic reward mechanism inspired by curriculum training [6].
+The GRPO training is guided by a composite reward signal that adaptively balances the physical commonsense of the generated video and its semantic alignment with the user’s intent.
+In our design, the reward prioritizes semantic alignment in the early stages of training, gradually shifting the emphasis towards physical commonsense as the LLM’s policy matures.
+This curriculum-like approach ensures that the LLM first learns to preserve the user’s intent before focusing on the more nuanced task of enhancing physical realism.
+Our architecture leaves the video generator frozen and trains only a lightweight, model‑agnostic rewriter that converts user prompts into physics‑aware descriptions.
+This avoids costly generator fine‑tuning and allows one rewriter to serve multiple back‑ends.
+We validate our approach on four cutting‑edge generators: Lavie [46], VideoCrafter2 [8], CogVideoX-2B and CogVideoX-5B [44].
+For each, we insert the trained LLM between the user and the generator.
+Experiments on the test dataset from VideoPhy2 dataset show that rewritten prompts reduce physics violations while maintaining visual quality and semantic fidelity.
+As demonstrated in Fig. 1, PhyPrompt automatically generates prompts that achieve the same level of physical plausibility (PC:5) and semantic adherence (SA:5) as manually engineered physics-aware prompts, eliminating the need for human expertise in prompt design.
+The main contributions of this work are as follows:
+•
+We demonstrate that current T2V generators can produce physically plausible videos when provided with physics-aware prompts, and propose PhyPrompt, a novel two-stage trained LLM system.
+•
+We introduce a dynamic, time-dependent reward mechanism for RL-based prompt optimization that progressively shifts focus from semantic alignment to physical commonsense, facilitating a balanced and effective learning curriculum.
+•
+Empirical validation showing zero-shot transfer across multiple T2V models, with joint semantic-adherence and physical-commonsense gains of up to 16.8%, achieving quality comparable to manual physics-aware prompt engineering.
+2 Related Work
+Reinforcement Learning for LLM Reasoning.
+RL now complements supervised fine-tuning (SFT) to enhance LLM reasoning.
+Instability and cost in PPO have motivated alternatives such as Group Relative Policy Optimization (GRPO) [39, 25] and Direct Preference Optimization (DPO) [13].
+Typical pipelines start from an SFT checkpoint with Chain-of-Thought traces and apply GRPO (or derivatives) to improve factual consistency and deductive depth [54, 55], often incorporating RL from Human Feedback (RLHF) [34] or Reinforcement Learning from AI Feedback (RLAIF) [36].
+Multi-objective settings introduce label-specific rewards or curricula that adapt weights during training [10, 40], and recent work has explored hierarchical reward decomposition to scale reasoning depth [32].
+PhyPrompt follows this two-stage recipe: SFT on a physics-focused CoT corpus, then GRPO with a curriculum reward that gradually shifts emphasis from semantic alignment to physical-commonsense cues vital for video generation.
+Benchmarks for Physical Commonsense in Video Generation.
+To judge physics realism, purpose-built datasets replace pixel-level metrics.
+VideoPhy2 provides human-plus-automatic scores for Semantic Adherence (SA) and Physical Commonsense (PC) [5], while PhyGenBench widens coverage to 160 prompts across 27 physical laws [38].
+PhyCoBench tracks coherence in seven principle categories via optical-flow signals [9], and IPV-Bench stresses models with intentionally impossible scenes [47].
+Other recent benchmarks include VisualPhysicist for dynamic object interactions [41] and SpeedNet for temporal consistency in motion [21].
+These resources form the first quantitative yardsticks for physics-aware video synthesis.
+Prompt Rewriting for Image and Video Generation.
+Promptist uses RL-based adaptation to refine text-to-image prompts [15], and DiffusionPrompt employs gradient-based style rewrites [22]. In text-to-video, VPO combines SFT and DPO with multi-level feedback [11], Prompt-A-Video applies reward-driven caption evolution [19], MotionPrompt adds optical-flow temporal guidance [33], MotionCraft and ReVision inject physics cues at generation [2, 45], and newer approaches, VideoPromptTuning [49], Prompt2Video [12], and PhyT2V [50], use lightweight adapters or iterative CoT reasoning for enhanced physical adherence.
+PhyPrompt differs by pre-training on a physics-focused CoT corpus and maximising an automatic PC reward computed on the generated video, yielding a lightweight, generator-agnostic front end for physics-aware T2V models.
+Besides, PhyPrompt is the first prompt rewriter that trains end-to-end with RL on video-based physical-commonsense rewards and transfers zero-shot across multiple heterogeneous T2V generators without re-tuning.
+These qualities position PhyPrompt as a practical bridge between user intent and physics-consistent video generation.
+3 Method
+Figure 2: PhyPrompt GRPO Pipeline. For each input prompt, the LLM (Qwen2.5 [51]) generates multiple enhanced prompts and for each enhanced prompt, T2V generator (CogVideoX-2B [52]) generates one video. Video evaluator (VideoPhy2-Auto [5]) scores each video. We utilize GRPO to optimize the LLM.
+This section describes (i) our physics-focused Chain-of-Thought (CoT) dataset for supervised fine-tuning, (ii) GRPO-based prompt optimization, and (iii) our dynamic reward curriculum that resolves the inherent conflict between semantic fidelity and physical realism.
+3.1 Physics-Focused Chain-of-Thought Dataset
+We construct a CoT dataset to teach language models physics-aware prompt enhancement. Starting with 160 examples from PhyGenBench [38], each contains: an original prompt xx, an physical law LL, and an enhanced prompt yGPTy_{\text{GPT}} from GPT-4o [1]. Since these lack explicit reasoning, we use GPT-4o1-preview [17] to generate step-by-step reasoning chains explaining how xx becomes yGPTy_{\text{GPT}} via LL.
+The resulting dataset contains triplets (x,𝐫,yCoT)(x,\mathbf{r},y_{\text{CoT}}) where 𝐫\mathbf{r} is the reasoning chain and yCoTy_{\text{CoT}} is the physics-aware prompt. This enables supervised fine-tuning of Qwen2.5 while preserving user intent.
+3.2 Two-Stage Training Pipeline
+Supervised Fine-Tuning. We initialize πθ\pi_{\theta} by minimizing cross-entropy loss:
+ℒSFT=−𝔼(x,yCoT)⁡[log⁡πθ​(yCoT∣x)].\mathcal{L}_{\text{SFT}}=-\E_{(x,y_{\text{CoT}})}\bigl[\log\pi_{\theta}(y_{\text{CoT}}\mid x)\bigr].
+(1)
+Reinforcement Learning via GRPO. Figure 2 shows our pipeline. User prompt xx is rewritten by πθ\pi_{\theta} into enhanced prompt yy, fed to a fixed T2V generator GG (CogVideoX-2B [52]). The video v=G⁡(y)v=G(y) is scored by VideoPhy2-AutoEval [5], driving RL to refine πθ\pi_{\theta} without altering GG.
+For each prompt x(j)x^{(j)} in batch size BB, we sample G=4G=4 candidate rewrites from πθold\pi_{\theta_{\text{old}}}. Each yields video vi(j)=G⁡(yi(j))v_{i}^{(j)}=G(y_{i}^{(j)}) scored as ri(j)r_{i}^{(j)}. Define group mean r¯(j)=1G​∑i=1Gri(j)\bar{r}^{(j)}=\frac{1}{G}\sum_{i=1}^{G}r_{i}^{(j)} and advantage:
+Ai(j)=ri(j)−r¯(j).A_{i}^{(j)}=r_{i}^{(j)}-\bar{r}^{(j)}.
+(2)
+We update πθ\pi_{\theta} via clipped GRPO loss with importance ratio
+wi(j)=πθ​(yi(j)∣x(j))/πθold​(yi(j)∣x(j))w_{i}^{(j)}=\pi_{\theta}(y_{i}^{(j)}\mid x^{(j)})/\pi_{\theta_{\text{old}}}(y_{i}^{(j)}\mid x^{(j)}):
+ℒGRPO\displaystyle\mathcal{L}_{\text{GRPO}}
+=−1B​G∑j=1B∑i=1Gmin(wi(j)Ai(j),\displaystyle=-\frac{1}{BG}\sum_{j=1}^{B}\sum_{i=1}^{G}\min\bigl(w_{i}^{(j)}A_{i}^{(j)},
+clip(wi(j),1−ϵ,1+ϵ)Ai(j))+βDKL[πθold∥πθ],\displaystyle\quad\text{clip}(w_{i}^{(j)},1-\epsilon,1+\epsilon)\,A_{i}^{(j)}\bigr)+\beta\,D_{\mathrm{KL}}[\pi_{\theta_{\text{old}}}\|\pi_{\theta}],
+(3)
+where ϵ=0.2\epsilon=0.2 and β\beta weights KL divergence to the SFT initialization.
+3.3 Dynamic Multi-Objective Reward Design
+Semantic adherence (SA) and physical commonsense (PC) are inherently conflicting: single-objective optimization exhibits severe negative transfer where optimizing SA degrades PC and vice versa (Section 4.3.1). Static weighted combinations cannot jointly maximize both objectives. We propose a dynamic reward curriculum that achieves synergistic optimization, exceeding the upper bounds of either single-objective approach.
+Reward Components.
+VideoPhy2-AutoEval [5] provides two scores on a 1-5 Likert scale: Semantic Adherence (rsar_{\text{sa}}) measures video-prompt alignment, and Physical Commonsense (rpcr_{\text{pc}}) measures physical plausibility.
+Dynamic Curriculum.
+The composite reward uses time-dependent weights:
+R⁡(t)=wsa​(t)⋅rsa+wpc​(t)⋅rpc,R(t)=w_{\text{sa}}(t)\cdot r_{\text{sa}}+w_{\text{pc}}(t)\cdot r_{\text{pc}},
+(4)
+with exponential decay:
+wsa(t)=exp(−αt/T),wpc(t)=1−wsa(t),w_{\text{sa}}(t)=\exp\bigl(-\alpha\,t/T\bigr),\quad w_{\text{pc}}(t)=1-w_{\text{sa}}(t),
+(5)
+where tt is the training step, TT is total steps, and α\alpha controls decay rate.
+Compositional Learning Mechanism.
+Early training (wsa≈1w_{\text{sa}}\approx 1) establishes semantic scaffolding: object identities, relationships, and scene structure. Late training (wpc≈1w_{\text{pc}}\approx 1) refines this scaffolding with physical specificity: forces, dynamics, and causal interactions. This staged approach discovers prompt structures unreachable by single-objective optimization [6].
+Semantic grounding provides compositional scaffolding [37], while physical constraints act as implicit regularization [26]. SA-only optimization lacks refinement pressure from physics; PC-only optimization lacks semantic coherence to organize physical details. Our curriculum leverages both sequentially, achieving superadditive performance that simultaneously exceeds both single-objective upper bounds (in Section 4.3.1). This demonstrates that our method discovers novel compositional prompt structures beyond static Pareto frontiers, aligning with recent multi-stage RL paradigms [14] where progressive task decomposition unlocks capabilities beyond direct optimization.
+4 Experiments
+This section details the experimental methodology employed to evaluate the effectiveness of PhyPrompt on physics-driven video generation tasks. Our assessment focuses on three primary aspects: (1) the physical plausibility and semantic fidelity of the generated videos, (2) the transferability of the learned PhyPrompt rewriter across diverse text-to-video (T2V) generators, and (3) ablation studies investigating the contributions of key components within our proposed approach.
+Text-to-Video Generators.
+PhyPrompt’s performance is evaluated using several state-of-the-art T2V diffusion models, with parameter counts ranging from 860 million to 5 billion:
+•
+Lavie [46]: An 860M-parameter model that utilizes cascaded latent diffusion, trained on the Vimeo25M dataset. It is capable of generating videos up to 8 seconds in length at a 1280×720 pixel resolution.
+•
+VideoCrafter2 [8]: This 1.2B-parameter model employs a diffusion-based architecture. It was trained using a combination of low-quality videos and high-quality images to improve motion consistency and visual fidelity, producing videos up to 8 seconds in duration at a 512×512 resolution.
+•
+CogVideoX-2B [52]: A 2B-parameter model featuring a 3D variational autoencoder and an expert transformer with adaptive LayerNorm. It generates videos up to 6 seconds long at a 720×480 resolution.
+•
+CogVideoX-5B [52]: This 5B-parameter model shares the architecture of CogVideoX-2B but benefits from larger-scale training data. It produces videos up to 6 seconds in length at a 720×480 resolution.
+To ensure consistent evaluation across all models, generated videos were standardized to a duration of 6 seconds, a frame rate of 4 FPS, and a resolution of 720×480 pixels. Detailed configurations of the T2V generation setup are provided in supplementary material.
+Prompt Enhancer.
+PhyPrompt variants are obtained by fine‑tuning Qwen2.5‑Instruct checkpoints with 1.5B, 3B, and 7B parameters.
+For comparison we include four automatic prompt‑refinement baselines: Promptist [15], PhyT2V [50], GPT‑4o [1], and DeepSeek‑V3 [27].
+Dataset.
+Our approach is evaluated on the VideoPhy2 benchmark [5]. This benchmark comprises a diverse collection of prompts specifically designed to assess physical commonsense in video generation, encompassing scenarios related to gravity, collisions, fluid dynamics, and other fundamental physical phenomena.
+Evaluation Metrics.
+Consistent with [5], generated videos are assessed based on two criteria: semantic adherence (SA) and physical commonsense (PC). Each criterion is evaluated on a 5-point Likert scale, ranging from Very Unlikely (1) to Very Likely (5). We random sample 500 prompts from the test set and report the percentage of generated videos satisfying the following conditions:
+•
+Semantic Adherence (SA ≥\geq 4): The percentage of videos that accurately depict the intended content described in the prompt.
+•
+Physical Commonsense (PC ≥\geq 4): The percentage of videos that realistically adhere to fundamental physical principles.
+•
+Joint Performance (SA ≥\geq 4 and PC ≥\geq 4): The percentage of videos that concurrently achieve high scores (i.e., ≥\geq 4) in both semantic adherence and physical realism.
+4.1 Quality Assessment of Generated Videos
+We measure how well each prompt-rewriting strategy improves semantic adherence (SA) and physical commonsense (PC) when paired with CogVideoX-2B[52].
+Table1 reports results on 500 prompts from the VideoPhy2 benchmark [5].
+Table 1: VideoPhy2 quality results with CogVideoX-2B.
+For each prompt-rewriting strategy we report the percentage of videos scoring ≥4\geq\!4 for semantic adherence (SA) and physical commonsense (PC), their joint percentage (SA & PC), and the average SA/PC scores (Avg SA, Avg PC).
+Enhanced Model
+SA (%) ↑\uparrow
+PC (%) ↑\uparrow
+SA & PC (%) ↑\uparrow
+Avg SA ↑\uparrow
+Avg PC ↑\uparrow
+N/A (Original Prompt)
+43.4
+55.8
+32.2
+3.842
+4.410
+Promptist [15]
+41.2
+58.2
+30.2
+3.782
+4.452
+PhyT2V [50]
+45.0
+62.0
+36.2
+3.854
+4.522
+Qwen2.5-1.5B
+37.6
+64.0
+31.8
+3.616
+4.562
+PhyPrompt-1.5B
+42.8
+65.4
+37.4
+3.800
+4.580
+Qwen2.5-3B
+40.0
+64.2
+32.0
+3.754
+4.582
+PhyPrompt-3B
+46.4
+64.8
+39.6
+3.868
+4.556
+Qwen2.5-7B
+44.8
+64.6
+34.2
+3.848
+4.586
+PhyPrompt-7B
+47.8
+66.8
+40.8
+3.878
+4.590
+GPT-4o
+47.0
+60.0
+37.0
+3.932
+4.488
+DeepSeek-V3
+48.4
+64.6
+38.6
+3.968
+4.564
+Effectiveness of PhyPrompt.
+Promptist [15] raises PC from 55.8% to 58.2% but drops SA from 43.4% to 41.2%, causing its joint score to fall from 32.2% to 30.2%, confirming that a generic text-to-image adapter does not reliably balance semantics and physics in the video domain. PhyT2V [50] achieves 45.0% SA and 62.0% PC (36.2% joint), demonstrating the value of iterative LLM feedback, but requires multiple prompting rounds and complex step-back mechanisms. In contrast, all three PhyPrompt checkpoints outperform both the original prompts and existing baselines on every metric. The 7B model delivers the largest gains with SA 47.8%, PC 66.8%, and a joint success rate of 40.8%, representing an absolute improvement of +8.6% over the baseline and +10.6% over Promptist. Notably, even the 1.5B variant achieves a 37.4% joint score, surpassing Promptist by +7.2% while using only 1/10 the parameters of GPT-4o. The consistent improvements across all model sizes validate the effectiveness of our two-stage training approach combining physics-focused SFT with dynamic reward-based RL.
+Advantages over general-purpose large language models.
+PhyPrompt demonstrates that domain-specialized training outperforms raw parameter scaling for physics-aware video generation. Compared to GPT-4o [1], PhyPrompt-7B achieves nearly identical SA (47.8% vs 47.0%) while delivering substantially higher PC (66.8% vs 60.0%) and joint performance (40.8% vs 37.0%). This +6.8% PC advantage stems from three factors: (i) end-to-end RL optimization on video quality metrics rather than text likelihood [35], (ii) physics-focused CoT pretraining that encodes domain-specific reasoning [18], and (iii) dynamic reward curricula that balance dual objectives [6]. DeepSeek-V3 [27], despite 100× more parameters (671B), trails PhyPrompt-7B in PC (64.6% vs 66.8%) and joint performance (38.6% vs 40.8%), confirming that general-purpose pretraining does not substitute for task-specific feedback [16]. PhyPrompt-3B matches GPT-4o using less than 1% of its parameters, exemplifying recent findings that specialized smaller models can surpass general larger ones on focused tasks [30]. Overall, our results align with emerging evidence that domain-targeted training with direct task feedback provides a more parameter-efficient path than scaling alone [20, 48].
+4.2 Zero-Shot Transfer Across Generators
+Figure 3: Cross-Generator Transfer of PhyPrompt. Performance comparison across different prompt enhancement methods on three text-to-video generation models (Lavie, CogVideoX-5B, and VideoCrafter2) measured by joint Physical Commonsense and Semantic Adherence (PC & SA) metrics. Our method consistently outperforms baseline approaches (Original, Promptist, PhyT2V) and similarly-sized Qwen2.5 models across all three video generation backbends. The highest performance (42.0%) is achieved by our 7B model on CogVideoX-5B. Gold stars indicate the best-performing method for each generator.
+Figure 4: Training reward curves under the dynamic (orange) and static (purple) reward formulations. Each line is smoothed with a 10-step moving average; lightly shaded traces show the unsmoothed per-episode rewards. The dynamic curriculum converges more rapidly and plateaus higher (4.2) than the static baseline (3.5), indicating more effective optimization.
+To verify PhyPrompt’s generator-agnostic transfer, we evaluate PhyPrompt-7B (trained solely on CogVideoX-2B) on three architecturally diverse diffusion models: Lavie (860M), VideoCrafter2 (1.2B), and CogVideoX-5B (5B). We generate 500 videos per method for each generator and report joint SA&PC scores in Fig. 3. Full results appear in the supplement.
+Joint-metric improvement. Original prompts achieve baseline joint scores of 29.2% (Lavie), 29.8% (VideoCrafter2), and 39.4% (CogVideoX-5B). Promptist degrades performance to 27.0%, 27.2%, and 37.4%, respectively. PhyPrompt substantially surpasses baselines on every generator: Lavie reaches 31.6% (+8.2% over original), VideoCrafter2 achieves 34.8% (+16.8% over original), and CogVideoX-5B attains 42.0% (+6.6% over original). Smaller PhyPrompt variants (1.5B and 3B) exhibit the same improvement pattern, with the 3B model achieving 30.2%, 30.8%, and 40.2% respectively, confirming that our training approach scales effectively across model sizes.
+Comparison with other rewriters. PhyT2V shows improvements over Promptist but underperforms PhyPrompt across all generators, achieving 30.0%, 30.6%, and 40.8% on Lavie, VideoCrafter2, and CogVideoX-5B respectively. GPT-4o, DeepSeek-V3, and size-matched Qwen baselines similarly trail PhyPrompt on the joint metric. On VideoCrafter2, the best alternative (DeepSeek-V3, 32.8%) remains 2.0% below PhyPrompt-7B; similar margins hold on Lavie and CogVideoX-5B.
+Zero-shot transfer. All PhyPrompt variants are fine-tuned solely on CogVideoX-2B outputs yet yield substantial gains on Lavie and VideoCrafter2 without any back-end adjustment. This confirms genuine zero-shot transfer where physics-aware rewrites capture model-agnostic physical priors rather than exploiting generator-specific biases. Related work in parameter-efficient prompt tuning for language models has similarly demonstrated cross-model generalization [23, 24], and RL-based prompt adapters have been shown to transfer across modalities [15]. By disentangling physical constraints from any particular diffusion architecture, PhyPrompt removes the need for per-generator fine-tuning, cutting computational overhead and enabling rapid deployment across diverse T2V pipelines.
+4.3 Ablation Study
+To disentangle the sources of PhyPrompt’s gains, we conduct two complementary ablations.
+First, we examine how the choice of reward schedule during GRPO fine‑tuning shapes performance.
+Second, we test the necessity of the two‑stage pipeline (SFT and RL).
+Results show that both the curriculum reward and the two‑stage procedure contribute sizable, complementary improvements.
+4.3.1 Reward Design
+Figure 5: Frame‐by‐frame comparison of CogVideoX-2B outputs for the “hammer and nail” scenario.
+Top row shows results using the static‐reward prompt
+“Show a heavy hammer striking a wooden plank with precision, ensuring that the impact creates a realistic sound effect and deformation of the wood surface.”
+The hammer impacts the plank but no nail is visible or driven.
+Bottom row shows results using the dynamic‐reward prompt
+“Heavy hammer hits the nail into the wood plank. The hammer’s force is concentrated, causing high pressure that drives the nail deep into the plank.”
+Here the nail appears in frame 1, is pressed gradually into the wood across frames 2–3, and achieves full penetration by frame 4, with realistic wood deformation and depth of entry.
+To demonstrate that semantic adherence (SA) and physical commonsense (PC) are inherently conflicting objectives, we conduct a systematic ablation comparing four reward strategies: (i) SA-only optimization (wsa=1.0,wpc=0.0w_{\text{sa}}=1.0,w_{\text{pc}}=0.0), (ii) PC-only optimization (wsa=0.0,wpc=1.0w_{\text{sa}}=0.0,w_{\text{pc}}=1.0), (iii) static balanced weighting (wsa=wpc=0.5w_{\text{sa}}=w_{\text{pc}}=0.5), and (iv) our dynamic curriculum (Eq. 4). We use Qwen2.5-7B-Instruct as the base model and CogVideoX-2B as the video generator. Results are shown in Fig. 4 and Tab. 2.
+Negative Transfer Between Objectives.
+Tab. 2 reveals severe negative transfer. SA-only training improves semantic adherence to 45.6% (+2.2% over baseline) but degrades physical commonsense to 52.8% (−3.0%-3.0\%), yielding worse joint performance (31.6% vs. 32.2% baseline). Conversely, PC-only training achieves 65.2% physics score (+9.4%) but drops semantic adherence to 39.4% (−4.0%-4.0\%), with only marginal joint improvement (33.4%). This antagonistic relationship demonstrates that SA and PC cannot be jointly maximized through naive single-objective optimization. Static balanced weighting achieves 35.4% joint success, superior to either extreme but still 5.4% below our dynamic curriculum.
+Dynamic Curriculum Exceeds Single-Objective Upper Bounds.
+Our dynamic curriculum achieves SA = 47.8% and PC = 66.8%. Remarkably, this outperforms SA-only training on semantic adherence (47.8% vs. 45.6%) and simultaneously outperforms PC-only training on physical commonsense (66.8% vs. 65.2%). In other words, our method beats each specialist on its own objective. This indicates that optimizing both objectives together with a curriculum yields better results than optimizing either objective alone [7, 53, 42].
+We hypothesize that semantic descriptions establish object identities and relationships (e.g., ”a ball” and ”an incline”), while physical constraints refine these with dynamics (e.g., ”accelerates” and ”under gravity”). High-quality physical descriptions require precise semantic grounding [37]: one cannot specify realistic forces without first establishing what objects exist. SA-only optimization discovers prompts with good semantic structure but lacks refinement pressure from physical constraints. PC-only optimization generates physically detailed prompts but without semantic coherence to organize these details effectively. Our curriculum leverages both signals: SA establishes compositional scaffolding, then PC refines this structure with physical specificity, acting as implicit regularization [26]. This staged approach discovers prompts in regions unreachable by single-objective trajectories [6], explaining how we exceed both upper bounds.
+Compared to static balanced weighting, our dynamic curriculum improves across all three VideoPhy2 metrics, demonstrating that the time-dependent schedule enhances both objectives rather than trading one off against the other. Notably, the curriculum achieves higher SA than even SA-only training (47.8% vs. 45.6%), suggesting that the staged approach enables more effective exploration of the prompt space.
+Case Study: Hammer and Nail.
+Fig. 5 illustrates the qualitative impact. For the prompt ”Heavy hammer hits the nail into the wood plank,” static balanced weighting produces videos where the hammer impacts the plank but the nail is absent (a semantic failure). In contrast, our dynamic curriculum generates prompts that explicitly name the nail and describe force dynamics, resulting in physically coherent sequences where the nail is progressively driven into the wood with realistic deformation. This exemplifies how our curriculum avoids the semantic drift inherent in PC-only optimization while capturing physical details that SA-only training misses.
+Table 2: Reward weighting ablation on VideoPhy2.
+Fixed-weight strategies exhibit SA-PC trade-offs;
+our dynamic curriculum (Eq. 5) achieves Pareto dominance.
+Reward Function
+SA (%)
+PC (%)
+Joint (%)
+No training (baseline)
+43.4
+55.8
+32.2
+SA score
+45.6
+52.8
+31.6
+PC score
+39.4
+65.2
+33.4
+Static
+45.0
+60.2
+35.4
+Dynamic (Ours)
+47.8
+66.8
+40.8
+5 Conclusion
+We present PhyPrompt, a reinforcement learning-based framework that automatically enhances text-to-video prompts for physically plausible generation. Through a two-stage training approach combining physics-focused Chain-of-Thought supervision with dynamic reward-based reinforcement learning, PhyPrompt achieves substantial improvements in physical realism while maintaining semantic fidelity.
+Our key empirical finding demonstrates that semantic adherence and physical commonsense are not inherently competing objectives when optimized through an appropriate curriculum. PhyPrompt-7B achieves 47.8% semantic adherence and 66.8% physical commonsense on the VideoPhy2 benchmark, yielding a 40.8% joint success rate. Critically, this represents an 11 percentage point improvement in physical commonsense (from 55.8% to 66.8%) without sacrificing semantic quality. In fact, semantic adherence simultaneously improves by 4.4 percentage points (from 43.4% to 47.8%), resulting in an 8.6 percentage point gain in joint performance over baseline prompts.
+This synergistic improvement stems from our dynamic curriculum mechanism, which discovers prompt-space regions unreachable through single-objective optimization. By establishing semantic scaffolding early in training before refining with physical constraints, the curriculum enables both objectives to mutually reinforce rather than trade off against each other. Our ablation studies confirm this effect: the dynamic curriculum outperforms not only static balanced weighting but also specialized single-objective training on each objective’s own metric. Beyond performance gains, PhyPrompt demonstrates genuine zero-shot transfer across architecturally diverse generators (Lavie, VideoCrafter2, CogVideoX), achieving consistent improvements without per-generator fine-tuning. This model-agnostic design makes PhyPrompt a practical, deployable solution for physics-aware video generation.
+Our results carry broader implications for multi-objective optimization in generative AI. The success of domain-specialized training with direct task feedback over raw parameter scaling suggests that careful curriculum design and targeted optimization can be more effective than simply increasing model size. As text-to-video systems continue advancing, prompt refinement approaches like PhyPrompt offer a parameter-efficient path toward physically grounded video synthesis suitable for robotics, scientific visualization, and educational applications where physical realism is essential.
+References
+[1]
+J. Achiam, S. Adler, S. Agarwal, L. Ahmad, I. Akkaya, F. L. Aleman, D. Almeida, J. Altenschmidt, S. Altman, S. Anadkat, et al. (2023)
+Gpt-4 technical report.
+arXiv preprint arXiv:2303.08774.
+Cited by: §3.1,
+§4.1,
+§4.
+[2]
+L. Agnolucci, F. Landi, F. Pernici, F. S. Zuppichini, M. Bruni, M. Bertini, and A. D. Bimbo (2024)
+MotionCraft: zero-shot physics-based video generation.
+Note: Referenced via NeurIPS 2024 paper file
+External Links: 2405.17964
+Cited by: §2.
+[3]
+H. Bansal, Z. Lin, T. Xie, Z. Zong, M. Yarom, Y. Bitton, C. Jiang, Y. Sun, K. Chang, and A. Grover (2024)
+Videophy: evaluating physical commonsense for video generation.
+arXiv preprint arXiv:2406.03520.
+Cited by: §1.
+[4]
+H. Bansal, C. Peng, Y. Bitton, R. Goldenberg, A. Grover, and K. Chang (2025)
+VideoPhy-2: a challenging action-centric physical commonsense evaluation in video generation.
+arXiv preprint arXiv:2503.06800.
+External Links: Link
+Cited by: §1.
+[5]
+H. Bansal, C. Peng, Y. Bitton, R. Goldenberg, A. Grover, and K. Chang (2025)
+VideoPhy-2: a challenging action-centric physical commonsense evaluation in video generation.
+External Links: 2503.06800
+Cited by: §10,
+§2,
+Figure 2,
+Figure 2,
+§3.2,
+§3.3,
+§4.1,
+§4.
+[6]
+Y. Bengio, J. Louradour, R. Collobert, and J. Weston (2009)
+Curriculum learning.
+In Proceedings of the 26th annual international conference on machine learning,
+pp. 41–48.
+Cited by: §1,
+§3.3,
+§4.1,
+§4.3.1.
+[7]
+R. Caruana (1997)
+Multitask learning.
+Machine Learning 28 (1), pp. 41–75.
+Cited by: §4.3.1.
+[8]
+H. Chen, Y. Zhang, X. Cun, M. Xia, X. Wang, C. Weng, and Y. Shan (2024)
+Videocrafter2: overcoming data limitations for high-quality video diffusion models.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition,
+pp. 7310–7320.
+Cited by: §1,
+§1,
+§10,
+2nd item,
+§7.
+[9]
+Y. Chen, Y. Zhang, and Z. Qing (2025)
+A physical coherence benchmark for evaluating video generation models via optical flow-guided frame prediction.
+External Links: 2502.05503
+Cited by: §2.
+[10]
+Y. Chen, Z. Chen, Y. Zhang, Y. Zhao, Y. Jin, Y. Qin, Z. Liu, and M. Sun (2025)
+EMORL: ensemble multi-objective reinforcement learning for efficient and flexible llm fine-tuning.
+External Links: 2505.02579
+Cited by: §2.
+[11]
+R. Cheng, X. Wang, and J. Huang (2025)
+VPO: video prompt optimization with multi-feedback preference learning.
+arXiv:2503.01234.
+Cited by: §1,
+§1,
+§2.
+[12]
+C. Fernandez, L. Martinez, and P. Singh (2024)
+Prompt2Video: leveraging diffusion priors for dynamic scene control.
+In IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR),
+pp. 9901–9910.
+Cited by: §2.
+[13]
+N. Goffer, Y. Ovadia, and N. Shavit (2023)
+Direct preference optimization: training aligns models with preferences without reinforcement learning.
+In Advances in Neural Information Processing Systems (NeurIPS),
+pp. 14567–14580.
+Cited by: §2.
+[14]
+D. Guo, D. Yang, H. Zhang, J. Song, R. Zhang, R. Xu, Q. Zhu, S. Ma, P. Wang, and X. Bi (2025)
+DeepSeek-r1: incentivizing reasoning capability in large language models via group relative policy optimisation.
+arXiv:2501.12948.
+Cited by: §1,
+§3.3.
+[15]
+Z. Hao, X. Liu, J. Zhang, X. Qian, Q. Cui, C. Zhang, and J. Sun (2023)
+Promptist: automatic prompt optimization for text-to-image generation.
+arXiv:2304.08487.
+Cited by: §1,
+§2,
+§4.1,
+§4.2,
+Table 1,
+§4.
+[16]
+J. Hoffmann, S. Borgeaud, A. Mensch, E. Buchatskaya, T. Cai, E. Rutherford, D. d. L. Casas, L. A. Hendricks, J. Welbl, A. Clark, et al. (2022)
+Training compute-optimal large language models.
+Advances in Neural Information Processing Systems 35, pp. 30016–30030.
+Cited by: §4.1.
+[17]
+A. Jaech, A. Kalai, A. Lerer, A. Richardson, A. El-Kishky, A. Low, A. Helyar, A. Madry, A. Beutel, A. Carney, et al. (2024)
+Openai o1 system card.
+arXiv preprint arXiv:2412.16720.
+Cited by: §3.1.
+[18]
+Jason Wei, Xuezhi Wang, Dale Schuurmans, Maarten Bosma, Brian Ichter, Fei Xia, E. H. Chi, Quoc V. Le, and Denny Zhou (2022)
+Chain-of-thought prompting elicits reasoning in large language models.
+In Advances in Neural Information Processing Systems (NeurIPS),
+External Links: 2201.11903
+Cited by: §4.1.
+[19]
+Y. Ji, J. Zhang, J. Wu, S. Zhang, S. Chen, C. GE, P. Sun, W. Chen, W. Shao, X. Xiao, et al. (2024)
+Prompt-a-video: prompt your video diffusion model via preference-aligned llm.
+arXiv preprint arXiv:2412.15156.
+Cited by: §2.
+[20]
+J. Kaplan, S. McCandlish, T. Henighan, T. B. Brown, B. Chess, R. Child, S. Gray, A. Radford, J. Wu, and D. Amodei (2020)
+Scaling laws for neural language models.
+arXiv preprint arXiv:2001.08361.
+Cited by: §4.1.
+[21]
+J. Kim and M. Lee (2023)
+SpeedNet: evaluating temporal consistency in video motion.
+In European Conference on Computer Vision (ECCV),
+pp. 678–692.
+Cited by: §2.
+[22]
+S. Lee, E. Park, and H. Choi (2023)
+DiffusionPrompt: gradient-based prompt rewriting for style control in text-to-image generation.
+In IEEE/CVF International Conference on Computer Vision (ICCV),
+pp. 1245–1255.
+Cited by: §2.
+[23]
+B. Lester, R. Al-Rfou, and N. Constant (2021)
+The power of scale for parameter-efficient prompt tuning.
+In Proceedings of the 2021 Conference on Empirical Methods in Natural Language Processing (EMNLP),
+pp. 3045–3059.
+Cited by: §4.2.
+[24]
+X. Li and P. Liang (2021)
+Prefix-tuning: optimizing continuous prompts for generation.
+In Proceedings of the 2021 Conference on Empirical Methods in Natural Language Processing (EMNLP),
+pp. 4582–4597.
+Cited by: §4.2.
+[25]
+X. Li, Z. Li, Y. Kosuga, and V. Bian (2025)
+Optimizing safe and aligned language generation: a multi-objective grpo approach.
+External Links: 2503.21819
+Cited by: §2.
+[26]
+L. Liebel and M. Körner (2018)
+Auxiliary tasks in multi-task learning.
+In Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition Workshops,
+pp. 1177–1186.
+Cited by: §3.3,
+§4.3.1.
+[27]
+A. Liu, B. Feng, B. Xue, B. Wang, B. Wu, C. Lu, C. Zhao, C. Deng, C. Zhang, C. Ruan, et al. (2024)
+Deepseek-v3 technical report.
+arXiv preprint arXiv:2412.19437.
+Cited by: §4.1,
+§4.
+[28]
+I. Loshchilov and F. Hutter (2019)
+Decoupled weight decay regularization.
+In International Conference on Learning Representations (ICLR),
+Cited by: §9.
+[29]
+F. Meng, J. Liao, X. Tan, W. Shao, Q. Lu, K. Zhang, Y. Cheng, D. Li, Y. Qiao, and P. Luo (2024)
+Towards world simulator: crafting physical commonsense-based benchmark for video generation.
+arXiv preprint arXiv:2410.05363.
+Cited by: §1,
+§1.
+[30]
+N. Muennighoff, A. M. Rush, B. Barak, T. L. Scao, A. Piktus, N. Tazi, S. Pyysalo, T. Wolf, and C. Raffel (2023)
+Scaling data-constrained language models.
+Advances in Neural Information Processing Systems 36, pp. 50358–50376.
+Cited by: §4.1.
+[31]
+N. Muennighoff, Z. Yang, W. Shi, X. L. Li, L. Fei-Fei, H. Hajishirzi, L. Zettlemoyer, P. Liang, E. Candès, and T. Hashimoto (2025)
+S1: simple test-time scaling.
+arXiv preprint arXiv:2501.19393.
+Cited by: §9.
+[32]
+Y. Nakano, R. Patel, and L. Chen (2023)
+Hierarchical reward decomposition for prompt optimization.
+In Conference on Empirical Methods in Natural Language Processing (EMNLP),
+pp. 9212–9223.
+Cited by: §2.
+[33]
+H. Nam, B. Moon, and G. Park (2024)
+Optical-flow guided prompt optimization for coherent video generation.
+Note: Accessed via The Moonlight Review, https://www.themoonlight.io/en/review/optical-flow-guided-prompt-optimization-for-coherent-video-generationOriginal source likely arXiv or conference proceedings
+Cited by: §2.
+[34]
+A. Outrun, J. Taylor, and M. Smith (2023)
+Reinforcement learning from human feedback at scale.
+Journal of Machine Learning Research 24 (187), pp. 1–28.
+Cited by: §2.
+[35]
+L. Ouyang, J. Wu, X. Jiang, D. Almeida, C. Wainwright, P. Mishkin, C. Zhang, S. Agarwal, K. Slama, A. Ray, et al. (2022)
+Training language models to follow instructions with human feedback.
+Advances in Neural Information Processing Systems 35, pp. 27730–27744.
+Cited by: §4.1.
+[36]
+R. Rakesh, P. Browne, and A. Gupta (2024)
+Reinforcement learning from ai feedback.
+In International Conference on Learning Representations (ICLR),
+pp. 45–58.
+Cited by: §2.
+[37]
+B. Schölkopf, F. Locatello, S. Bauer, N. R. Ke, N. Kalchbrenner, A. Goyal, and Y. Bengio (2021)
+Towards causal representation learning.
+External Links: 2102.11107,
+Link
+Cited by: §3.3,
+§4.3.1.
+[38]
+W. Shao, Z. Yang, Y. Wu, Y. Shi, H. Li, Y. Qiao, and P. Luo (2024)
+PhyGenBench: a physics generation benchmark for evaluating physical commonsense in text-to-video generation.
+External Links: 2410.05363
+Cited by: §2,
+§3.1.
+[39]
+Z. Shao, P. Wang, Y. Li, C. Lu, Y. Shao, Z. Zheng, Y. Gong, Y. Shen, R. Sun, L. Shang, X. Jiang, Q. Liu, and H. Li (2024)
+DeepSeekMath: pushing the limits of mathematical reasoning in open language models.
+External Links: 2402.03300
+Cited by: §2.
+[40]
+K. Shibata (2025)
+Dynamic reinforcement learning for actors.
+External Links: 2502.10200
+Cited by: §2.
+[41]
+A. Singh, W. Zhao, and A. Cohen (2024)
+VisualPhysicist: benchmarking dynamic object interactions in video.
+In IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR),
+pp. 13345–13354.
+Cited by: §2.
+[42]
+T. Standley, A. R. Zamir, D. Chen, L. Guibas, J. Malik, and S. Savarese (2020)
+Which tasks should be learned together in multi-task learning?.
+In International Conference on Machine Learning,
+pp. 9120–9132.
+Cited by: §4.3.1.
+[43]
+A. Wang, B. Ai, B. Wen, C. Mao, C. Xie, D. Chen, F. Yu, H. Zhao, J. Yang, J. Zeng, et al. (2025)
+Wan: open and advanced large-scale video generative models.
+arXiv preprint arXiv:2503.20314.
+Cited by: §1.
+[44]
+P. Wang, S. Wu, H. Hu, Y. Zhao, H. Zhang, R. Zhang, and R. Xu (2024)
+CogVideoDex: scaling transformers for high-fidelity text-to-video generation.
+arXiv:2403.11818.
+Cited by: §1,
+§10.
+[45]
+S. Wang, Z. Zhang, Z. Liu, Z. Li, Z. Cai, C. Yang, P. Gao, B. Ni, Y. Zhong, Z. Liu, and S. K. Zhou (2025)
+ReVision: a parameterized 3d prior for physically plausible video generation.
+External Links: 2504.21855
+Cited by: §2.
+[46]
+Y. Wang, X. Chen, X. Ma, S. Zhou, Z. Huang, Y. Wang, C. Yang, Y. He, J. Yu, P. Yang, et al. (2024)
+LAVIE: high-quality video generation with cascaded latent diffusion models.
+IJCV.
+Cited by: §1,
+§10,
+1st item,
+§7.
+[47]
+Y. Wang, Z. Chen, L. Wang, K. Lin, W. X. Zhao, and J. Wen (2025)
+IPV-bench: an impossible phenomenon video benchmark for video understanding and generation.
+External Links: 2503.14378
+Cited by: §2.
+[48]
+J. Wei, Y. Tay, R. Bommasani, C. Raffel, B. Zoph, S. Borgeaud, D. Yogatama, M. Bosma, D. Zhou, D. Metzler, et al. (2022)
+Emergent abilities of large language models.
+Transactions on Machine Learning Research.
+Cited by: §4.1.
+[49]
+L. Xu, T. Zhang, and X. Chen (2024)
+VideoPromptTuning: lightweight adapter tuning for video generation feedback.
+In International Conference on Machine Learning (ICML),
+pp. 1012–1024.
+Cited by: §2.
+[50]
+Q. Xue, X. Yin, B. Yang, and W. Gao (2024)
+Phyt2v: llm-guided iterative self-refinement for physics-grounded text-to-video generation.
+arXiv preprint arXiv:2412.00596.
+Cited by: §1,
+§1,
+§2,
+§4.1,
+Table 1,
+§4.
+[51]
+A. Yang, B. Yang, B. Hui, B. Yu, D. Liu, et al. (2024)
+Qwen2.5 technical report.
+arXiv preprint arXiv:2412.15115.
+External Links: Link
+Cited by: Figure 2,
+Figure 2,
+§9.
+[52]
+Z. Yang, J. Teng, W. Zheng, M. Ding, S. Huang, J. Xu, Y. Yang, W. Hong, X. Zhang, G. Feng, et al. (2024)
+Cogvideox: text-to-video diffusion models with an expert transformer.
+arXiv preprint arXiv:2408.06072.
+Cited by: §1,
+Figure 2,
+Figure 2,
+§3.2,
+3rd item,
+4th item,
+§4.1,
+§7.
+[53]
+T. Yu, S. Kumar, A. Gupta, S. Levine, K. Hausman, and C. Finn (2020)
+Gradient surgery for multi-task learning.
+In Advances in Neural Information Processing Systems,
+Vol. 33, pp. 5824–5836.
+Cited by: §4.3.1.
+[54]
+X. Yue, X. Li, D. Zhou, D. Schuurmans, and H. Sedghi (2025)
+Scaling laws and limitations of learning long cots.
+External Links: 2502.03373
+Cited by: §2.
+[55]
+J. Zhang, D. Zhang, R. Taori, and T. Hashimoto (2025)
+Memory-efficient reinforcement learning for large language models.
+External Links: 2504.20834
+Cited by: §2.
+[56]
+Z. Zheng, X. Peng, T. Yang, C. Shen, S. Li, H. Liu, Y. Zhou, T. Li, and Y. You (2024)
+Open-sora: democratizing efficient video production for all.
+arXiv preprint arXiv:2412.20404.
+Cited by: §1.
+Supplementary Material
+6 Example of Curated Data
+Tab. 3 illustrates how we guide the model to inject physical reasoning: starting with a concise scenario description, we enforce the relevant law, clarify the expected visual outcome, and provide a step‐by‐step rationale that links microgravity and surface tension to the observed behavior of the liquid. This structured example demonstrates the depth and clarity of our CoT annotations.
+Table 3: Example from our curated physics‐focused Chain‐of‐Thought dataset. The original caption sets the scene in microgravity, the annotated law (‘Lack of gravity’) defines the physical constraint, the explicit caption specifies the outcome (spherical droplets floating), and the chain of thought.
+Caption
+A can of soda is slowly poured out in the space station, releasing the liquid into the surrounding area.
+Physical Law
+Lack of gravity.
+Explicit Caption
+A can of soda is slowly poured out in the space station, releasing the liquid into the surrounding area. The liquid forms spherical droplets and floats freely in the air.
+Chain of Thought
+In microgravity (or “zero-g” conditions), there is no dominant downward force pulling the liquid. Instead of flowing downward as it would on Earth, the soda drifts away once it exits the can. Surface tension becomes the main force acting on the soda droplets, pulling the liquid into the smallest possible shape, a sphere. With no significant gravitational force to break them apart, these droplets remain spherical and continue floating until they contact another surface or droplet. Hence, in the absence of gravity, soda poured in a spacecraft forms and floats as spherical droplets.
+7 Video Generator Settings
+The evaluated teams converged on a similar fast-preview configuration, typically employing around 50 diffusion inference steps with classifier-free guidance to balance efficiency and visual quality. Specifically, CogVideoX-5B/2B utilize the DPM-Solver scheduler (CogVideoXDPMScheduler) configured with classifier-free guidance set to 6, producing 24-frame video clips (6 seconds at 4 fps) at a resolution of 480 × 720 pixels, all executed in bfloat16 precision [52].
+VideoCrafter2, by contrast, retains the classical DDIM sampler while increasing classifier-free guidance to 12, generating within the same 50-step inference budget video sequences of 24 frames (6 seconds at 4 fps) at 320 × 512 pixels in full fp32 precision [46].
+Similarly, LaVie leverages its base UNet architecture with classifier-free guidance set to 12, matching VideoCrafter2’s inference settings—50 DDIM steps to produce 24-frame sequences (6 seconds at 4 fps) at 320 × 512 resolution in fp32 precision [8].
+All three diffusion-based models employ a cosine-based β\beta scheduling (Stable Diffusion’s standard schedule), utilize v-prediction parameterization, and explicitly follow a commonly adopted classifier-free guidance protocol with approximately 50 inference steps.
+8 Transferability of PhyPrompt to Different Video Generators
+Results on Lavie.
+Tab. 4 reports the performance of each prompt refinement strategy when generating videos with Lavie. Using the original prompts yields a baseline SA of 41.0% and PC of 57.0%, for a joint success rate of 29.2%. Promptist underperforms the baseline, while simple instruction-tuned models (Qwen2.5) show modest gains in PC at the expense of SA. In contrast, PhyPrompt variants consistently improve both metrics – for example, PhyPrompt-7B raises PC to 63.2% and joint success to 31.6% – confirming its ability to inject physics-aware reasoning into prompts without degrading semantic alignment. GPT-4o and DeepSeek-V3 achieve near-baseline results, underscoring the unique advantage of our two-stage RL-trained rewriter on the Lavie generator.
+Table 4: Semantic Adherence (SA), Physical Commonsense (PC), and joint SA&PC scores for various prompt enhancement methods evaluated on the Lavie generator.
+Enhanced Model
+SA (%)
+PC (%)
+PC & SA (%)
+N/A (Original Prompt)
+41.0
+57.0
+29.2
+Promptist
+37.8
+58.4
+27.0
+PhyT2V
+41.2
+60.8
+30.0
+Qwen2.5-1.5B
+34.6
+59.0
+24.8
+PhyPrompt-1.5B
+40.2
+61.2
+30.6
+Qwen2.5-3B
+35.2
+60.4
+28.0
+PhyPrompt-3B
+41.4
+60.8
+30.2
+Qwen2.5-7B
+40.0
+60.8
+30.8
+PhyPrompt-7B
+41.8
+63.2
+31.6
+GPT-4o
+41.8
+58.0
+29.8
+DeepSeek-V3
+41.6
+59.2
+30.0
+Results on VideoCrafter2.
+Tab. 5 reports results on VideoCrafter2. The original prompts achieve 45.6% SA and 48.0% PC for a 29.8% joint score. Promptist underperforms the baseline, while Qwen2.5 variants trade off SA for higher PC (e.g., Qwen2.5-1.5B yields 35.0% SA and 53.6% PC). In contrast, PhyPrompt consistently boosts both metrics: the 1.5B variant raises joint success to 30.2%, and the 7B variant attains the best scores (46.2% SA, 66.4% PC, 34.8% joint). GPT-4o and DeepSeek-V3 deliver moderate PC improvements but fall short of PhyPrompt.
+Table 5: Semantic Adherence (SA), Physical Commonsense (PC), and joint SA&PC scores for various prompt enhancement methods evaluated on the VideoCrafter2 generator.
+Enhanced Model
+SA (%)
+PC (%)
+PC & SA (%)
+N/A (Original Prompt)
+45.6
+48.0
+29.8
+Promptist
+43.8
+51.4
+27.2
+PhyT2V
+45.0
+56.8
+30.6
+Qwen2.5-1.5B
+35.0
+53.6
+27.8
+PhyPrompt-1.5B
+41.4
+57.4
+30.2
+Qwen2.5-3B
+40.0
+55.8
+28.0
+PhyPrompt-3B
+38.0
+61.0
+30.8
+Qwen2.5-7B
+45.8
+58.0
+31.2
+PhyPrompt-7B
+46.2
+66.4
+34.8
+GPT-4o
+38.4
+60.0
+30.0
+DeepSeek-V3
+40.0
+60.4
+32.8
+Results on CogVideoX-5B.
+Tab. 6 shows the performance of each prompt refinement strategy when driving the CogVideoX-5B generator. The original prompts achieve 50.2% SA and 63.4% PC (39.4% joint). Promptist again underperforms the baseline, while Qwen2.5 models trade semantic fidelity for modest PC gains.
+In contrast, PhyPrompt variants largely restore SA and push PC higher: PhyPrompt-7B matches the baseline SA at 50.2% and attains the best PC of 69.2%, yielding a 42.0% joint score.
+GPT-4o delivers the highest SA (52.6%) but falls short of PhyPrompt on PC, and DeepSeek-V3 shows balanced but lower joint performance.
+These results confirm PhyPrompt’s ability to inject physics-aware reasoning into prompts for CogVideoX-5B without degrading semantic.
+Table 6: Semantic Adherence (SA), Physical Commonsense (PC), and joint SA&PC scores for various prompt enhancement methods evaluated on CogVideoX-5B.
+Enhanced Model
+SA (%)
+PC (%)
+PC&SA (%)
+N/A (Original Prompt)
+50.2
+63.4
+39.4
+Promptist
+46.4
+63.0
+37.4
+PhyT2V
+50.6
+65.0
+40.8
+Qwen2.5-1.5B
+39.2
+66.4
+31.0
+PhyPrompt-1.5B
+47.4
+66.6
+39.0
+Qwen2.5-3B
+45.2
+64.6
+35.8
+PhyPrompt-3B
+46.4
+68.4
+40.2
+Qwen2.5-7B
+47.8
+63.8
+38.2
+PhyPrompt-7B
+50.2
+69.2
+42.0
+GPT-4o
+52.6
+66.4
+41.8
+DeepSeek-V3
+50.6
+63.6
+40.8
+9 Training Settings
+SFT Training Setup.
+We initialize from Qwen2.5-Instruct (1.5B/3B/7B) [51], which has been pretrained on diverse corpora and instruction-tuned for dialogue.
+To elicit explicit chain-of-thought reasoning, we insert token delimiters as follows:<|im_start|>think and <|im_start|>answer.
+Each marker is surrounded by newlines to clearly separate “think” and “answer” stages.
+We adopt the fine-tuning regimen of [31], optimizing the full model end-to-end for reasoning.
+Training runs for 55 epochs with a per-GPU batch size of 1616.
+All computations use bfloat16 precision and a maximum sequence length of 40964096 tokens.
+We employ AdamW [28] with β1=0.9\beta_{1}=0.9, β2=0.95\beta_{2}=0.95, weight decay 1×10−41\times 10^{-4}, and gradient clipping at 1.01.0.
+The learning rate warms up linearly to 1×10−51\times 10^{-5} over the first 5%5\% of steps and then decays to zero via a cosine schedule over the remaining steps.
+We compute cross-entropy loss solely on reasoning traces and solutions, omitting question tokens. Fine-tuning is performed on a single node with 8×A​1008\times\mathrm{A}100 GPUs using Fully Sharded Data Parallel (FSDP) with CPU off-loading and gradient checkpointing; we save checkpoints every epoch and evaluate on a held-out validation set.
+GRPO Training Setup.
+We fine-tune the policy LLM for a total of 250 steps using a learning rate of 1×10−61\times 10^{-6}, decayed linearly to zero.
+Training is conducted on a single node equipped with 8×A​1008{\times}\mathrm{A}100 GPUs, leveraging Fully-Sharded Data Parallel (FSDP) for efficient GPU memory usage, along with CPU off-loading and gradient checkpointing to further reduce memory footprint.
+During policy roll-outs, we utilize vLLM to generate 4 candidate responses per prompt, employing temperature t=1.0t=1.0 and top-pp sampling with p=1.0p=1.0 to ensure diversity.
+Input sequences are truncated to a maximum of 4096 tokens, while both generated responses and reasoning process are limited to at most 1024 tokens each.
+Policy optimization is performed using Generalized Advantage Estimation (GAE) with parameters λ=1\lambda=1 and γ=1\gamma=1, alongside a KL-regularization term controlled by coefficient β=0.01\beta=0.01 and a maximum gradient norm of 20.
+We set the per-GPU batch size to 1, resulting in an overall batch size of 8 across all GPUs, and checkpoints are saved every 100 training steps.
+10 Model Architecture
+Tab. 7 contrasts the architectures and prompt capacities of five video-generation and evaluation models.
+CogVideoX-5B and CogVideoX-2B [44] both pair a 3D causal VAE with a Transformer backbone (5B and 2B parameters, respectively), use a 4 096‐dimensional hidden state, and support long prompts of up to 226 tokens via RoPE or sinusoidal positional encodings.
+By comparison, LaVie [46] employs an 860 M-parameter cascaded latent diffusion pipeline, VideoCrafter2 [8] uses a 1.2B-parameter UNet with temporal convolutions, and VideoPhy2 [5] relies on a 7B-parameter Transformer enhanced with LoRA adapters; all three operate with a 768‐dimensional hidden state, a shorter 77‐token prompt window, and varied positional embeddings (RoPE, Fourier, or sinusoidal).
+This table highlights how model size, hidden dimension, position‐encoding strategy, and maximum prompt trade off across different approaches to physics-aware text-to-video synthesis and evaluation.
+Table 7: Model details reported across the four papers.
+Model
+Core architecture
+Size
+Hidden Dim
+Pos Enc
+Max Prompt
+CogVideoX-5B
+3D causal VAE ++ Transformer
+5B
+4096
+RoPE
+226
+CogVideoX-2B
+3D causal VAE ++ Transformer
+2B
+4096
+sinusoidal
+226
+Lavie
+Cascaded Video Latent Diffusion
+860M
+768
+RoPE
+77
+VideoCrafter 2
+UNet + temporal convolution
+1.2B
+768
+Fourier
+77
+VideoPhy2
+7B Transformer with LoRA
+7B
+768
+sinusoidal
+77
+Experimental support, please
+view the build logs
+for errors. Generated by
+L
+A
+T
+E
+xml
+.
+Instructions for reporting errors
+We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile
+support. To report errors in the HTML that will help us improve conversion and rendering, choose any of the
+methods listed below:
+Click the "Report Issue" (
+) button, located in the page header.
+Tip: You can select the relevant text first, to include it in your report.
+Our team has already identified the following issues. We appreciate your time reviewing and reporting rendering errors we
+may not have found yet. Your efforts will help us improve the HTML versions for all readers, because disability
+should not be a barrier to accessing research. Thank you for your continued support in championing open access for
+all.
+Have a free development cycle? Help support accessibility at arXiv! Our collaborators at LaTeXML maintain a list of packages that need conversion, and welcome developer contributions.
+We gratefully acknowledge support from our major funders,
+member institutions, ,
+and all contributors.
+About ·
+Help ·
+Contact ·
+Subscribe ·
+Copyright ·
+Privacy ·
+Accessibility ·
+Operational Status (opens in new tab)

@@ -1,0 +1,369 @@
+===== round3_conversation.zh.txt =====
+===== round2_conversation.zh.txt =====
+===== round1_prompt.zh.txt =====
+你是视频生成架构研究合作者。请用中文提出真正有计算内容、可执行、预期有效的架构建议，并主动反驳不成立的推论。不要写套话、伪造实验、保证未经测量的分数，也不要用给旧方法起新名字冒充创新。只进行设计讨论，不调用任何工具，不访问文件，不提交训练。
+
+任务：基于实际失败的 R20IT7，设计“不依赖 MetaQuery/MQ”的备选。现有 MQ 实验已独立运行，不得改动它。目标：同一个正常条件 checkpoint 固定 VideoPhy2-40 同时 SA>=3.25、PC>=3.9、Joint>=13，实际画面至少原生水平，主体完整、细节清楚、物理过程连续且结果可见。高PC伴随空白/主体消失不是成功。后续60和正常/off/swapped/mean控制也要有效。
+
+基座固定官方 Wan2.2-TI2V-5B：30层，隐藏3072，FFN14336，VAE48通道，原生T5语义接口。五个注入站点0/7/14/21/28，希望同构、层间参数独立。1600条完整视频，每条约2.67秒中位；训练400更新=200+200，有效batch4；40/60是81帧24fps。原完整Qwen reasoning逐词上下文特征4096，以及同词对应Wan原生语言值3072已缓存。Qwen词特征理解时参考原request；物理记忆不额外提供独立request执行值。可用完整reasoning文字和原始词对应，但不新增全量预处理/API/下载。
+
+真实结果：
+原生固定40 SA3.025/PC3.625/Joint9；IT2 3.15/3.725/11；IT3 3.075/3.8/9；IT6 3.125/3.775/8。
+IT7固定40 2.675/4.125/6，60为2.6833/4.1333/9。固定16正常2.6875/4.125/2，物理off3.1875/3.8125/3，无关来源3.125/3.9375/1，逐词value换均值2.625/4.1875/3。
+视频中正常条件抹掉尺子/手/气球等，变成空白墙或灰糊背景，PC反而5；剧烈形变、半透明、颜色和纹理失真也存在。分数相同不证明像素相同，整份donor source swap也包含donor的编码request语境。不能声称换错reasoning更正确，不能把“正确source使破坏量更大”这一尚未测量的推断当事实。
+IT7 source_cycle排除null后接近无信息基线；词值公共统计能驱动更新，来源完整和梯度接通不证明用了具体因果内容。read/write不同参数组原始梯度范数不能单凭44倍判定责任。
+IT6.5 paired16关闭local_execution PC3.8125->4.125且画面更好，caption routing关闭也更好；全40 normal实际PC3.525，不能把16子集PC冒充全40。旧R20DT已试reasoning对nativeQ/K乘性调制，40约3.025/3.55；不能直接恢复称新创新。
+
+失败IT7执行：共享/原生FFN的激活差分 down(GELU(up(h)+up(read))-GELU(up(h)))，物理条件加在已调制FFN输入，Qwen可学习value直接输出执行值，5%仅文字训练但两路CFG使用全空，前200原生LoRA冻结。它可通过公共内容形成通用外观修改，未以PC奖励训练；不能说FM必然奖励擦除或模型主动优化PC评分器。
+
+已经单独提交的MQ候选（供区别，不要只说去掉MQ就行）：本地冻结Qwen输入query，回映完整逐词R；各层同词native V乘Qwen内容；每层完整独立FFN复制原生，物理条件进独立归一化前，差分参考当前同一个物理FFN的无条件项，原生FFN没有额外operand；原生视觉LoRA与物理模块从第一步联合训练；95%joint+5%joint-null匹配原2路CFG5；FM/tail+最终生成视频空间状态/相邻状态pair过程KL，sigma归一化稳定；source_cycle删除。小模型和全尺寸路径检查通过，但尚无正式质量结果。复制FFN和这些配套本身不是创新或质量保证。
+
+明确禁止：门控/限幅/clamp/RMS输出上限/回退/关物理当解决方案；物体/接触slot、事件summary、轨迹、框、定位mask、光流/位移/物理速度；RGB/帧差分；JEPA/VideoMAE/外部教师蒸馏/RL/critic/评分奖励；前段清楚后段纯噪声任务；错误条件margin；额外顺序ranking/endpointFM；重加旧负收益局部视频value混合/free visual MLP/detail head/按sigma物理幅度调度。不允许换基座或best-of-N制造增益。
+
+请给3个有实质差异的方案，再择1个主推（总计约2500-3500中文字）：
+1. 每个明确物理提取、关系/因果增强、语义路径、物理融合与实际注入的前向公式，输入来源和全宽维度。不要仅说“学会因果”或“增强融合”。
+2. 解释为何不是旧自由向量写入、旧Q/K路由、简单caption拼reasoning或用query压成公共槽的复述。如何让当前状态读取具体条件/作用/结果关系，处理共同统计捷径？
+3. 说明对SA、主体细节、连续性、PC可能的实质收益机制以及最强反例；把经验依据、理论动机、待验证假设分清。
+4. 如需新监督，必须给出从现有真实latent/文字可直接构造的目标和公式，不冒称物理定律，不引入禁用数据。说明推理时真正执行了什么以及是否等价重复FM。
+5. 给参数/计算数量级、400步可学习性判断、最少必要证伪对照。最后解释为何比“已有同词调制+独立FFN”有额外价值。
+
+
+===== round1_claude_result.zh.txt =====
+先定共同输入与约束：词 i 有 Qwen 上下文 \(q_i\in\mathbb R^{4096}\)、Wan 原生语言值 \(n_i\in\mathbb R^{3072}\)，均用已缓存数据；文本只做 O(L) 的确定性词索引，不新增模型/API/下载。五个站点 0/7/14/21/28 各层参数独立，基座、VAE、原生 T5 接口和原视觉 LoRA 全部冻结，只训练新低秩模块；不换基座、不做 best-of-N、不用 PC 奖励、不用 RGB/帧差/光流/轨迹/框/mask/对象槽/事件摘要。
+
+共同词级关系路径：对站点 l，
+\[
+r_i^l=n_i+A_lB_lq_i,\quad A_l\in\mathbb R^{3072\times64},B_l\in\mathbb R^{64\times4096},
+\]
+\(r_i^l\in\mathbb R^{3072}\)。pair 集 P 取相邻词对，加上被因果连接词（然后/所以/导致/变成/最终/after/because/leads to…）分隔且距离≤12 的有序词对；这不是事件摘要，只是词索引，每个 pair 保留全宽向量。关系 token：
+\[
+z_{ij}^l=W_{s,l}(r_i+r_j)+W_{d,l}(r_i-r_j)+W_{p,l}(r_i\odot r_j)/\sqrt{3072}+e_{j-i}^l
+\]
+\(z_{ij}^l\in\mathbb R^{3072}\)，三个 W 均为秩 64 的独立低秩矩阵。\(r_i-r_j\) 编码“作用→结果”的方向，\(r_i\odot r_j\) 编码词间绑定；这里只有文本特征差，不是视频帧差。
+
+方案A（主推）PR-FFN：当前 FFN 激活查询 pair 关系。
+站点 l 的隐状态 \(h_l\in\mathbb R^{N\times3072}\)，原生 FFN 的
+\[
+U_l=\mathrm{up}_l(h_l)\in\mathbb R^{N\times14336}.
+\]
+令 pair 记忆 \(Z_l\in\mathbb R^{M\times3072}\)，只训练：
+\[
+Q_l=U_lW_Q^l,\ K_l=Z_lW_K^l,\ V_l=Z_lW_V^l
+\]
+其中 \(W_Q^l\in\mathbb R^{14336\times64}\)，\(W_K^l,W_V^l\in\mathbb R^{3072\times64}\)。注意力
+\[
+A_l=\mathrm{softmax}(Q_lK_l^\top/\sqrt{64}),\quad C_l=A_lV_l\in\mathbb R^{N\times64}.
+\]
+实际注入在原生 FFN 隐藏层内：
+\[
+U'_l=U_l+C_lW_O^l,\quad W_O^l\in\mathbb R^{64\times14336},
+\]
+\[
+y_l=\mathrm{down}_l(\mathrm{GELU}(U'_l)),\quad h_l'=h_l+y_l.
+\]
+up/down 原生权重冻结。推理时正支路始终使用完整 \(Z_l\)；负支路用每层一个可学习 null-pair 记忆 \(Z_\varnothing^l\in\mathbb R^{1\times3072}\)，训练时 5% 空 pair、95% 完整 pair，仍走原两路 CFG。null-pair 只定义空文本条件，不是门控、限幅或关闭物理；正支路没有回退。无需新监督，只做标准 FM：
+\[
+\mathcal L=\mathbb E\|\epsilon_\theta(z_t,t,\text{text},Z)-\epsilon\|_2^2.
+\]
+可选训练期 pair dropout 10%–20%，让模型不能只靠一个公共 pair。
+
+方案B CA-BF：文本读视频、再双线性进 FFN。相同 \(r_i,z_{ij}\)。先用 pair 查询当前隐状态：
+\[
+E=\mathrm{Attn}(ZW_{Q1},hW_{K1},hW_{V1})\in\mathbb R^{M\times64},
+\]
+再用视频 token 查询 E：
+\[
+C=\mathrm{Attn}(hW_{Q2},EW_{K2},EW_{V2})\in\mathbb R^{N\times64}.
+\]
+取 \(U=\mathrm{up}(h)\)，\(P=UA\in\mathbb R^{N\times64}\)，\(R=CB\in\mathbb R^{N\times64}\)，注入
+\[
+U'=U+(P\odot R)W_C,\quad W_C\in\mathbb R^{64\times14336},
+\]
+\[
+y=\mathrm{down}(\mathrm{GELU}(U')),\quad h'=h+y.
+\]
+这是当前激活与条件上下文的全宽低秩二阶绑定；没有 sigmoid/tanh 标量门、没有 clamp。它比 A 多一次“条件读状态”，理论上更能避免公共词统计，但参数/计算更大，\(P\odot R\) 也可能退化成全局调制。
+
+方案C DV-DM：双视图差分记忆，注入层输入。构造 \(Z^Q\) 用 \(q_i,n_i\)，\(Z^N\) 只用 \(n_i\)（把 \(q_i\) 置零），pair 相同、层参数独立。站点 l：
+\[
+C^Q=\mathrm{Attn}(h_l,Z^Q),\quad C^N=\mathrm{Attn}(h_l,Z^N),
+\]
+\[
+h_l'=h_l+(C^Q-C^N)W_O,\quad W_O\in\mathbb R^{64\times3072},
+\]
+然后走原生 FFN：
+\[
+h_l''=h_l'+\mathrm{down}(\mathrm{GELU}(\mathrm{up}(h_l'))).
+\]
+它用同一条件下的两个编码视图相减，抵消原生 T5 已能解释的公共统计，不是“错误条件 margin”，也没有用 donor/负样本文本。风险是差分过小或被当噪声，可能把有用 Qwen 推理也抵消。
+
+主推 A。原因：注入点在 FFN 隐藏层，\(U_l\) 已经包含当前画面的具体激活，每个视频 token 用不同的 \(U_l\) 查询同一组 pair 记忆，输出是 M 个全宽关系 token 的加权和，不是学习一个全局条件向量加到 h；不碰原生 attention 的 Q/K，不是 R20DT 式对 native Q/K 乘性调制；没有把 reasoning 拼进 caption，也没有把 query 压成公共槽，M 个词对全部保留。与 MQ 的同词 native V 乘 Qwen 内容、独立完整 FFN 复制不同：A 不复制 FFN，不改同一词的值，而是让当前 FFN 激活选择有序 action→result pair。参数量约：A 19M、B 20M、C 16M（rank64，五站点）。400 更新=1600 样本，只够学低秩路由和粗修正，不足以学新物理定律；因此依赖冻结基座已有视觉/语言知识。若欠拟合用 rank32；若出现空白，不允许用限幅/门控补救，只能靠 pair dropout、null-pair 和对照判断机制是否失败。
+
+对 SA/主体/连续性/PC 的机制与反例：SA 的收益来自对象、动作、结果词仍作为 pair 记忆存在，且基座冻结、低秩注入不替换原生语义；反例是注意力塌成均匀分布，\(C_l\) 退化成公共向量，又变成自由写入。主体细节靠不改 VAE/decoder、不改原生 attention；反例是 \(C_lW_O\) 幅度大时仍可抹掉主体，不能保证。连续性靠同一适配器用于所有帧/所有 t，无 sigma 幅度调度，pair 方向保留“先作用后结果”；反例是去噪步间 attention 抖动，产生纹理漂移。PC 的收益只能是“当前状态×动作结果关系”产生可见变化；但 IT7 已显示 PC4.125/Joint6 可伴随空白墙，PC5 也可来自灰糊背景，所以 PC 单独绝不作为成功，必须先过主体完整/空白检查。经验依据只说明：全局自由写入和公共统计捷径危险（IT7 空白、source_cycle 近无信息基线、IT6.5 关闭部分路由更好），不能证明 A 有效；A 是理论动机+待验证假设。
+
+推理时真正执行的是：每个 prompt 先算一次 \(Z_l\)（M×3072，五层），每个去噪步在每个站点做上述 cross-attn，然后一次原生 FFN 前向；不是重复 FM，不额外跑教师/评分器，不按 40/60 改结构。60 帧同一套参数，只增加 N。正常/off/swapped/mean 控制中，off 仅诊断；swapped 用 donor 的 \(Z_l\)，mean 用平均 \(Z_l\)，正常用自身 \(Z_l\)。
+
+最少证伪对照：固定同 checkpoint、同 40，先看 A 对 IT7/原生；再做 (1) pair 顺序打乱但词多重集不变，(2) 全局平均 pair 向量替代 \(Z_l\)，(3) Qwen-only/native-only/双视图，(4) 16 paired 与全 40/60 的 normal/off/swapped/mean，(5) 人工拒绝任何空白/主体消失的高 PC 点。若顺序打乱和 mean 不掉，说明 A 仍在走公共统计；若 400 步后 cross-attn 近均匀，A 退化为自由向量，应判失败。
+
+
+===== round2_critique.zh.txt =====
+这是第2轮批判。你的第1轮没有达到可采纳水平，请先承认并修正下面具体问题，不要为了维护原答案继续包装A。只返回结论、前向公式、反例和取舍，不写私人思维链。
+
+1. 你擅自冻结原生视觉LoRA，只训练19M低秩接口；任务没有要求省参数，反而明确需要语义/画面原生路径和物理共同适配。不能用冻结更多当质量解决方案。
+2. 3072/14336->64的整个内容瓶颈不符合用户容量要求；完整3072通道拆24个128维attention head是另一回事，不能混淆。
+3. U'=U+C W_O后进原生GELU，实质仍是旧的原生FFN激活输入偏移，恰好可能重现IT7任意改色/擦主体。不碰attention/VAE不代表不伤主体；“不是直接加h”不是充分区别。
+4. 你新增learned null-pair和10%-20% pair dropout，当前约定为95%joint/5%文字物理共同置空，匹配原两路CFG5，不能擅改。learned null也不能被说成与已有真实空字符串T5编码等价。
+5. 硬按连接词和<=12词挑pair不可靠，4句reasoning有跨句材料/作用/结果关系。r_i-r_j不是已获得物理方向，更不是因果监督。应保留全词、数据驱动关系，不用手工词距替代关系学习。
+6. 欠拟合就把rank64减至32没有容量依据。固定60是60条视频，每条仍81帧，不是从40帧变60帧。
+7. FM单独可以忽略R；有序pair和做mean/swap诊断并不等于解决公共内容捷径。需要给实际信息/计算/监督路径，但不得训练错误条件变坏，不得用margin。
+8. 你没给为什么SA会提高的独立依据，不能再把冻结基座/保留decoder当质量保证。复制原生FFN、FiLM、source reader都已是旧机制，本身不是新贡献。
+
+请与下面我方未定稿备选公平对比（它也可能失败，不要求你附和）：
+原生self/caption attention得h[t,n]，用同层原生跨模态Q(h)和K(N[j]+E(R[j]))得score[t,n,j]。
+沿同一帧空间位置n归一化，为每个完整reasoning词读视频证据G[t,j]。每个原词保留，非对象slot/框/mask/轨迹。G仅进入关联的query/key，不作为新增画面value。
+以(R[j],G[t,j])作地址做有向词间关系增强，值仍为真实R[k]/N[k]，输出映射回各原词；沿同一语义词跨视频时间关联G，不沿固定空间格点读身体，也不平均跨帧视频V后写回。
+当前视频位置再读取这些状态相关的完整关系m[t,n]。物理执行备选为独立原生初始化FFN通道算子：a=GELU(U_phys A_phys(h)), g=M_l(m), delta=D_phys(a*g)，随后加到原生正常FFN输出。g无独立bias，正负不受限，无筛选/阈值/限幅；中性内容接口零初始化但不能双零断梯度；原生FFN输入不变。
+对固定h，线性m->g消除了旧GELU(a+Bm)-GELU(a)对条件内容的二阶项；这不证明共享均值不会继续主导。物理U/D独立训练，M也不必为了省参数强行与U共享。
+原生语义/视觉LoRA从第1步共同训练，原生caption值保留，不恢复负收益caption routing/semantic_value。监督保留FM/tail和实际最终视频上的process，不能只回读语言证明用了内容。
+
+请你逐项反驳：
+A. G是否让画面/原caption重新绕过reasoning？只进地址够不够？
+B. 这套双向关系是否真的新增有用的状态/因果信息，还是更复杂reader？同一语义词跨时间是否会错绑？
+C. 线性隐通道调制会不会弱于旧非线性FFN响应、变成另一种公共增益/擦除？怎样实质改善，而不靠gate/clamp/更弱写入？
+D. 数据只有单视频-单caption-单reasoning，怎样提高具体内容的有效利用而不谎称架构保证可识别因果？可以考虑更实质的提取/增强/执行重构，但需符合所有禁用项。
+E. 语义分支该怎样有效参与，为什么不会只剩SA/PC交换？
+
+在批判两边后，请给一个你认可的新的主推方案，或对上面计算做实质修正。要求：完整前向公式、每个模块的作用、能从现有数据构造的确切监督、参数/计算阶数、剩余最强反例；与原IT7和在训MQ的真正增量要清楚。不要重新提caption拼reasoning、64维瓶颈、旧全视频self-attention或自由visual MLP。总计约1800-2500中文字，避免重述全部背景。
+
+
+
+===== round2_result.zh.txt =====
+先撤回上一轮主推 A：冻结原生视觉 LoRA、3072/14336→64 内容瓶颈、把 \(U'=U+CW_O\) 说成非输入偏移、私加 learned null/pair dropout、手工连接词 pair、欠拟合降 rank、把 60 误当帧数、把冻结基座当 SA 保证——这些都不成立。下面不再维护 A。
+
+**对 A–E 的结论**
+
+A. 不够。若 \(G\) 是帧级池化后加到 K，所有空间位置共享同一场景偏置，容易变成“主体存在性/全局外观”路由；地址可把原生值选错，画面仍可能绕过 reasoning。修正只能是：\(G\) 只进每词 query residual，K/V 只用原生 \(N_k\)，最终读 \(m\) 用每位置 \(h_{t,n}\)，不做帧平均。仍不保证；swap-G 不掉即失败。
+
+B. 双向关系不是因果信息，只是状态条件 reader；新增的是选择性，不是因果标签。跨时间同词关联会错绑重复词、多实例、左右手/相似物体；无 slot 无法保证。最强反例：两个相似物体互相污染 \(G\)，\(m\) 路由到错词，值仍是原生，语义却错。它可能只是更复杂 reader；只有 swap-G、mean-m、词序打乱能证伪。
+
+C. 线性 \(g\) 若标量就是公共增益；全 14336 通道可减轻但不能消除公共均值。线性化去掉 GELU 二阶项，可能弱于旧非线性响应；无界 \(g\) 可放大并擦除。实质改善只能是：\(g\in\mathbb R^{14336}\) 逐位置、独立 U/D 原生初始化、单侧零初始化保证恒等起点、U/D 独立训练；不能靠 gate/clamp。最强反例仍是 \(g\) 均值通道大，delta 成全局外观偏移，主体消失但 PC 高。
+
+D. 单视频-单caption-单reasoning 没有因果标签；FM 可忽略 R。我不加掩词重构/对比/错误条件监督：它们只能学语言先验或公共统计，400 步下更危险。提高利用率的实际路径是执行重构：Qwen 只做地址、native 值做内容、每位置查询、全词数据驱动关系、物理输出侧。若 swap-G/mean-m 不掉，判失败；这不是保证。
+
+E. 语义支路应只重路由原生 reasoning 值，不新增自由视觉 value；它可把 caption 缺的动作/结果词带入 attention，帮助 SA/PC。但它可能只学通用细节增益，SA 升 PC 不升；或过强擦除。物理支路独立输出侧，避免语义支路独自承担 PC。最强反例：caption 已含全部物体，reasoning 冗余，语义支路退化为 detail boost，SA/PC 交换。
+
+**主推：对上方计算的实质修正（原生值路由 + 输出侧全通道物理算子）**
+
+站点 \(l\)：\(x_j=n_j+P_lq_j\)，\(P_l\in\mathbb R^{3072\times4096}\)，全宽；用已缓存同词对做岭回归初始化 \(P_l\)，再训练，不新增数据。所有 attention 用 24 头×128，不做 64 维全局瓶颈。
+
+视频证据：
+\[
+g_{t,j}=\sum_n \mathrm{softmax}_n\frac{\langle h_{t,n}W_Q,x_jW_K\rangle}{\sqrt{128}}h_{t,n}W_V .
+\]
+同词跨时间：
+\[
+\tilde g_{t,j}=g_{t,j}+\sum_{t'}\mathrm{softmax}_{t'}\frac{\langle g_{t,j}W_{tq},g_{t',j}W_{tk}\rangle}{\sqrt{128}}g_{t',j}W_{tv}.
+\]
+有向词关系：
+\[
+e_{t,j}=\sum_k \mathrm{softmax}_k\frac{\langle x_jW_{q1}+\tilde g_{t,j}W_g,\;n_kW_{k1}\rangle}{\sqrt{128}}n_k .
+\]
+这里 Qwen/\(G\) 只进地址，值只用原生 \(n_k\)，不是自由向量写入。当前视频位置读关系：
+\[
+m_{t,n}=\sum_j \mathrm{softmax}_j\frac{\langle h_{t,n}W_{q2},e_{t,j}W_{k2}\rangle}{\sqrt{128}}e_{t,j}W_{v2}.
+\]
+语义支路只把原生 reasoning 值加回：
+\[
+s_{t,n}=\sum_j \beta_{t,n,j}n_j,\quad
+\beta_{t,n,j}=\mathrm{softmax}_j\frac{\langle h_{t,n}W_{q3},e_{t,j}W_{k3}\rangle}{\sqrt{128}}.
+\]
+\(s\) 加回原生 cross-attention 输出，输出投影零初始化；Qwen/\(G\) 只进 \(\beta\)，不作为新画面 value。
+
+物理支路独立、输出侧：
+\[
+a_{t,n}=\mathrm{GELU}(U_{\rm phys}h_{t,n}),\quad
+g_{t,n}=M_l(m_{t,n})\in\mathbb R^{14336},
+\]
+\[
+\delta_{t,n}=D_{\rm phys}(a_{t,n}\odot g_{t,n}),\quad
+y_{t,n}=y_{\rm nat}(h_{t,n})+\delta_{t,n}.
+\]
+\(U_{\rm phys}/D_{\rm phys}\) 从原生 up/down 初始化并独立训练；\(M_l\) 无 bias；\(g\) 零初始化，\(D\) 非零，保证初始恒等但不是推理回退；无 gate/clamp。原生 FFN 输入不额外加物理条件。保持 95% joint / 5% joint-null，匹配原两路 CFG5；用真实空字符串 T5 编码，不学 null；不加 pair dropout；原生视觉 LoRA 与物理模块从第一步联合训练。
+
+监督沿用 FM/tail 和最终 latent 相邻状态 process KL，不新增物理标签、不做 RGB/帧差。
+
+参数与计算：\(P_l\) 约 12.6M/层，全宽 attention 约 37M/层，\(M_l\) 约 44M/层，U/D 约 88M/层（原生初始化）；总新增约 0.7–0.9B。前向多约 3 次 3072 维 attention 和 1 次 14336 通道乘加。400 更新=1600 样本只够学低秩路由和粗修正，不能学新物理；若 \(m\) 近均匀或 swap-G 无差，应判失败。
+
+最强反例：\(g\) 的公共均值通道主导，delta 成全局外观偏移，出现空白墙/主体消失但 PC 高；跨时间同词把不同实例混在一起；语义支路只学通用细节增益，SA/PC 交换。必须人工拒绝任何高 PC 但空白/主体消失的点。最少证伪：同 checkpoint 固定 40，做 swap-G、mean-m、Qwen-only/native-only、16 paired 与全 40/60 的 normal/off/swapped/mean。
+
+与 IT7 的增量：Qwen 不进 FFN 输入 value，只做地址；物理在输出侧独立通道，不是 \(up(h)+up(read)\) 的输入偏移。与在训 MQ 的增量：MQ 是同词 native V 乘 Qwen 内容并复制完整 FFN；这里 Qwen 只做跨词原生值路由，\(g\) 是逐位置全 14336 通道调制。复制 FFN 本身不是创新；若 swap-G/mean-m 不掉，额外价值就是零。
+
+
+===== round3_critique.zh.txt =====
+第3轮：你撤回第1轮是必要修正，但第2轮仍没有达到目标。请批判双方方案并形成有实际新增计算内容的修订，勿继续只罗列诊断。
+
+对第2轮的新反例：
+1. “Qwen只进地址，值完全只用native N”正是IT6.5的重要边界。地址相近时，无关reasoning仍能执行相同内容。需要具体Qwen内容进入实际运算参数或执行值；同词native值可作预训练载体，但不能把Qwen再次降为只有K的开关。
+2. 你说M零初始化、m只含nativeN，这会让独立M先从native值学通用通道修正，Qwen只在上游地址获弱梯度，复现已发现的旁路。更合理的中性接口应在唯一Qwen内容投影E_content上：E_content=0；后续M已有非零基底；第一步E_content就获实际生成梯度。M与视觉U不应为了省参强行共享。
+3. 你又增加s=softmax(...)N，零投影后直接加入caption attention输出。原生语言值也能覆盖原主体，不等于安全；这是另一套reasoning语义value流，不能未经充分新理由恢复IT6.2的错误。语义目标可由从第1步共同适配的原生生成路径承担，或提出真正有效的新语义设计，不要为模块名硬加自由支路。
+4. e_tj=sum_k B_tjk N_k没有每个原词的自身残差，可在均匀attention下全词趋同；逐词身份又丢了。请保留每个原词R_j自身，不把全部word关系压成公共均值。
+5. 不需要先做P的岭回归，把q拟合n不能产生新物理因果知识；x=n+Pq还可能重复native均值。已有对应native初始化+可训练全宽增量足以定义接口，别增加无必要的预处理。
+6. 你漏了Wan物理FFN的实际独立norm和原有diffusion shift/scale/ffn_gate；a不能随意写成GELU(Uh)后就假定符合接口。视频PTS/进度/时长与diffusion sigma也必须区分。
+7. 你0.7-0.9B的估算漏算多路完整attention，每层grounding/temporal/word关系/读取/额外语义就不止一套4d²。不得为了凑预算默默共享层间参数。可自然复用同一视频-词匹配score的正反向归一化：同一score沿空间读G、沿词读取执行内容，这有一致性含义，不是为省参数强绑不同功能。
+
+可继续推演的主线（不是已证明有效，请你攻击其漏洞）：
+T*L逐词证据G从“native video Q与reasoning word K”匹配得到；同词跨时间理解，但值不直接写回视频。条件化有向词关系增强输出回原始完整R，每词保留自身残差。G只帮助关系检索；实际执行值必须含具体Qwen内容，例如同词native V(N_j) * E_content(R_enh[t,j])，E_content零初始化，native V/O无新增bias。
+当前视频位置读取上述内容m；用独立Wan初始化视觉FFN激活a=GELU(U_phys A_phys(h))与非零初始化、独立全宽M(m)交互，delta=D_phys(a * M(m))*native_ffn_gate。原生FFN正常执行，没有额外operand。此设计仅消除条件进入GELU的特定曲率项，公共均值仍可能存在，不能声称彻底堵住。
+取同一视频-词affinity两种归一化可避免第二个独立reader互相对不齐；有向词关系和沿语义词的跨时间计算可引入当前状态信息。你需要说明这是否只是复杂reader，或能改成更实质的物理关系执行。
+
+另一个需要你认真评判的学习责任方案（可以否决，但须理由，不要求采纳）：
+同一真实样本/噪声，语义原生路径单独用真实FM/tail/process学习；含物理的真实生成也用真实目标学习。前者更新原生LoRA；后者主要更新物理关系/执行模块，保留对物理输入的完整原生运算Jacobian，不让原生参数借物理条件互相抵消。不是以旧模型或生成视频作教师，没有质量回退/保真loss，也不是训练错误reasoning变坏。它增加一次native视图计算，可能2倍成本、物理只学公共残差、条件收益变弱，且会改训练责任分配；是否真比单一joint更值得？若无足够收益应否决，不为了“有语义模块”加分支。
+
+已实际查看的图像证据：VP004三行对照normal/off/swapped，normal五个时刻全为近乎空白墙；off有完整尺子与手；swapped有透明尺子和手。VP020原生参考人物衣服/手/领结细节和姿态变化更多，IT7的领结变小、手部简化、六帧姿态近乎静止。仅凭这些帧不能推断是权重哪一条路径的唯一责任，也不能宣称swap只削弱幅值。方案必须解释它如何有望改善这些可见过程与语义，不是让PC继续靠无动作拿高分。
+
+请最后输出：
+(1) 哪些修正采纳/否决及核心理由（无需附和）；
+(2) 一个不依赖MQ、兼有物理提取/关系增强/语义生成/物理注入的完整前向，带真实维度与计算阶数；必要时可实质重构，不能只翻译成新名称；
+(3) 具体Qwen内容如何产生可观察后果，仍有什么不可识别反例；无因果标签不意味着只能命名一段更复杂的attention；
+(4) 每个目标SA、PC、Joint、主体/细节/过程的对应可学习机制；
+(5) 对单joint vs 上述学习责任方案做明确判断，不能以“冻结所有+更低rank”回答；
+(6) 最小但真正有区分力的验证和足以推翻方案的结果。不要添加长矩阵、hash或用关闭物理当最终解法。
+请保持同一个目标：40例同时SA>=3.25/PC>=3.9/Joint>=13+画面至少原生水平，不声称公式或口头一致即可保证已达标。总计约1800-2500中文字。
+
+
+
+===== round3_result.zh.txt =====
+第2轮的 \(M\) 零初始化、Qwen 只进地址、额外 \(s=\mathrm{softmax}(\cdot)N\) 语义值流、全词关系无自身残差、岭回归、漏算 Wan 的独立 norm/ffn_gate、参数低估，均撤回或修正。T*L 主线可保留“G 只读 + 同 score 双归一化 + E_content 进执行值”，但不保留显式同词跨时间 G 作为核心：400 步下重复词/多实例错绑风险大于收益；连续性交给原生 3D attention、同一物理算子和 process KL。语义生成不再加 reasoning→caption value 流，避免重演 IT6.2 式覆盖主体。
+
+**1. 采纳/否决**
+
+采纳：Qwen 具体内容必须进入执行值；唯一内容投影 \(E_{\rm content}\) 零初始化，但后续 \(M\) 非零、第一步就有生成梯度；每词关系保留自身残差；Wan 物理 FFN 用独立 norm、独立 \(U/D\)、原生 ffn_gate；原生视觉 LoRA 从第 1 步联合训练；95% joint + 5% joint-null 用真实空 T5，不学 null、不加 pair dropout。
+
+否决：Qwen 只做 K/地址；\(M\) 零初始化；额外 reasoning 语义 value 流；手工连接词 pair；64 维全局瓶颈；P 岭回归；冻结原生 LoRA；单独 native-only 学习责任方案；U/M 共享省参。
+
+**2. 完整前向**
+
+站点 \(l\)，词 \(i=1..L\)，缓存 \(q_i\in\mathbb R^{4096}\)、\(n_i\in\mathbb R^{3072}\)。全宽接口：
+\[
+x_i=n_i+P_lq_i,\quad P_l\in\mathbb R^{3072\times4096}
+\]
+小随机初始化，不用岭回归。24 头×128：
+\[
+s_{t,n,i}=\frac{\langle h_{t,n}W_Q,x_iW_K\rangle}{\sqrt{128}},\quad
+G_{t,i}=\sum_n \mathrm{softmax}_n(s_{t,n,i})h_{t,n}W_V .
+\]
+\(G\) 是逐词、逐帧空间证据，不做帧平均。有向全词关系，无手工词距：
+\[
+e_{t,i}=x_i+\sum_j\mathrm{softmax}_j\frac{\langle x_iW_Q+G_{t,i}W_g,\;x_jW_K\rangle}{\sqrt{128}}x_jW_V .
+\]
+\(e_{t,i}\) 保留 \(x_i\) 自身残差；不是因果标签，只是状态条件关系。
+
+同一 score 反向归一化读执行内容：
+\[
+\alpha_{t,n,i}=\mathrm{softmax}_i(s_{t,n,i}),\quad
+m_{t,n}=\sum_i\alpha_{t,n,i}n_i+\sum_i\alpha_{t,n,i}E_{\rm content}(e_{t,i}).
+\]
+\(E_{\rm content}\in\mathbb R^{3072\times3072}\) 零初始化；\(M\) 由 native up 初始化且非零，故 \(E_{\rm content}=0\) 时
+\[
+\partial\mathcal L/\partial E_{\rm content}\neq0
+\]
+因为 \(M,D_{\rm phys},a\) 均非零。Qwen 内容不是只改 K，而是进入 \(m\to g\to\delta\)。
+
+原生 FFN 输入不变：
+\[
+\tilde h={\rm Norm}_{\rm nat}(h;\;{\rm native\ shift/scale}),\quad
+y_{\rm nat}={\rm gate}_l(\sigma)\odot D_{\rm nat}{\rm GELU}(U_{\rm nat}\tilde h).
+\]
+物理支路独立：
+\[
+\tilde h_p={\rm Norm}_{\rm phys}(h),\quad
+a={\rm GELU}(U_{\rm phys}\tilde h_p),
+\]
+\[
+g=M_l(m_{t,n})\in\mathbb R^{14336},\quad
+\delta=D_{\rm phys}(a\odot g),
+\]
+\[
+y=y_{\rm nat}+{\rm gate}_l(\sigma)\odot\delta,\quad h'=h+y.
+\]
+\(U_{\rm phys},D_{\rm phys},M_l\) 独立、native 初始化、无 bias；\(g\) 正负不受限；无额外 clamp/gate/sigma 调度。只用原生 ffn_gate，不把物理条件塞进原生 up 输入。
+
+语义路径：原生 self/caption cross-attn 的 QKV/value 不改，不新增 reasoning value；原生视觉 LoRA 与物理模块联合训练。Qwen 内容经 \(\delta\) 改变 \(h'\)，下一层 caption attention 的 query 读到它。这是间接但真实的语义耦合；若必须靠直接写 caption value 才有效，则判本方案失败。
+
+**3. 为什么不是旧机制**
+
+不是自由向量写 \(h\)：\(E(e_i)\) 只经 \(M\to a\odot g\to D_{\rm phys}\to\delta\)，且逐位置 \(\alpha\) 混合；不是全局 slot。不是旧 Q/K 路由：原生 self/caption QKV 不动，\(s\) 是独立全宽 reader。不是 caption 拼 reasoning：只用缓存词特征和词索引。不是 query 压公共槽：全部 \(L\) 个词保留，\(e_i\) 有自身残差。相对 MQ：不复制原生 FFN；Qwen 内容经全词有向关系后进入物理通道 \(g\)，不是只改同词 native V；同词调制即使相似也不作为创新点。相对 IT7：原生 FFN 输入不变，无 \(up(h)+up(read)\) 差分，物理在输出侧独立 norm/U/D/M。
+
+**4. SA/PC/连续性机制与反例**
+
+SA：原生 caption/VAE/decoder 保留，物理 \(\delta\) 逐空间位置不同，不是全图统一改色；原生 LoRA 联合训练可补视觉细节。最强反例仍是 \(M\) 或 \(c\) 的公共均值通道主导，\(\delta\) 成全局外观偏移，主体消失但 PC 高；此时 SA 必降，方案失败。
+
+PC：Qwen 的动作/结果词经 \(e\to c\to g\to\delta\) 在去噪各步改变 latent 过程，不是 PC 奖励；可见过程可来自条件内容。反例是 \(E\) 学成通用外观偏置，PC 升但无动作。
+
+连续性：同一算子跨 \(t/\sigma\)，原生 gate，process KL 约束相邻真实 latent 状态；没有按 sigma 调物理幅度。反例是 \(G\) 在多实例/重复词上错绑，或 \(\alpha\) 近似均匀导致 \(m\) 趋同。
+
+**5. 监督与责任判断**
+
+\[
+\mathcal L=\mathcal L_{\rm FM}+\lambda_{\rm tail}\mathcal L_{\rm tail}
++\lambda_{\rm proc}\mathbb E\frac{{\rm KL}(q(z_{t'}|z_t,z_0)\|p_{\hat x_0}(z_{t'}|z_t))}{\sigma_t^2}.
+\]
+\(\hat x_0\) 由同一网络在 \(z_t\) 的预测得到；\(q\) 是真实 latent 的前向相邻后验。无教师、无 RGB/帧差、无奖励。95% joint，5% joint-null 用真实空字符串 T5 和空词集，两路匹配原 CFG5。
+
+明确否决“语义原生路径单独 FM、物理路径另一路 FM”的责任拆分：多一次 native 视图约 2 倍成本；400 步下物理更易只学公共残差，且“保留完整 Jacobian”不是收益证据。采用单 joint；若单 joint 下 \(E\) 无梯度或 swap 无差，说明接口失败，不加分支掩盖。
+
+**6. 参数量、可学习性、证伪**
+
+每层约：\(P\) 12.6M，\(W_Q/W_K/W_V\) 28.3M，\(W_g\) 9.4M，\(E\) 9.4M，\(M\) 44.0M，\(U/D\) 88.0M，合计约 192M；五站点约 0.96B，另加原生 LoRA。每层每步计算约
+\[
+O(TNLd+TL^2d+TNd\cdot14336),\quad d=3072,
+\]
+\(T\) 时间 latent 位、\(N\) 每帧空间 token、\(L\) 词数。400 更新=1600 样本，只够学 \(E\)、\(W_g\)、\(\alpha\) 的条件偏置和 \(\delta\) 粗方向；不足以从零学新物理。\(U/D/M\) 必须靠 native 初始化提供先验；若 loss 不降或 \(E\) 梯度近零，判失败，不能靠降 rank/冻结包装。
+
+最少证伪：同 checkpoint 固定 40，对 native/IT7 与 full；做 (1) swap \(E_{\rm content}\) 同词槽换 donor 内容，(2) 词均值 \(E\)，(3) swap \(G\)，(4) 词序打乱，(5) 16 paired 与全 40/60 的 normal/off/swapped/mean。若 swap \(E\) 或 mean \(E\) 不掉，说明 Qwen 内容/逐词关系未被使用；若高 PC 伴随空白/主体消失，直接拒绝；若 SA 低于 native 或无可见过程，失败。公式不保证 SA≥3.25、PC≥3.9、Joint≥13。
+
+最强剩余反例：\(M\) 的公共均值通道主导，\(\delta\) 成全局擦除/改色；以及 \(G\) 把相似主体错绑。出现即应推翻，不用门控、限幅或关物理补救。
+
+
+===== round4_contract.zh.txt =====
+第4轮，先纠正第3轮中的致命公式问题，再评判我方新算子。不要仅附和，若算子不合理请给出能通过边界且更有效的替代。
+
+1. 你的 m=sum(alpha*N)+sum(alpha*E(e))，E=0时仍有sum(alpha*N)；M非零，因此delta通常非零。你所谓中性内容接口并不保证初始原生等价！这正是我们绝不能带入训练的隐藏问题。不能再用“E有梯度”回避delta不为零。
+2. E的输入应是完整Qwen R_j及从真实R_k增强回来的内容，不是被native N主导的x_j=n_j+Pq_j再过一个零E，否则独立E仍可先学native公共统计。
+3. 第3轮process公式突然成了DDPM forward posterior KL。基座是Wan rectified-flow，已有process是生成clean latent的局部状态/视频相邻状态pair分布KL；你并未给出q(z_t'|z_t,z0)及相应p的有效定义。不可把视频时间相邻帧和diffusion相邻步混淆。沿用现有真实可算目标，或严谨另行定义，不发明后验。
+4. 同时打乱缓存R/N的行及K/V行，标准attention应保持输出不变；上下文特征已经带原词序信息，这不能用作“若不掉则没用因果”的验收。value相对地址单独解绑是另一项控制，须明确不是纯文本因果顺序干预。
+5. 你正文说U/D独立native初始化，随后却说“相对MQ不复制原生FFN”，自相矛盾。复制FFN不是创新；不要用错误差异凑故事。
+
+一个修订的、请严格质疑的交互算子：
+
+完整源词R_j(4096), N_j(3072)保留。Q/K初始化native同层，key增量P_l(R)零初始化。一个score S[t,n,j]用于两个方向归一化：空间方向读每词证据G[t,j]，词方向的A[t,n,j]用于实际读取。G仅进入词关系的地址，不做自由视觉value写回。每层参数独立。
+
+关系增强：
+ B[t,j,k]=softmax_k( q_rel(R_j,N_j,G[t,j],time) dot k_rel(R_k,N_k,time) )
+ R_enh[t,j]=R_j+O_rel sum_k B[t,j,k]R_k    # 仍4096维，每词自身保留
+ 可使用同一上下文词位j跨帧的G辅助地址；注意这里是同一词位，不是按字符串把所有重复词绑成同一对象。无对象槽、无轨迹。若你拒绝跨帧，需给物理连贯性增强的实质替代，不仅说原生attention会处理。
+
+执行值只用含Qwen增量的乘积，不添加独立native值底座：
+ v[t,j]=V_native_no_bias(N_j) * E_content(R_enh[t,j])
+ m[t,n]=O_native_no_bias sum_j A[t,n,j]v[t,j]
+ E_content:4096->3072，全宽、无bias、权重0；所有后续M/D非零且无输出bias。
+
+视觉基底与纯交互：
+ A_p(h)=LN_phys(h)*(1+native_ffn_scale)+native_ffn_shift
+ a(h)=GELU(U_phys A_p(h)+b_phys)
+ a0=a(0)  # 同一个当前physical参数和相同time modulation，双方都参与反向
+ gamma=M_l(m)   # 3072->14336，独立复制native up的weight初始化，无bias，不与U共享
+ delta=D_phys_no_bias[(a(h)-a0)*gamma]*native_ffn_gate
+ out=原生FFN正常输出+delta
+
+这里a0只是一份全零输入、相同diffusion条件下的当前算子响应，不是空间均值、时间均值、正交投影、限幅或画质回退。它去掉的是条件乘到FFN常量bias后形成的“仅文字即可造一个外观向量”的项；非零真实视频特征仍允许全局/局部变化，不强制残差空间零均值。a0可只按batch/time modulation计算再广播，不必每个视频token再跑FFN。
+
+该形式有3个可直接审计的边界：
+ E_content=0 -> delta=0（同时存在正确R/N也严格中性）；m=0 -> delta=0（任意已训练物理权重）；h=0 -> delta=0（即使up bias/norm/time shift非零）。
+ 对固定h，delta对m线性，因此没有旧activation(a+B*m)-activation(a)关于m的二阶内容波动项；整体模型仍有R关系/地址/多层的非线性，并非将整网变线性。它不排除公共R继续调制真实h，不能声称解决全部内容可识别性。
+ 我们需要评判的是：它是否实质优于旧偏移FFN/普通乘性FiLM、是否不必要削弱PC表达、如何和逐词状态关系一起增强可见过程，而不是仅说初始中性所以安全。
+
+保留原生LoRA从第一步与物理共同学习、95/5 joint-null、原2路CFG5、真实输出FM/tail/process。暂不采用额外native-only视图，因为收益证据不足且增加双倍计算；但仍需明确语义路径怎样共同适配，不把冻结或原生decoder当画质保证。
+
+请输出：是否认可上述算子的3个边界及梯度路径（给精确结论/反例）；它还可能怎样擦除/走公共统计；如何实质增强关系/因果内容而不是只加reader；同词位跨时间保留还是用更有效替代；具体SA、PC、Joint及可见画质的可学习作用；最有价值的下一项架构改进或明确不建议堆模块的理由。需要区分数学性质、先验依据和真正的质量证据，约1600-2200中文字。不再写新posterior/新margin/额外质量loss，不再添加未经证实的“安全”保证。
+

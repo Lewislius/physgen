@@ -1,0 +1,158 @@
+{
+  "purpose": "Diagnose severe IT5 visual regression against same-prompt IT2/IT3/F outputs",
+  "established": [
+    {
+      "finding": "Active frozen infer/architecture/objectives/conditioning/training data code matches audited worktree",
+      "evidence": "Direct byte comparisons with snapshots/20261120T060628Z"
+    },
+    {
+      "finding": "IT3 and IT5 use identical data/teacher/generation_loss implementation and same declared sampler",
+      "evidence": "Byte comparisons and run configs: T2V shifted Euler50 shift5 CFG5 seed42"
+    },
+    {
+      "finding": "Actual step400 checkpoint records correct physical source depths 0,7,14,21,28; checked write gates and norms finite",
+      "evidence": "checkpoint_scales.json",
+      "limit": "Parameter metadata and finite scale do not exclude arithmetic or learned execution failure"
+    },
+    {
+      "finding": "Five write_gain values stay 1.494-1.498, condition/read norm affine stays close to1",
+      "evidence": "checkpoint_scales.json",
+      "limit": "Does not measure actual forward activation or spatially coherent bias"
+    },
+    {
+      "finding": "IT5 loss trains order matching in P14 and generated clean latent; static states provide no static appearance discrimination",
+      "evidence": "physical_content/process_supervision.py; keys=true-mean_time and time-softmax"
+    },
+    {
+      "finding": "C variation increased strongly while visual quality worsened",
+      "evidence": "training_dynamics.json last50 centered energy IT5 .78295 versus IT3 .01960",
+      "limit": "Not proof variation caused failure; invalidates treating diversity as achieved generation quality"
+    }
+  ],
+  "unresolved": [
+    "Benefits of the repaired training architecture and output process objective require fresh training and generated video evaluation.",
+    "Inference interventions do not reverse earlier coadaptation of the trained LoRA and physical blocks.",
+    "Current process supervision is not a verifier of universal physical laws."
+  ],
+  "active_experiments": {
+    "main": 71007,
+    "targeted_amp": 71014
+  },
+  "next_decision": "Use actual targeted same-checkpoint video controls before changing architecture or attributing a specific code bug",
+  "quality_target_met": false,
+  "subsequent_training_submitted": false,
+  "acceptance_axes": [
+    "Natural rich scene/environment and correct lighting/color",
+    "Fine textures/materials remain legible over time",
+    "Subject identity/structure stable during large motion; no amorphous blobs or severe artifacts",
+    "Correct and complete physical process: initial state, interaction, outcome, resulting state change",
+    "Matched SA/PC/Joint jointly improve; visual review separately required"
+  ],
+  "first_observation": {
+    "case": "VP001",
+    "intervention": "no_c",
+    "finding": "Track/building/ground markings return versus normal flat yellow background",
+    "remaining_failure": "Severe body geometry and motion failure remains",
+    "evidence": "review/VP001.jpg",
+    "inference": "Physical branch contributes to scene suppression; not a complete solution or isolated cause of deformation",
+    "hardware": "Normal RTX6000, control A10040; confirm additional cases and component controls"
+  },
+  "paired_visual_findings": {
+    "no_c_completed_cases": [
+      "VP001",
+      "VP005",
+      "VP008",
+      "VP009",
+      "VP012",
+      "VP016"
+    ],
+    "observed": "Same IT5 step400 and cached noise. Removing the physical branch restores track, table, trampoline, glass/worker, tennis player/background, and insect/leaf environment in reviewed samples.",
+    "dark_fraction_pairs": {
+      "VP005": [
+        0.9453,
+        0.0066
+      ],
+      "VP008": [
+        0.9646,
+        0.0582
+      ],
+      "VP009": [
+        0.8758,
+        0.0076
+      ],
+      "VP012": [
+        0.985,
+        0.0033
+      ],
+      "VP016": [
+        0.8747,
+        0.0033
+      ]
+    },
+    "source": "review/metrics.json; review/VP*.jpg",
+    "limits": [
+      "All are selected failure cases, not a benchmark estimate.",
+      "Normal RTX6000 versus AMP control; source/checkpoint/noise match, GPU differs.",
+      "No-C retains IT5 video LoRA, so it is not the official native-model baseline.",
+      "Body shape, correct physical outcomes and all-video quality remain unproven."
+    ]
+  },
+  "reference_IT3": {
+    "fixed16_normal": {
+      "SA": 3.0625,
+      "PC": 4.0,
+      "Joint": 3
+    },
+    "fixed16_value_off": {
+      "SA": 3.1875,
+      "PC": 4.0,
+      "Joint": 4
+    },
+    "interpretation": "IT3 physics mechanisms are useful references; its unconstrained V write did not improve this 16-case PC and impaired semantic/joint results. This is not equivalent to the IT5 destination-value mechanism."
+  },
+  "value_off_first_case": {
+    "case": "VP001",
+    "source": "review/VP001.jpg",
+    "finding": "With physical Q/K and the rest of the trained physical block retained, disabling the new destination value execution restores field, stands and landing context.",
+    "remaining_failure": "Body/landing geometry still visibly imperfect; no PC/SA score yet.",
+    "causal_scope": "This removes the destination write pathway as a whole, including its execution field; does not distinguish each internal operation."
+  },
+  "current_design_assessment": "v22 replaces numerical C/P value modulation with global/local relation execution over native visual values; keep direct generated-video process supervision, repair time-only/pooling blindspots. No restored-quality claim.",
+  "resource_scope": "Complete in-flight main40 scoring and the separate six-case AMP diagnosis; omit additional20 and duplicate seven fixed16 arms for the failed candidate.",
+  "completed_selected6": {
+    "no_c": {
+      "n": 6,
+      "SA": 3.1666666666666665,
+      "PC": 3.1666666666666665,
+      "Joint": 2
+    },
+    "process_off": {
+      "n": 6,
+      "SA": 3.0,
+      "PC": 3.3333333333333335,
+      "Joint": 1
+    },
+    "text_frozen": {
+      "n": 6,
+      "SA": 3.0,
+      "PC": 3.5,
+      "Joint": 1
+    },
+    "value_off": {
+      "n": 6,
+      "SA": 3.0,
+      "PC": 3.6666666666666665,
+      "Joint": 2
+    },
+    "normal": {
+      "n": 6,
+      "SA": 3.0,
+      "PC": 3.5,
+      "Joint": 1
+    }
+  },
+  "targeted_controls_completed": true,
+  "P_interpretation": "P context update removal reduces selected6 PC from3.5 to3.3333 with SA3 andJoint1 unchanged. Limited conditional usefulness is possible; it does not rescue the severe visual failure. This is not a training ablation of the process loss.",
+  "value_write_interpretation": "Removing the new numerical write restores scenes but still yields poor structure/motion/detail; selected6 PC3.6667, SA3,Joint2 is not an acceptable final model.",
+  "private_text_interpretation": "text_frozen selected6 meanSA3/PC3.5/Joint1; viewed VP012/VP016 remain black/dark. Changing private text weights alone does not fix the damaged write."
+}

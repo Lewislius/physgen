@@ -1,0 +1,103 @@
+{
+  "cases": [
+    {
+      "id": "VP004",
+      "caption": "A plastic ruler is bent until it cracks, displaying a visible stress fracture that propagates.",
+      "category": "Object Interactions",
+      "action": "bending something until it breaks",
+      "prepared_inputs": "/home/liuzhirui/Project/physGen/code/v5.2/inference_outputs/videophy2_lora_run64543_joint400_60_seed42/cases/VP004",
+      "initial_noise": "/home/liuzhirui/Project/physGen/code/v5.2/inference_outputs/videophy2_lora_run64543_joint400_60_seed42/cases/VP004/noise.pt",
+      "output": "cases/VP004/planned.mp4",
+      "geometry": {
+        "h": 480,
+        "w": 832,
+        "rh": 480,
+        "rw": 832,
+        "top": 0,
+        "left": 0,
+        "frames": 81
+      },
+      "seed": 42,
+      "generation_seed": 42
+    },
+    {
+      "id": "VP008",
+      "caption": "A person bounces to a specific rhythm on a trampoline, their body movement clearly timed to a beat.",
+      "category": "Sports and Physical Activities",
+      "action": "bouncing on trampoline",
+      "prepared_inputs": "/home/liuzhirui/Project/physGen/code/v5.2/inference_outputs/videophy2_lora_run64543_joint400_60_seed42/cases/VP008",
+      "initial_noise": "/home/liuzhirui/Project/physGen/code/v5.2/inference_outputs/videophy2_lora_run64543_joint400_60_seed42/cases/VP008/noise.pt",
+      "output": "cases/VP008/planned.mp4",
+      "geometry": {
+        "h": 480,
+        "w": 832,
+        "rh": 480,
+        "rw": 832,
+        "top": 0,
+        "left": 0,
+        "frames": 81
+      },
+      "seed": 42,
+      "generation_seed": 42
+    }
+  ],
+  "suite": "videophy40",
+  "checkpoint": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i11/runs/fresh400_1600_joint_blk96_20261128T024927Z/step0100.pt",
+  "source_checkpoint": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i11/runs/fresh400_1600_joint_blk96_20261128T024927Z/step0100.pt",
+  "checkpoint_step": 100,
+  "revision": "R20IT11-cooperative-physical-generation-v2",
+  "mode": "normal",
+  "task": "t2v",
+  "fps": 24,
+  "scope": "request-only T2V with persisted prompt and noise using IT6 two-pass CFG",
+  "training_source": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r19/preparation/sample_sequence_at.json",
+  "sampling": {
+    "num_frames": 81,
+    "width": 832,
+    "height": 480,
+    "steps": 50,
+    "sampler": "shifted_euler",
+    "shift": 5.0,
+    "cfg": 5.0,
+    "seed": 42,
+    "best_of_n": 1,
+    "clamp_first": false,
+    "fixed40_60_fps": 24,
+    "all600_fps": 16
+  },
+  "evaluation": {
+    "code": "/home/liuzhirui/benchmark/videophy/VIDEOPHY2",
+    "checkpoint": "/home/liuzhirui/benchmark/videophy/videophy_2_auto",
+    "num_frames": 32,
+    "seed": 20261009,
+    "tasks": [
+      "sa",
+      "pc"
+    ],
+    "generation": {
+      "do_sample": false,
+      "top_k": 1,
+      "temperature": 0.001,
+      "max_length": 256
+    },
+    "joint_threshold": 4,
+    "average_definition": "mean of (SA + PC) / 2; custom summary, not official Joint Score",
+    "missing_policy": "no final comparison unless every selected case has both valid SA and PC scores"
+  },
+  "model": {
+    "name": "R20IT11-cooperative-physical-generation-v2",
+    "base_checkpoint": "/home/liuzhirui/model/Wan2.2/Wan2.2-TI2V-5B",
+    "source": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i11/snapshots/fresh400_1600_joint_blk96_20261128T024927Z/experiments/physical_content_r20i11",
+    "task": "t2v"
+  },
+  "source_protocol": "historical fixed40/60",
+  "noise_policy": "existing persisted per-case FP32 noise",
+  "conditioning": "complete original reasoning; online frozen Qwen; independent physical processing before the same native block",
+  "reasoning_encoding_context": "reasoning only; no target or donor request features",
+  "swap_scope": null,
+  "generation_prompt_variant": "original",
+  "scoring_prompt_field": "caption",
+  "phys_law_enabled": false,
+  "qwen_weight_updates": false,
+  "physical_source_encoding_enabled": true
+}

@@ -1,0 +1,62 @@
+{
+  "checkpoint": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i5_2/runs/r20it5_2_threeway400/step0400.pt",
+  "step": 400,
+  "case": "VP010",
+  "seed": 42,
+  "guidance": {
+    "kind": "three_arm_separate_physical_cfg",
+    "scale": 5.0,
+    "physical_scale": 5.0,
+    "formula": "v = vn + 5*(v0-vn) + 5*(vC-v0)",
+    "negative": "null native text; physical blocks disabled",
+    "text_only": "own native text; physical blocks disabled",
+    "positive": "own native text and physical evidence",
+    "task": "t2v",
+    "separate_physical_guidance": true
+  },
+  "suite": "videophy40",
+  "task": "t2v",
+  "revision": "R20-it5.2-threeway-20261120",
+  "caption": "A person mops up a puddle of water on a concrete floor, the water disappearing as the mop passes.",
+  "sampler": {
+    "num_frames": 81,
+    "width": 832,
+    "height": 480,
+    "steps": 50,
+    "sampler": "shifted_euler",
+    "shift": 5.0,
+    "cfg": 5.0,
+    "seed": 42,
+    "best_of_n": 1,
+    "clamp_first": false,
+    "physical_scale": 5.0,
+    "guidance": "three_arm_separate_physical_cfg"
+  },
+  "intervention": "coupled_cfg",
+  "canvas": null,
+  "positive_analysis": "1. Mop fibers contact water, absorbing it via capillary action and wicking into absorbent material.  \n2. Water adheres to mop fibers due to surface tension, transferring from floor to mop.  \n3. Mop’s movement drags water away, leaving dry concrete surface behind.  \n4. Absorbed water remains within mop fibers until expelled or evaporated.",
+  "physical_analysis": "1. Mop fibers contact water, absorbing it via capillary action and wicking into absorbent material.  \n2. Water adheres to mop fibers due to surface tension, transferring from floor to mop.  \n3. Mop’s movement drags water away, leaving dry concrete surface behind.  \n4. Absorbed water remains within mop fibers until expelled or evaporated.",
+  "negative_analysis": "",
+  "guidance_statistics": [
+    {
+      "sigma": 1.0,
+      "physical_delta_over_text_guided_rms": 0.06457461416721344,
+      "actual_scaled_physical_ratio": 0.322873055934906,
+      "old_cfg5_physical_ratio_at_same_state": 0.322873055934906
+    },
+    {
+      "sigma": 0.8441558480262756,
+      "physical_delta_over_text_guided_rms": 0.01441645622253418,
+      "actual_scaled_physical_ratio": 0.0720822811126709,
+      "old_cfg5_physical_ratio_at_same_state": 0.0720822811126709
+    },
+    {
+      "sigma": 0.09259258210659027,
+      "physical_delta_over_text_guided_rms": 0.023197218775749207,
+      "actual_scaled_physical_ratio": 0.11598609387874603,
+      "old_cfg5_physical_ratio_at_same_state": 0.11598609387874603
+    }
+  ],
+  "scope": "request only; no image",
+  "seconds": 235.30476004304364
+}

@@ -1,0 +1,43 @@
+{
+  "updated_utc": "2026-11-27T08:41:29.095486+00:00",
+  "submitted_experiment_id": 72304,
+  "immutable_source": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i9_2/snapshots/fresh400_1600_blk96_20261127T082058Z",
+  "submitted_design_verified_from_frozen_source": true,
+  "current_mechanism": {
+    "physical_reader": "independent corresponding-depth Wan Q/K/V/O, all trainable",
+    "native_association": "physical Q and V increments at1/8/15/22/29; corresponding native K/O used with native visual LoRA",
+    "physical_execution": "independent same-depth physical FFN at0/7/14/21/28",
+    "full_independent_Wan_Transformer_copied": false
+  },
+  "historical_control": {
+    "model": "evaluated IT9 A step0400, Q-only next-layer association",
+    "scores_path": "experiments/physical_content_r20i9/runs/fresh400_A_1600_blk96_20261126T112333Z/evaluation/controls/physical_association_off/scores.json",
+    "normal": {
+      "count": 16,
+      "SA": 3.0,
+      "PC": 4.0,
+      "Joint": 4
+    },
+    "association_off": {
+      "count": 16,
+      "SA": 3.0,
+      "PC": 4.0,
+      "Joint": 3
+    },
+    "same_checkpoint": true,
+    "same_revision": true,
+    "PC_equal_cases": 16,
+    "new_QV_gain_proven": false
+  },
+  "reason_for_next_layer": "Physical read is produced after current native self-attention; next existing attention carries physical content across video positions without another full-video attention pass. Model depth is not chronological video time.",
+  "effective_capacity_change": "Additional V changes propagated content as well as Q selection; this does not establish correct causal content use.",
+  "material_risks": [
+    "Q can change correspondence incorrectly",
+    "V can damage appearance/identity despite native K/O",
+    "Repeated R read does not prevent common semantic shortcuts",
+    "Whole-video process evidence is joint conditioning, not real-world interventional identification"
+  ],
+  "interpretation": "Old Q-only path has16/16 unchanged PC in A; it has no measured PC gain there. Current QV is a new unproven mechanism, not evidence of stronger PC.",
+  "scheduled_control_limit": "physical_value_off isolates extra V only; whole-association-off exists in code but is not among the frozen eight declared controls. No frozen source/config or job was changed.",
+  "goal_achieved": false
+}

@@ -1,0 +1,17 @@
+===== round63_full60_binding_and_first_controls_prompt.zh.txt =====
+新的真实证据，继续同一IT10候选，不改现有任务，不额外开矩阵：
+1. A/B正常60的81帧顺序图全看完，另匹配native40，合计160视频；selected原图/较大图，不是全分辨率认证。其后读取完整60分：A加law SA3.083333/PC3.666667/J13，B无law3.033333/3.700000/J14。40复用分逐条一致：A3.1/3.675/J9，B3.1/3.75/J10，native3.05/3.85/J7。两版仍未达标。
+2. VP050 A/B均3/3，然而B工具还高举石堆先爆散，A有挥下才爆散但接触不清。正确R与A law均已经明确contact before scattering，不得说缺少因果文字。分同不等视频同。
+3. A VP057严重角色错位：要求球撞灯柱后反弹，实际人跃起并横向飞出，球近地。B则球在灯柱附近向远处飞，缺明确反弹。不能归为仅物理文字弱；物理作用落错对象是主要实际问题之一。
+4. 新发现输入问题，修订候选已单独写好但不改变当前A/B：53扩写要求地球仪背面红白图案，实际两版地图变红白大色面；55扩写要求gum破后许多漂浮小泡，实际两版更像soap bubble，而R正确说胶膜收缩；56扩写遗漏moving target，R保留，实际两版主要固定靶持弓。候选修订的文字问题先于这些视频/分数查看，不能把所有错误都推为分支。修订也不能代替架构增益；未来须同一修订caption匹配baseline/normal/controls。
+5. 现有B off前3条已完成81帧同权重配对画面查看（没有16完整分、不做整体结论）：VP002 normal/off都弯曲，程度/节奏有小差别；VP004 normal裂口更开，off也有裂纹且两者都从深色变浅/半透明，去物理并没修复材质变色；VP005 normal43-46两位置球交叉淡出，off相近阶段是更短促的模糊换位，仍不完美。不能继续笼统断言FFN全坏或关分支一切就好。
+
+GPT新增一个针对角色错位的具体语义融合候选，供你批判：当前SemanticPhysicalReading用post-caption视频h作Q，再从contextual64得到query_addition。原生caption cross-attn实际已有每个视频位置的caption更新c_i，当前仅与h残差混在一起。我们可以把这份已计算好的c_i显式交给物理读取器作查询依据（不是第二个reader，不向视频新增一份caption值，不改原caption logits）：
+ q_phys = Q_l(norm(h)) + W_cap_l(c_i) + current_contextual_query_addition_i
+然后仍只读完整R的K/V、R-guided law增强后的内容。W_cap_l全宽3072->3072、五层独立，可复制同层native Q初始化，不宣称它天生懂角色；E执行入口为零保证初始生成等于原生。c_i已经是native O输出的视频宽度，不能拿Qwen4096直接混3072。这样角色依据来自当前视频位置已经实际读取的原caption内容，不是单一全局MQ向量；video/caption只影响“在哪/读什么”，执行V仍只来自R。完整R理解/增强是全表述，词位置仅匹配存储地址，不是“逐词物理”。
+同时候选native caption Q/O LoRA可让原caption实体/动作读取与物理响应共同适配，原caption K/V不作为新的物理值；初始LoRA增量0，joint-null沿用。有无额外W_cap可能与已有posttext h/Q/O LoRA冗余，你要明确取舍，别全堆。
+
+注意实际关联模块不是直接往所有Q加同一常数：其query_increment = Q_phi((norm(state+read)-norm(state))*(1+scale)); native Qnorm用FP32差分后保留native BF16参考。它已经随当前h变化，不能用“公共read=>完全相同Q bias”当精确根因。源read可能公共仍是待验证，但不能胡写等式。
+
+请你：A. 判断复用c_i和caption Q/O各自有没有实质作用，是否该只用一个，或给你更合理的具体替代；围绕物理作用对象/动作/结果正确绑定，不叫对象slot、不加框/轨迹/教师/硬mask。B. 如何保留normal中确有的裂口收益、解决运动双影与A57对象错位，结合已有三格和source_mean/swap而非一刀切删FFN或强开K。C. 收敛一个可执行候选，明说实际还缺什么，不能仅“加强R理解”结束，也不能再要求10个额外矩阵。D. 修正你round62的措辞：K决定匹配地址，V才是被取回内容，不能说“只改Q所以被查询内容不能变，必须开K”；新的caption文本真变了必须真实T5编码，不能声称无需新cache就信息已删。
+此轮不提交IT10，现有16还在实际生成。

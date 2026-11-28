@@ -1,0 +1,45 @@
+同 CKPT 的 R20IT2 PWCA-OFF 消融（40 / 60 / 16）
+
+一、目的
+  在不重新训练、不改动任何其他参数的前提下，只关闭 R20IT2 新增的 PWCA
+  路径，和同一 step0400 checkpoint 的正常推理做配对比较。
+
+二、干预
+  PWCA 的 read_word 只通过以下两处进入物理 self-attention 的 Q/K：
+      physical_blocks.*.word_query_update(read_word)
+      physical_blocks.*.word_key_update(read_word)
+  （physical_content/grounded_physics.py:173-174）
+  推理时在加载 checkpoint 后，将这两个线性层的 weight 全部置零，并断言
+  置零后非零元素数为 0。C 分支、原生 Wan、视频 LoRA、物理块其他参数均不变。
+  每个权重置零前的非零元素数与 absmax 记录在输出根的 pwca_off.json。
+
+三、输出
+  inference_outputs/r20it2_dual_branch400/step0400_seed42_pwca_off/
+    videophy40/                  固定40例生成与评分
+    videophy60/                  补充20例生成与评分
+    full60/videophy60/           40+20合并的60例评分
+    paired16/videophy40/         固定16例生成与评分
+    main_scores.json             40/60主报告
+    pwca_off_summary.json        正常 vs PWCA-off 的40/60/16配对统计
+    pwca_off.json                置零目标与置零前统计
+    visual_review/review.json    60例接触表，reviewed=false
+    cross_benchmark_gate.json    eligible=false
+  原始正常结果仍保留在 step0400_seed42/，不会被覆盖。
+
+四、提交
+  YAML:
+    submissions/r20it2_pwca_off_eval_ada48g.yaml
+  入口:
+    run_pwca_off.py --config configs/r20it2.yaml
+  资源池: ada-48g（入口拒绝 H100、非 48GB 卡）
+  Determined experiment: 70743
+
+五、解释
+  pwca_off_summary.json 中：
+    delta_normal_minus_pwca_off = 正常(PWCA-on) − PWCA-off。
+    正值表示 PWCA-on 得分更高；负值表示 PWCA-off 更高。
+    paired16 是正常40 与 PWCA-off40 各自的固定16 子集，优先用于配对；
+    paired16_separate 是单独重跑16例的一致性检查。
+    sign_test_p 为双侧精确符号检验，仅描述性，未做多重比较校正。
+  只有 PWCA-on 在 PC/Joint 上稳定优于 PWCA-off 且 SA 不下降，才支持
+  “新增 PWCA 有独立收益”。单看相对原生或相对 FT 的整体分数不能替代该消融。

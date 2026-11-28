@@ -1,0 +1,55 @@
+{
+  "name": "48h-R20IT9.2-2400-bs4-200plus400-original-40-60-eight16",
+  "description": "Complete reasoning and law condition each same-layer Wan hidden update. Physical content reads the current input patches and their observed history. Four discarded full-size updates precede fresh training on all 2400 existing clips. Original-caption40 requires PC>=3.9, SA>=3.25, Joint>=13 and video review. Generation and scoring use only original captions for 40/60 and eight paired16 controls. Estimated 48 hours after allocation of one RTX6000 Blackwell with at least 90 GiB.",
+  "workspace": "ALL-IN-ONE",
+  "project": "wan-animate",
+  "max_restarts": 0,
+  "resources": {
+    "resource_pool": "blk-96g",
+    "slots_per_trial": 1,
+    "is_single_node": true,
+    "shm_size": 34359738368
+  },
+  "bind_mounts": [
+    {
+      "host_path": "/mount/HOME/liuzhirui",
+      "container_path": "/home/liuzhirui"
+    },
+    {
+      "host_path": "/mount/NAS1/public",
+      "container_path": "/run/determined/NAS1/public"
+    }
+  ],
+  "environment": {
+    "image": "10.130.130.5:8192/lab-dev:latest",
+    "environment_variables": [
+      "OMP_NUM_THREADS=4",
+      "PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True",
+      "HF_HUB_OFFLINE=1",
+      "TRANSFORMERS_OFFLINE=1",
+      "HF_DATASETS_OFFLINE=1",
+      "PYTHONUNBUFFERED=1",
+      "WAN_CODE=/home/liuzhirui/model/Wan2.2",
+      "WAN_CKPT=/home/liuzhirui/model/Wan2.2/Wan2.2-TI2V-5B",
+      "QWEN_CKPT=/home/liuzhirui/model/Qwen3-VL/Qwen3-VL-8B-Instruct",
+      "GPU_POLICY=rtx6000"
+    ]
+  },
+  "checkpoint_storage": {
+    "type": "shared_fs",
+    "host_path": "/mount/HOME/liuzhirui",
+    "storage_path": "Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i9_2/submissions/fresh600_2400_blk96_20261127T093951Z/determined",
+    "save_experiment_best": 0,
+    "save_trial_best": 0,
+    "save_trial_latest": 0
+  },
+  "searcher": {
+    "name": "single",
+    "metric": "completed",
+    "max_length": {
+      "epochs": 1
+    },
+    "smaller_is_better": false
+  },
+  "entrypoint": "bash /home/liuzhirui/Project/physGen/code/v5.2.2-native/tools/runtime_python.sh /home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i9_2/snapshots/fresh600_2400_blk96_20261127T093951Z/experiments/physical_content_r20i9_2/run_candidate.py --config /home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i9_2/snapshots/fresh600_2400_blk96_20261127T093951Z/experiments/physical_content_r20i9_2/configs/run.json"
+}

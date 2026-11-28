@@ -1,0 +1,63 @@
+{
+  "checkpoint": "/home/liuzhirui/Project/physGen/code/v5.2.2-native/experiments/physical_content_r20i5_2/runs/r20it5_2_threeway400/step0400.pt",
+  "step": 400,
+  "case": "VP024",
+  "seed": 42,
+  "guidance": {
+    "kind": "three_arm_separate_physical_cfg",
+    "scale": 5.0,
+    "physical_scale": 1.0,
+    "formula": "v = vn + 5*(v0-vn) + 1*(vC-v0)",
+    "negative": "null native text; physical blocks disabled",
+    "text_only": "own native text; physical blocks disabled",
+    "positive": "own native text and physical evidence",
+    "task": "t2v",
+    "separate_physical_guidance": true
+  },
+  "suite": "videophy40",
+  "task": "t2v",
+  "revision": "R20-it5.2-threeway-20261120",
+  "caption": "A speeding car crashes into a brick wall, crumpling the front end and stopping abruptly.",
+  "sampler": {
+    "num_frames": 81,
+    "width": 832,
+    "height": 480,
+    "steps": 50,
+    "sampler": "shifted_euler",
+    "shift": 5.0,
+    "cfg": 5.0,
+    "seed": 42,
+    "best_of_n": 1,
+    "clamp_first": false,
+    "physical_scale": 1.0,
+    "guidance": "three_arm_separate_physical_cfg"
+  },
+  "intervention": "reasoning_swapped",
+  "donor": "VP025",
+  "canvas": null,
+  "positive_analysis": "1. Car’s kinetic energy transfers to wall upon impact, deforming metal due to material yield strength.  \n2. Crumpling absorbs energy, slowing car via force over distance, preserving momentum conservation.  \n3. Wall’s rigidity resists deformation, transferring force to car’s front end, causing structural collapse.  \n4. Friction between tires and road persists during deceleration, anchoring car’s motion until stop.",
+  "physical_analysis": "1. Orange plastic egg must be placed atop slide’s incline to initiate upward roll via manual or mechanical push.  \n2. Slide’s smooth plastic surface enables continuous rolling without significant friction or slippage during ascent.  \n3. Gravity pulls egg downward as it reaches slide’s peak, causing descent along incline due to mass and slope.  \n4. Egg’s rounded shape ensures consistent rolling motion, maintaining contact with slide’s surface throughout descent.",
+  "negative_analysis": "",
+  "guidance_statistics": [
+    {
+      "sigma": 1.0,
+      "physical_delta_over_text_guided_rms": 0.05411682277917862,
+      "actual_scaled_physical_ratio": 0.05411682277917862,
+      "old_cfg5_physical_ratio_at_same_state": 0.2705841064453125
+    },
+    {
+      "sigma": 0.8441558480262756,
+      "physical_delta_over_text_guided_rms": 0.01957564614713192,
+      "actual_scaled_physical_ratio": 0.01957564614713192,
+      "old_cfg5_physical_ratio_at_same_state": 0.09787823259830475
+    },
+    {
+      "sigma": 0.09259258210659027,
+      "physical_delta_over_text_guided_rms": 0.021615223959088326,
+      "actual_scaled_physical_ratio": 0.021615223959088326,
+      "old_cfg5_physical_ratio_at_same_state": 0.10807611793279648
+    }
+  ],
+  "scope": "request only; no image",
+  "seconds": 235.27299771504477
+}

@@ -1,0 +1,1112 @@
+Source: https://arxiv.org/html/2610.02197
+
+HiPhy: Hierarchical Alignment for Physically-Plausible Multi-Principle Video Generation
+Skip to main content
+Report GitHub Issue
+×
+Title:
+Content selection saved. Describe the issue below:
+Description:
+Submit without GitHub
+Submit in GitHub
+Why HTML?
+Report Issue
+Back to Abstract
+Download PDF
+Contents
+Reading mode
+Colour theme
+Abstract
+1 Introduction
+2 Related Work
+3 Background
+4 Method
+4.1 Multi-Principle Dataset Curation
+4.2 HiPhy: Hierarchical Physical Alignment
+5 Experiments
+5.1 Experimental Setup
+5.2 Qualitative Comparisons
+5.3 Quantitative Experiments
+5.4 Human Evaluation.
+5.5 Computational Efficiency.
+6 Ablation
+6.1 Reward Composition
+6.2 Generalization across video backbones.
+6.3 Performance vs. principle count.
+7 Limitations and Broader Impacts
+8 Conclusion
+9 Acknowledgments
+References
+Table of Contents
+A Multi-Process Dataset Curation
+Physical Process Extraction.
+Combinatorial Sampling and Plausibility Filtering.
+Prompt Generation and Stage Annotation.
+B Hierarchical alignment algorithm
+C More Qualitative
+D Extracted Stage validation
+E Hierarchical vs. flat rewards.
+F Ablation on individual alignment, completeness, and ordering
+G Ablation on Normalization vs. scaling
+H User Study
+I Error Bars for the quantitative comparisons
+J Stage Generation Prompt
+K Video Prompts
+License: arXiv.org perpetual non-exclusive license
+arXiv:2610.02197v1 [cs.CV] 01 Oct 2026
+HiPhy: Hierarchical Alignment for Physically-Plausible Multi-Principle Video Generation
+Tahira Kazimi
+Shubhankar Borse
+Munawar Hayat
+Fatih Porikli
+Pinar Yanardag
+Affiliation: Virginia Tech
+Affiliation: Qualcomm AI ResearchProject Page:
+https://hiphy-video.github.io
+Abstract
+Video generation models have achieved remarkable visual fidelity and have strong potential to become general-purpose world simulators. Despite this progress, they still fail to generate videos which adhere to laws of physics. The problem becomes even more apparent in realistic settings where multiple physical principles must work together within the same video; for example, ‘a balloon floating upward while steam rises from a pot’ requires buoyancy and fluid dynamics to unfold coherently and simultaneously. Yet existing methods largely ignore multi-principle interactions, focusing on a single principle per video. We propose HiPhy (Hierarchical Physical Alignment), a reinforcement learning framework that grounds video generation in physical laws through a dual-level objective: locally enforcing the temporal dynamics of individual physical principles, and globally ensuring the physical and semantic coherence of the entire scene. To support multi-principle generation, we construct a 50K-prompt dataset and introduce a prompt benchmark MultiPhyBench, spanning a diverse range of co-occurring physical events. Our experiments show that HiPhy significantly outperforms prior methods and baselines, improving physical commonsense and semantic alignment significantly across various benchmarks, with the largest gains on scenes involving multiple concurrent physical principles where competing methods degrade most sharply.
+Figure 1: HiPhy enables generation of physically plausible videos for scenes with multiple concurrent physical principles. Wan (left) collapses on multi-principle prompts, failing to generate coherent motion or dropping a physical principle entirely, such as missing boiling or steam motions. Instead of collapsing physical plausibility into a single score, HiPhy (right) aligns generation with a hierarchical reward that tracks the temporal sub-stages of each principle as an independent learning stream, jointly recovering all concurrent processes with correct temporal progression.
+1 Introduction
+Figure 2: HiPhy explicitly decomposes complex physical events (e.g., an apple falling into water) into temporally ordered sub-stages. This allows us to recursively score the chronological progression, completeness, and alignment of the underlying physics.
+Video diffusion models [23, 35] have made remarkable progress in producing high-resolution, temporally coherent videos [38, 49]. This rapid progress has made video generation models promising candidates for general-purpose world simulators that are capable of synthesizing diverse physical scenarios on demand for embodied AI, robotics simulation, scientific visualization, and counterfactual reasoning [17, 22, 19, 1].
+Despite their visual fidelity, current video generators routinely produce clips that violate elementary physical laws, such as momentum, fluid dynamics, and material properties [22, 17]. We argue this reflects a deeper representational gap: because models are trained merely to maximize frame likelihood given text [13, 12], they reproduce plausible patterns from their vast training data without reasoning about the underlying mechanisms [30, 8]. Consider a prompt “an apple falls into water,” which entails two co-occurring physical principles: rigid-body and fluid dynamics (see Fig. 2). We find this representational gap manifests in two consistent failure modes on such compound prompts: (1) Principle Omission, where models ignore secondary physics, for instance, the apple drops realistically but the water remains undisturbed; and (2) Temporal Shortcutting, where unfolding dynamics are collapsed into a single visual snapshot, such as rendering the splash as a static spraying effect instead of progressing through impact →\rightarrow crown formation. Importantly, these failures do not reflect a deficit in visual capability; given sufficiently detailed text, modern video models generate individual physical principles with striking fidelity. The core challenge is finding a systematic mechanism to elicit this latent knowledge along two dimensions: the presence of each principle and its temporal structure. This motivates HiPhy’s dual-level design: per-principle supervision targets Principle Omission, while fine-grained sub-stage reward design addresses Temporal Shortcutting.
+Existing efforts to inject physical knowledge into video models largely rely on 3D engines [27, 29, 6], fine-tuning [5, 41, 11, 40], or inference-time guidance [48, 14, 45, 25, 33, 16]. While 3D engines can simulate concurrent dynamics, they are computationally heavy and constrained to rigid domains. Conversely, learning-based and guidance methods offer flexibility but typically supervise only a single physical principle per video. Consequently, they lack mechanisms to ensure compound events are jointly satisfied. Empirically, we observe these latter methods degrade sharply as concurrent processes increase, often dropping one principle entirely.
+In this paper, we propose HiPhy (Hierarchical Physical Alignment), a reinforcement learning framework that closes the previously mentioned gap by formulating compound physical events as a hierarchical alignment problem. By optimizing each physical principle locally, HiPhy enables physically grounded video generation in concurrent, multi-principle scenes. Our key insight is that physical plausibility is fundamentally both a temporal and a compositional property. While modern video generators struggle to reason about the temporal progression of physical events, leading to Principle Omission and Temporal Shortcutting, we model multi-principle scenes as compositions of independent, temporally structured physical principles. Consequently, we introduce a novel training objective that explicitly enforces stage-level supervision across each concurrent physical principle. HiPhy mirrors this insight through a hierarchical alignment framework. At the foundational level, we explicitly optimize for the chronological progression of each physical event by breaking it into smaller stages. At the same time, we align these stages with global video coherence and semantic alignment objectives, ensuring that multi-principle interactions compose naturally while maintaining semantic and visual coherence. Crucially, when a prompt contains multiple concurrent physical events, HiPhy treats each as an independent learning stream, preventing high-variance signals from washing out the gradient. Our contributions are summarized as follows:
+•
+We introduce HiPhy, a reinforcement-learning framework that hierarchically grounds video generation in physical principles. Unlike prior methods that target a single physical principle per video, HiPhy is the first framework that jointly handles multiple concurrent events.
+•
+HiPhy is a plug-and-play post-training framework that integrates with any text-to-video model without architectural modification both open-source (Wan2.1) and black-box (VEO3) backbones.
+•
+HiPhy improves physical commonsense by up to 44% and semantic alignment by up to 80% over prior physics-aware baselines.
+•
+We curate a 50K-prompt training set and a 1K-prompt benchmark spanning multiple concurrent physical principles, each annotated with per-principle sub-process decompositions. We will share our data, code, and checkpoints publicly.
+2 Related Work
+Physically Plausible Video Generation
+One line of work fine-tunes video backbones on large physically annotated datasets [5, 41, 11, 40]. Because such models lack explicit physical knowledge, generation quality remains tightly coupled to training-set coverage and rarely transfers to the diversity of real-world scenarios [30, 17]. A second line injects physical knowledge through 3D engines such as Blender or Unreal, depth or edge predictors, or auxiliary 3D objectives [27, 29, 21], and graphics rendering pipelines [2]. These methods are precise but constrained to fixed physical categories and incur heavy computational cost, particularly for phenomena such as fluids or steam [6]. Additionally, some works introduce auxiliary signals at inference time, including coarse intermediate representations [48, 14], off-the-shelf verifiers and judges [45, 25], and test-time optimization [33, 16]. Verifier-based methods either require large memory budgets or incur long inference times, and test-time optimization typically refines trajectories without addressing implausible initial plans. While prior work holistically supervises a single physical principle per video, HiPhy is the first framework to enforce temporal progression in multi-principle scenes via a hierarchical stage-level objective.
+RL-based Video Generation
+Prior work adapts preference learning to video along several axes. VideoDPO [26] extends DPO to text-to-video diffusion with an omni-preference objective balancing visual quality and text relevance. Flow-DPO [24] aligns flow-matching video generators using a multi-dimensional reward, improving motion smoothness and prompt adherence over SFT and alternative RLHF variants. More fine-grained supervision has also been explored via DenseDPO [44], which targets temporal locality by densifying video preferences across time. Complementary directions include GRPO variants tailored to video control, such as DanceGRPO [46] for learning temporally coherent policies. Additionally, methods such as [42, 7] provide global supervision over state properties. Unlike these methods, HiPhy is the first to handle multi-principle physical scenes by integrating a hierarchical objective that targets per-principle optimization in its training.
+3 Background
+Group Relative Policy Optimization
+GRPO [32] is a reinforcement learning framework that computes advantages through group-based normalization of sampled outputs’ rewards, eliminating the need for a separate critic network. Given a query qq, the method samples GG responses o1,…,oGo_{1},\ldots,o_{G} from the old policy πθold\pi_{\theta_{\text{old}}} and updates the current policy πθ\pi_{\theta} to maximize 𝒥GRPO​(θ)\mathcal{J}_{\text{GRPO}}(\theta) given as:
+𝔼q,{oi}[1G∑i=1Gmin(πθ​(oi|q)πθold​(oi|q)Ai,clip(πθ​(oi|q)πθold​(oi|q),−ϵ,+ϵ)Ai)−β𝔻KL(πθ∥πref)]\mathbb{E}_{q,\{o_{i}\}}\Bigg[\frac{1}{G}\sum_{i=1}^{G}\min\left(\frac{\pi_{\theta}(o_{i}|q)}{\pi_{\theta_{\text{old}}}(o_{i}|q)}A_{i},\right.\\
+\left.\text{clip}\left(\frac{\pi_{\theta}(o_{i}|q)}{\pi_{\theta_{\text{old}}}(o_{i}|q)},1\!-\!\epsilon,1\!+\!\epsilon\right)A_{i}\right)-\beta\,\mathbb{D}_{\text{KL}}(\pi_{\theta}\,\|\,\pi_{\text{ref}})\Bigg]
+(1)
+Advantages AiA_{i} are computed by normalizing rewards rir_{i} within the group:
+Ai=ri−mean(r1:G)std(r1:G).A_{i}=\frac{r_{i}-\operatorname{mean}(r_{1:G})}{\operatorname{std}(r_{1:G})}.
+(2)
+The standard GRPO objective (Eq. 1) maximizes the expected reward, with advantage normalization that upweights samples with higher-than-average reward within the group. While effective for single-reward optimization, this formulation collapses distinct reward combinations into identical advantages in multi-reward optimization [28].
+4 Method
+Given a user prompt qq describing nn concurrent physical principles and a frozen text-to-video model 𝒢\mathcal{G}, HiPhy learns a policy πθ\pi_{\theta} such that the video v=𝒢⁡(p)v=\mathcal{G}(p) generated from p∼πθ(⋅∣q)p\sim\pi_{\theta}(\cdot\mid q) depicts all nn principles with the correct temporal progression of their sub-stages. Two insights shape this design: (i) Modern video models already possess strong visual priors over individual physical phenomena but lack explicit temporal structure for how a physical event should unfold; surfacing this structure at the prompt level is therefore more sample-efficient than retraining the backbone, (ii) Generating complex physical scenes demands compositional reasoning; a video may generate one physical principle faithfully yet fail to compose multiple principles together. We train a reasoning policy πθ\pi_{\theta} via GRPO [32] using a hierarchical compositional objective. By explicitly isolating each concurrent physical principle and enforcing the temporal progression of its individual sub-stages, our policy guarantees the structural integrity of compound scenes.
+4.1 Multi-Principle Dataset Curation
+We construct a 50K-prompt training dataset and introduce MultiPhyBench, a 1000-prompt evaluation suite in which each prompt describes up to three simultaneous physical events. To generate these, we extract single-principle processes and their domains from VideoPhy2 [4] and WISA-80k [39], sample combinations of 1–3 events, and use an LLM [47] to filter out implausible co-occurrences. For each valid combination, we generate a unified video prompt and a chronologically ordered hierarchical tree for each constituent principle (Fig.2). These hierarchical annotations serve as pseudo-labels for our local reward (Sec. 4.2). Full curation details are provided in the SM A.
+4.2 HiPhy: Hierarchical Physical Alignment
+Figure 3: Overview of the HiPhy framework. We introduce a hierarchical optimization framework aimed to elicit physically grounded video generation in scenes with multiple physical principles.
+We introduce HiPhy, a hierarchical physical alignment framework that scores the temporal progression of each physical principle in a fine-grained fashion (see Fig. 3 for an overview).
+Consider an input prompt pp describing nn physical principles {p(i)}i=1n\{p^{(i)}\}_{i=1}^{n}. During data curation, each physical principle p(i)p^{(i)} is paired with an ordered tree 𝒯∗(i)\mathcal{T}^{*(i)} of depth D(i)D^{(i)} in which each node represents a stage within that physical principle. For “an apple falls into water and submerges,” the outer level nodes are falling →\rightarrow splash on contact →\rightarrow submerging. The stage splash on contact then further expands into impact →\rightarrow crown formation (Fig.2). Nodes in each level are temporally ordered, meaning that the completion of one node depends on the completion of the nodes before it. During training, we generate a video, v^\hat{v}, using a backbone video diffusion model, 𝒢\mathcal{G} noted as v^=𝒢⁡(p)\hat{v}=\mathcal{G}(p). To evaluate how well the generated video, v^\hat{v}, depicts each physical principle {p(i)}i=1n\{p^{(i)}\}_{i=1}^{n}, we extract a similar hierarchical structure as 𝒯∗(i)\mathcal{T}^{*(i)} from v^\hat{v} for each physical principle p(i)p^{(i)}. This procedure is done in the same way as detailed in SM Sec.A. Formally, given a VLM extractor, ℛ\mathcal{R}, we derive an observed tree, 𝒯^(i)=ℛ⁡(v^,p(i))\hat{\mathcal{T}}^{(i)}=\mathcal{R}(\hat{v},p^{(i)}), that decomposes the observed stages in the generated video into a hierarchically ordered tree.
+To measure how plausibly each physical principle, {p(i)}i=1n\{p^{(i)}\}_{i=1}^{n}, is depicted in the generated video, v^\hat{v}, we align the reference hierarchically ordered tree 𝒯∗(i)\mathcal{T}^{*(i)} with the observed tree 𝒯^(i)\hat{\mathcal{T}}^{(i)}. We align the two trees by calculating a one-to-one mapping π\pi using the Hungarian assignment [20], applied level by level. For each level LjL_{j} in 𝒯∗(i)\mathcal{T}^{*(i)}, we build a similarity matrix 𝐂𝐣\mathbf{C_{j}}, where an element ck​mc_{km} in 𝐂𝐣\mathbf{C_{j}} measures how similar is node kk in 𝒯∗(i)\mathcal{T}^{*(i)} to node mm in 𝒯^(i)\hat{\mathcal{T}}^{(i)}. Each entry in 𝐂𝐣\mathbf{C_{j}} blends a sentence encoder ϕ\phi with the VLM judge 𝒥stage\mathcal{J}_{\text{stage}} (for computational efficiency, during training, 𝒥stage\mathcal{J}_{\text{stage}} is the same as ℛ\mathcal{R}).
+𝐂k​m=α⋅cos⁡(ϕ⁡(sk∗),ϕ⁡(s^m))+(1−α)⋅𝒥stage​(sk∗,s^m),\mathbf{C}_{km}=\alpha\cdot\cos~\!\bigl(\phi(s^{*}_{k}),\phi(\hat{s}_{m})\bigr)+(1-\alpha)\cdot\mathcal{J}_{\text{stage}}~\!\bigl(s^{*}_{k},\hat{s}_{m}\bigr),
+(3)
+where the cosine term handles paraphrase and the VLM judge catches cases where wording is similar but the underlying event differs. If node aa in 𝒯∗(i)\mathcal{T}^{*(i)} has sub-stages in level Lj+1L_{j+1}, we recursively build 𝐂𝐣+𝟏\mathbf{C_{j+1}} for the nodes in Lj+1L_{j+1} and calculate our mapping π\pi for each level LjL_{j} from its associated 𝐂𝐣\mathbf{C_{j}}. Please refer to SM 1 for full pseudocode.
+Using the mapping π\pi and the similarity matrices, we evaluate how well the video depicts the physical principle along three dimensions: Alignment ralign(i)r_{\text{align}}^{(i)}, completeness rcomp(i)r_{\text{comp}}^{(i)}, and ordering score rorder(i)r_{\text{order}}^{(i)}.
+First, let t(i)t^{(i)} denote the total number of leaf nodes (the most granular sub-stages) in the reference tree, and let tmatched(i)t^{(i)}_{\text{matched}} be the subset of successfully matched leaves. A leaf is in tmatched(i)t^{(i)}_{\text{matched}} if its similarity score and all of its parent nodes in the similarity matrix 𝐂\mathbf{C} are above a threshold τ\tau. This logical dependency ensures that if a high-level stage fails to generate (e.g., missing the splash), all of its dependent sub-stages (e.g., crown formation) are strictly treated as missing. Alignment calculates the average similarity of the successfully matched leaves to assess how well the observed stages in v^\hat{v} match the expected reference stages in 𝒯∗(i)\mathcal{T}^{*(i)}, while completeness calculates the fraction of expected leaves that passed the threshold to assess how much of the physical process was captured:
+ralign(i)=1t(i)∑k∈tmatched(i)𝐂k,π⁡(k),rcomp(i)=1t(i)∑k∈tmatched(i)[𝐂k,π⁡(k)≥τ].r_{\text{align}}^{(i)}=\frac{1}{t^{(i)}}\!\!\sum_{k\in t^{(i)}_{\text{matched}}}\!\!\mathbf{C}_{k,\pi(k)},\quad r_{\text{comp}}^{(i)}=\frac{1}{t^{(i)}}\!\!\sum_{k\in t^{(i)}_{\text{matched}}}\!\!\mathbf{1}\!\left[\mathbf{C}_{k,\pi(k)}\geq\tau\right].
+(4)
+To ensure the generated sub-stages unfold in the correct chronological sequence, we compute an ordering score rorder(i)r_{\text{order}}^{(i)}.
+We evaluate this locally for each successfully matched parent node 𝐮∈𝒩(i)\mathbf{u}\in\mathcal{N}^{(i)}. Letting ℳ𝐮=(m1,…,m|ℳ𝐮|)\mathcal{M}_{\mathbf{u}}=(m_{1},\ldots,m_{|\mathcal{M}_{\mathbf{u}}|}) be its sequence of matched children ordered by their expected reference position, the local ordering score O𝐮(i)O_{\mathbf{u}}^{(i)} calculates the fraction of these children that appear in the correct relative temporal sequence (≻𝐮\succ_{\mathbf{u}}) within the generated video:
+O𝐮(i)=1|ℳ𝐮|−1∑k=2|ℳ𝐮|[π(mk)≻𝐮π(mk−1)],O_{\mathbf{u}}^{(i)}=\frac{1}{|\mathcal{M}_{\mathbf{u}}|-1}\sum_{k=2}^{|\mathcal{M}_{\mathbf{u}}|}\mathbf{1}\!\left[\pi(m_{k})\succ_{\mathbf{u}}\pi(m_{k-1})\right],
+where π(mk)≻𝐮π(mk−1)\pi(m_{k})\succ_{\mathbf{u}}\pi(m_{k-1}) indicates that the observed sibling matched to mkm_{k} appears later than the one matched to mk−1m_{k-1}, and O𝐮(i)=1O_{\mathbf{u}}^{(i)}=1 when |ℳ𝐮|≤1|\mathcal{M}_{\mathbf{u}}|\leq 1. The principle-level ordering score is then the geometric mean across all matched internal nodes, given by rorder(i)=(∏𝐮∈𝒩(i)O𝐮(i))1/|𝒩(i)|r_{\text{order}}^{(i)}=\bigl(\prod_{\mathbf{u}\in\mathcal{N}^{(i)}}O_{\mathbf{u}}^{(i)}\bigr)^{1/|\mathcal{N}^{(i)}|}. Finally, the hierarchical reward for the physical principle is the mean of these three sub-scores:
+Rhier(i)​(v^)=13​(rcomp(i)+ralign(i)+rorder(i)).R_{\text{hier}}^{(i)}(\hat{v})=\frac{1}{3}\bigl(r_{\text{comp}}^{(i)}+r_{\text{align}}^{(i)}+r_{\text{order}}^{(i)}\bigr).
+(5)
+Notably, if a physical principle lacks hierarchical depth (D(i)=1D^{(i)}=1), the recursion bottoms out after a single assignment at the root, naturally recovering a standard flat-stage reward formulation as a special case.
+Global Video Reward. The local reward captures fine-grained temporal progression within each process but does not guarantee that the video is semantically faithful to the prompt, visually coherent, or consistent with broader physical commonsense. We introduce a global reward term RglobalR_{\text{global}} with three complementary terms. First, HPSv2 [43] captures visual quality and aesthetic alignment, averaged over TT uniformly sampled frames to obtain RHPSR_{\text{HPS}}. Second, a physics VLM judge 𝒥\mathcal{J} (VideoPhy2 [4]) rates physical commonsense RPCR_{\text{PC}}, assessing whether the primary action follows real-world physical rules, and semantic alignment RSAR_{\text{SA}}, measuring whether events described in qq actually appear in v^\hat{v}. All three terms are linearly normalized to [0,1][0,1] and combined into a single scalar:
+Rglobal​(v^,q)=wh​R~HPS+wp​R~PC+ws​R~SA,R_{\text{global}}(\hat{v},q)=w_{h}\tilde{R}_{\text{HPS}}+w_{p}\tilde{R}_{\text{PC}}+w_{s}\tilde{R}_{\text{SA}},
+(6)
+Because all three terms characterize whole-video quality, we treat RglobalR_{\text{global}} as a single reward stream. Together, RPCR_{\text{PC}} guards against gross physical implausibility that local rewards may overlook, RSAR_{\text{SA}} anchors generation to prompt semantics, and RHPSR_{\text{HPS}} favors visually coherent outputs.
+Training
+For a prompt with nn principles, we sample GG rollouts {v^(j)}j=1G\{\hat{v}^{(j)}\}_{j=1}^{G}, yielding nn hierarchical rewards Rhier(i,j)R_{\text{hier}}^{(i,j)} and one global reward Rglobal(j)R_{\text{global}}^{(j)}. To prevent high-variance streams from dominating the GRPO [32] gradient, we independently normalize each stream within the group [28]:
+Ahier(i,j)=Rhier(i,j)−μiσi+ϵ,Aglobal(j)=Rglobal(j)−μgσg+ϵ,\displaystyle A_{\text{hier}}^{(i,j)}=\frac{R_{\text{hier}}^{(i,j)}-\mu_{i}}{\sigma_{i}+\epsilon},\quad A_{\text{global}}^{(j)}=\frac{R_{\text{global}}^{(j)}-\mu_{g}}{\sigma_{g}+\epsilon},
+(7)
+where μ\mu and σ\sigma denote the per-stream mean and standard deviation across the GG rollouts. Summing these unit-variance local streams directly would scale the overall variance by 𝒪⁡(n)\mathcal{O}(n), disproportionately skewing the gradient for prompts with more principles. To maintain consistent variance regardless of nn, we rescale the local sum by 1/n1/\sqrt{n}:
+Asum(j)=Aglobal(j)+1n​∑i=1nAhier(i,j).A_{\text{sum}}^{(j)}=A_{\text{global}}^{(j)}+\frac{1}{\sqrt{n}}\sum_{i=1}^{n}A_{\text{hier}}^{(i,j)}.
+(8)
+Finally, we apply batch-wise normalization A^(j)=(Asum(j)−μb)/(σb+ϵ)\hat{A}^{(j)}=(A_{\text{sum}}^{(j)}-\mu_{b})/(\sigma_{b}+\epsilon) to absorb residual scale variation from across-prompt heterogeneity [28]. This A^(j)\hat{A}^{(j)} serves as the final advantage in the clipped GRPO objective, utilizing a per-token KL penalty against a frozen reference policy.
+Figure 4: Qualitative results. HiPhy (top row) produces coherent motion and correct temporal progression on prompts spanning single- and multi-principle physical scenes, while Wan2.1 (bottom row) frequently drops a principle, breaks contact dynamics, or generates static scenes.
+5 Experiments
+We showcase the effectiveness of our method on state-of-the-art T2V models Wan2.1 [38], as well as black-box T2V model VEO3 [9]. We compare our method against finetuning methods [39, 50], inference optimization [16], prompt refinement methods [45, 34]. For video generation, we utilize Wan2.1 [38] as our backbone and Qwen2.5-7b-Instruct [47] as our alignment model. In Eq. 3, α\alpha is set 0.50.5 and τ\tau is set 0.650.65 through a hyperparameter search. The sentence encoder ϕ\phi is SBERT [31] and the VLM judge is Qwen2.5-VL-7B [3].
+5.1 Experimental Setup
+All experiments are conducted on two NVIDIA H200 GPUs. We first perform supervised finetuning for 50 iterations, followed by GRPO training for approximately 2000 iterations. The learning rate starts from 2×10−52\times 10^{-5} for SFT and 2×10−72\times 10^{-7} during GRPO optimization, with whw_{h}, wpw_{p}, and wsw_{s} set to 0.330.33. Our dataset comprises of ≈50​K\approx 50K prompts with 1–3 concepts equally distributed. Validation and test data are %10 and %5 of the data, respectively. We use a group size of 4 and a training batch size of 8, optimizing with Adam optimizer [18], and TRL [37] library. Unless otherwise specified, we adopt a guidance scale of 6, with 40 inference steps and 81 output frames per video.
+5.2 Qualitative Comparisons
+Figure 4 illustrates the diverse physical principles our method handles compared to the Wan [38] backbone. Scenes span rigid-body dynamics (bouncing ball, sliced apple, catching a baseball), fluid-rigid interactions (leaf falling into a puddle), athletic motion (somersault, skateboarding), and concurrent multi-principle events (smoke beside dripping honey, squeezing toothpaste). In these scenarios, Wan frequently fails: balls bounce implausibly or multiply randomly, leaves disappear into water rather than floating, and athletic motions collapse. Conversely, our method generates each process with accurate temporal progression.
+Figure 5 compares our method against Wan and three physics-aware baselines: inference-time optimization (Predict-and-Perturb [16]), iterative LLM refinement (PhyT2V [45]), and finetuning (WISA [39]). The results reveal consistent baseline failure modes that compound as the physical event count increases. On two-principle prompts like “book sliding while a ball falls”, Fig.5, a, baselines struggle with coherent interaction: Wan and PnP omit the sliding book, PhyT2V hallucinates extra objects, and WISA produces static scenes. Similarly, in Fig.5, b, gradual integration is often skipped. This performance gap widens on three-principle prompts (bottom). Baselines routinely drop key elements, such as the simmering sauce or rain in Fig.5, c, or the boiling water and whisking action in Fig.5, d. In contrast, our method coherently generates all constituent processes without degrading overall video quality, which we attribute to optimizing each process as a separate local reward stream during training.
+Figure 5: Qualitative comparisons. As the number of physical principles per prompt grows, baselines exhibit consistent failure modes, incoherent motion, hallucinated objects, or skipping a principle entirely, and these compound on three-principle prompts (bottom) where multiple processes are dropped simultaneously. HiPhy (top row of each block) renders each constituent process coherently without degrading visual quality.
+5.3 Quantitative Experiments
+Table 1: Comprehensive evaluation across VideoPhy2, PhyWorldBench, Multi-concept, and VBench, and ablation experiments over different reward terms
+VideoPhy2
+PhyWorldBench
+MultiPhyBench
+VBench
+Method
+PC↑\uparrow
+SA↑\uparrow
+PC & SA ↑\uparrow
+PC↑\uparrow
+SA↑\uparrow
+PC & SA ↑\uparrow
+PC↑\uparrow
+SA↑\uparrow
+PC & SA↑\uparrow
+Dyn. ↑\uparrow
+App.↑\uparrow
+Wan2.1
+49.10
+43.60
+30.5
+47.7
+40.9
+23.7
+53.0
+35.0
+27.0
+0.808
+0.573
+PnP
+80.1
+68.0
+60.14
+56.1
+48.5
+31.2
+57.0
+37.0
+29.0
+0.844
+0.549
+VideoRepa
+70.9
+53.5
+43.8
+51.7
+33.3
+19.3
+49.0
+22.0
+15.0
+0.863
+0.550
+PhyT2V
+79.0
+65.0
+55.0
+40.3
+47.5
+22.7
+50.0
+26.0
+15.0
+0.872
+0.500
+WISA
+68.0
+59.7
+44.3
+56.3
+50.7
+30.7
+52.5
+43.0
+24.5
+0.859
+0.567
+GPT-5
+69.2
+60.9
+43.1
+56.9
+52.5
+31.8
+51.5
+44.0
+24.5
+0.882
+0.531
+HiPhy (Ours)
+88.6
+79.2
+68.8
+74.9
+76.3
+61.6
+76.7
+68.85
+52.7
+0.905
+0.592
+Qwen 2.5
+60.4
+62.9
+41.5
+58.6
+58.3
+44.5
+50.3
+39.2
+19.1
+0.874
+0.517
+HiPhy (global)
+72.7
+75.3
+56.3
+62.3
+64.3
+54.3
+61.0
+53.0
+40.0
+0.871
+0.576
+HiPhy (local, sum)
+72.2
+70.1
+48.5
+61.9
+57.3
+37.1
+67.0
+57.9
+42.4
+0.865
+0.556
+HiPhy (local, normalized)
+79.2
+70.4
+57.3
+65.6
+60.8
+52.5
+68.5
+58.3
+44.5
+0.893
+0.567
+We evaluate our method across multiple physical benchmarks such as Videophy2 and PhyWorldBench [4, 10]. We assess physical commonsense (PC) and semantic alignment (SA) using Gemini 3 Flash [36], which supports higher frame rates. Additionally, we report a “PC & SA” metric that measures the fraction of videos that are simultaneously physically grounded and semantically aligned. To assess robustness beyond physics-specific benchmarks, we also compare against baselines on VBench [15], summarizing its orthogonal dimensions into two axes: Dynamics (subject and background consistency, motion smoothness, dynamic degree) and Appearance (imaging and aesthetic quality). Table 1 reports results across two single-principle benchmarks (VideoPhy2 [4] and PhyWorldBench [10]) and our curated multi-principle benchmark of 1K prompts containing concurrent physical principles. HiPhy achieves the strongest performance on all physics benchmarks. Our method significantly outperforms the best baselines on VideoPhy2 (+10% physical, +16% alignment) and PhyWorldBench (≈\approx +30% physical, +45% semantic), demonstrating the strength of our hierarchical reward. While generating concurrent physical events remains challenging across all methods, our per-principle hierarchical optimization preserves distinct learning signals, maintaining the largest margin on the multi-principle benchmark.
+Finally, VBench [15] evaluations confirm that physics-aware training preserves general video quality. Both Dynamics and Appearance match or exceed the Wan2.1 baseline, as our global reward terms effectively anchor overall coherence.
+5.4 Human Evaluation.
+We conducted a user study (n=50n=50) with 30 prompts to evaluate physical commonsense and semantic alignment using a 1–5 Likert scale.
+Method
+PC
+SA
+Principle
+PhyT2V
+2.28
+2.11
+2.19
+WAN
+2.76
+2.19
+2.40
+WISA
+2.49
+2.29
+2.11
+PnP
+3.07
+2.90
+2.67
+Ours
+3.89
+4.13
+3.81
+Table 2: User Study.
+As shown in Table 2, our method outperforms all baselines across all metrics, with the most significant margin in text alignment, indicating that raters perceive a clear improvement in compositional physical fidelity. A sample survey question is provided in the SM. Furthermore, we analyzed performance on videos containing multiple concurrent physical principles (Fig. 7, D).
+While baselines exhibit weak performance, often failing to depict specific principles entirely within a scene, HiPhy maintains steady, high ratings across all individual events. This consistency validates our per-process reward design, which ensures each physical principle receives a distinct learning signal.
+5.5 Computational Efficiency.
+We compare the inference time of our method against prior physics-grounded video generation baselines on a single H200 GPU. PhyT2V [45] relies on iterative VLM-based prompt refinement and re-generation, incurring substantial overhead on top of the base video model. PnP [16] incurs extra computation for its extra optimization steps during inference. WISA [39] introduces moderate cost through fine-tuned LoRA. In contrast, HiPhy runs once before generation and adds only ∼\sim2.4 seconds of overhead, making the total inference time effectively identical to the base model while achieving stronger physical grounding.
+6 Ablation
+6.1 Reward Composition
+We ablate the contribution of each reward component in Table 1. Qwen 2.5 denotes the base model with no RL training; HiPhy (global) trains with only the global reward; HiPhy (local, sum)
+Method
+Time (min)
+Overhead
+PhyT2V
+8.79
++170+170s
+WISA
+6.66
++36+36s
+PnP
+8.86
++175+175s
+Wan
+5.96
+—
+Ours
+6.00
++2.4\mathbf{+2.4}s
+Table 3: Computational efficiency comparison. HiPhy achieves minimal overhead.
+trains with only the local hierarchical rewards summed as a single scalar; and HiPhy (local, normalized) trains the hierarchical reward with normalized streams as in Eq. 8. The two reward families turn out to be complementary. Training with only the global reward yields strong semantic alignment and visual quality but weaker physical commonsense, since the global reward provides no fine-grained signal about how individual processes unfold over time. Training with only the local reward improves physical commonsense on multi-process scenes but degrades semantic alignment and dynamic degree, as the policy optimizes for stage-level correctness without anchoring to prompt semantics or visual coherence. Combining both with per-stream normalization recovers the best of both, as shown in HiPhy row, further confirming our design choice.
+6.2 Generalization across video backbones.
+Figure 6 shows that both Wan [38] and VEO [9] produce near-static coins on the prompt “a coin dances in a spiral on the table,” despite the motion being well within their generative capacity. Pairing each backbone with HiPhy recovers the spiral trajectory in both cases, supporting our claim that the failure to render physically plausible scenes reflects a representational gap rather than a deficit of visual capability.
+HiPhy transfers across any backbone with sufficient underlying physical priors without retraining.
+6.3 Performance vs. principle count.
+Figure 7 (A–C) illustrates performance as the number of concurrent principles per prompt increases. While all methods degrade with rising complexity, baselines exhibit a sharp collapse; PnP and PhyT2V lose approximately half their PC scores between 1- and 3-process prompts, with joint PC & SA scores falling below 20. In contrast, HiPhy maintains a joint score of approximately 50, widening the performance gap as complexity grows. We attribute this robustness to our per-process reward stream, which provides distinct learning signals for each event. This prevents the gradient dilution seen in baselines that attempt to collapse multi-process correctness into a single scalar.
+Figure 6: Ablation on different backbones.
+Figure 7: Performance scaling and human evaluation. (A–C) Automatic metrics for PC, SA, and joint PC&SA across process counts. HiPhy (purple) maintains a significantly wider margin as complexity increases. (D) Averaged human scores per principle (P1–P4). While baselines show constant degradation in multi-event scenes, HiPhy achieves consistent physical fidelity across all concurrent principles.
+7 Limitations and Broader Impacts
+HiPhy uses a frozen backbone T2V model, so its fidelity is upper-bounded by the visual capacity of the underlying generator, similar to other existing work [45, 48]. More broadly, physics-aware generation supports applications in education, scientific visualization, and embodied AI, but more plausible video raises the stakes for misinformation and non-consensual content; we build on public backbones and datasets and encourage provenance tools and responsible-release practices.
+8 Conclusion
+We presented a reinforcement learning approach to physics-grounded video generation that decomposes physical correctness into per-principle local rewards over temporal sub-stages and a global reward for semantic and visual coherence. Across VideoPhy2, PhyWorldBench, and our multi-principle benchmark, HiPhy achieves the strongest physical commonsense and semantic alignment, with the largest margins on prompts containing multiple concurrent principles, where prior methods degrade most sharply. These results suggest that explicit temporal decomposition, combined with a learned refinement signal, is an effective approach to closing the gap between video generation and physical realism.
+9 Acknowledgments
+This work is supported by a Qualcomm Gift and National Science Foundation under Grant No. 2543524. We also gratefully acknowledge fal.ai for providing compute support.
+References
+[1]
+A. Ali, J. Bai, M. Bala, Y. Balaji, A. Blakeman, T. Cai, J. Cao, T. Cao, E. Cha, Y. Chao, et al. (2025)
+World simulation with video foundation models for physical ai.
+arXiv preprint arXiv:2511.00062.
+Cited by: §1.
+[2]
+Z. An, O. Kupyn, T. Uscidda, A. Colaco, K. Ahuja, S. Belongie, M. Gonzalez-Franco, and M. Tintore Gazulla (2026)
+Vggrpo: towards world-consistent video generation with 4d latent reward.
+In European Conference on Computer Vision,
+pp. 305–322.
+Cited by: §2.
+[3]
+J. Bai, S. Bai, Y. Chu, Z. Cui, K. Dang, X. Deng, Y. Fan, W. Ge, Y. Han, F. Huang, et al. (2023)
+Qwen technical report.
+arXiv preprint arXiv:2309.16609.
+Cited by: §5.
+[4]
+H. Bansal, C. Peng, Y. Bitton, R. Goldenberg, A. Grover, and K. Chang (2025)
+Videophy-2: a challenging action-centric physical commonsense evaluation in video generation.
+arXiv preprint arXiv:2503.06800.
+Cited by: Appendix A,
+§4.1,
+§4.2,
+§5.3.
+[5]
+Y. Cai, K. Li, M. Jia, J. Wang, J. Sun, F. Liang, W. Chen, F. Juefei-Xu, C. Wang, A. Thabet, et al. (2025)
+PhyGDPO: physics-aware groupwise direct preference optimization for physically consistent text-to-video generation.
+arXiv preprint arXiv:2512.24551.
+Cited by: §1,
+§2.
+[6]
+D. Chen, Z. Lao, Y. Guo, and H. Yu (2025)
+Fluid composer: fluid detail composition and rendering using video diffusion models.
+In Computer Graphics Forum,
+pp. e70300.
+Cited by: §1,
+§2.
+[7]
+H. H. Chen, H. Huang, Q. Chen, H. Yang, and S. N. Lim (2026)
+Hierarchical fine-grained preference optimization for physically plausible video generation.
+Advances in Neural Information Processing Systems 38, pp. 133919–133951.
+Cited by: §2.
+[8]
+R. Geirhos, J. Jacobsen, C. Michaelis, R. Zemel, W. Brendel, M. Bethge, and F. A. Wichmann (2020)
+Shortcut learning in deep neural networks.
+Nature Machine Intelligence 2 (11), pp. 665–673.
+Cited by: §1.
+[9]
+Google DeepMind (2025)
+Veo: a text-to-video generation system (veo 3 tech report).
+Note: Accessed: 2025-11-12
+Cited by: §5,
+§6.2.
+[10]
+J. Gu, X. Liu, Y. Zeng, A. Nagarajan, F. Zhu, D. Hong, Y. Fan, Q. Yan, K. Zhou, M. Liu, et al. (2025)
+" PhyWorldBench": a comprehensive evaluation of physical realism in text-to-video models.
+arXiv preprint arXiv:2507.13428.
+Cited by: §5.3.
+[11]
+A. Gupta, L. Yu, K. Sohn, X. Gu, M. Hahn, F. Li, I. Essa, L. Jiang, and J. Lezama (2024)
+Photorealistic video generation with diffusion models.
+In European Conference on Computer Vision,
+pp. 393–411.
+Cited by: §1,
+§2.
+[12]
+J. Ho, W. Chan, C. Saharia, J. Whang, R. Gao, A. Gritsenko, D. P. Kingma, B. Poole, M. Norouzi, D. J. Fleet, et al. (2022)
+Imagen video: high definition video generation with diffusion models.
+arXiv preprint arXiv:2210.02303.
+Cited by: §1.
+[13]
+J. Ho, T. Salimans, A. Gritsenko, W. Chan, M. Norouzi, and D. J. Fleet (2022)
+Video diffusion models.
+arXiv:2204.03458.
+Cited by: §1.
+[14]
+Y. Huang, Z. Wang, H. Lin, D. Kim, S. Omidshafiei, J. Yoon, Y. Zhang, and M. Bansal (2025)
+Planning with sketch-guided verification for physics-aware video generation.
+arXiv preprint arXiv:2511.17450.
+Cited by: §1,
+§2.
+[15]
+Z. Huang, Y. He, J. Yu, F. Zhang, C. Si, Y. Jiang, Y. Zhang, T. Wu, Q. Jin, N. Chanpaisit, et al. (2024)
+Vbench: comprehensive benchmark suite for video generative models.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition,
+pp. 21807–21818.
+Cited by: §5.3.
+[16]
+S. Jang, T. Ki, J. Jo, S. Xie, J. Yoon, and S. J. Hwang (2026)
+Self-refining video sampling.
+arXiv preprint arXiv:2601.18577.
+Cited by: §1,
+§2,
+§5.2,
+§5.5,
+§5.
+[17]
+B. Kang, Y. Yue, R. Lu, Z. Lin, Y. Zhao, K. Wang, G. Huang, and J. Feng (2024)
+How far is video generation from world model: a physical law perspective.
+arXiv preprint arXiv:2411.02385.
+Cited by: §1,
+§1,
+§2.
+[18]
+D. P. Kingma and J. Ba (2014)
+Adam: a method for stochastic optimization.
+arXiv preprint arXiv:1412.6980.
+Cited by: §5.1.
+[19]
+M. Krüger, D. Gilbert, T. W. Kuhlen, and T. Gerrits (2024)
+Game engines for immersive visualization: using unreal engine beyond entertainment.
+PRESENCE: Virtual and Augmented Reality 33, pp. 31–55.
+Cited by: §1.
+[20]
+H. W. Kuhn (1955)
+The hungarian method for the assignment problem.
+Naval research logistics quarterly 2 (1-2), pp. 83–97.
+Cited by: §4.2.
+[21]
+O. Kupyn, T. Uscidda, M. T. Gazulla, F. Manhardt, F. Tombari, and C. Rupprecht (2025)
+Epipolar geometry improves video generation models.
+arXiv preprint arXiv:2510.21615.
+Cited by: §2.
+[22]
+C. Li, O. Michel, X. Pan, S. Liu, M. Roberts, and S. Xie (2025)
+Pisa experiments: exploring physics post-training for video diffusion models by watching stuff drop.
+arXiv preprint arXiv:2503.09595.
+Cited by: §1,
+§1.
+[23]
+Y. Lipman, R. T. Chen, H. Ben-Hamu, M. Nickel, and M. Le (2022)
+Flow matching for generative modeling.
+arXiv preprint arXiv:2210.02747.
+Cited by: §1.
+[24]
+J. Liu, G. Liu, J. Liang, Z. Yuan, X. Liu, M. Zheng, X. Wu, Q. Wang, M. Xia, X. Wang, et al. (2025)
+Improving video generation with human feedback.
+arXiv preprint arXiv:2501.13918.
+Cited by: §2.
+[25]
+N. Liu, S. Li, Y. Du, A. Torralba, and J. B. Tenenbaum (2022)
+Compositional visual generation with composable diffusion models.
+arXiv preprint arXiv:2206.01714.
+Cited by: §1,
+§2.
+[26]
+R. Liu, H. Wu, Z. Zheng, C. Wei, Y. He, R. Pi, and Q. Chen (2025)
+Videodpo: omni-preference alignment for video diffusion generation.
+In Proceedings of the Computer Vision and Pattern Recognition Conference,
+pp. 8009–8019.
+Cited by: §2.
+[27]
+S. Liu, Z. Ren, S. Gupta, and S. Wang (2024)
+Physgen: rigid-body physics-grounded image-to-video generation.
+In European Conference on Computer Vision,
+pp. 360–378.
+Cited by: §1,
+§2.
+[28]
+S. Liu, X. Dong, X. Lu, S. Diao, P. Belcak, M. Liu, M. Chen, H. Yin, Y. F. Wang, K. Cheng, et al. (2026)
+Gdpo: group reward-decoupled normalization policy optimization for multi-reward rl optimization.
+arXiv preprint arXiv:2601.05242.
+Cited by: §3,
+§4.2,
+§4.2.
+[29]
+J. Lv, Y. Huang, M. Yan, J. Huang, J. Liu, Y. Liu, Y. Wen, X. Chen, and S. Chen (2024)
+Gpt4motion: scripting physical motions in text-to-video generation via blender-oriented gpt planning.
+In Proceedings of the IEEE/CVF conference on computer vision and pattern recognition,
+pp. 1430–1440.
+Cited by: §1,
+§2.
+[30]
+S. Motamed, L. Culp, K. Swersky, P. Jaini, and R. Geirhos (2026)
+Do generative video models understand physical principles?.
+In Proceedings of the IEEE/CVF Winter Conference on Applications of Computer Vision,
+pp. 948–958.
+Cited by: §1,
+§2.
+[31]
+N. Reimers and I. Gurevych (2019)
+Sentence-bert: sentence embeddings using siamese bert-networks.
+arXiv preprint arXiv:1908.10084.
+Cited by: §5.
+[32]
+Z. Shao, P. Wang, Q. Zhu, R. Xu, J. Song, X. Bi, H. Zhang, M. Zhang, Y. Li, Y. Wu, et al. (2024)
+Deepseekmath: pushing the limits of mathematical reasoning in open language models.
+arXiv preprint arXiv:2402.03300.
+Cited by: §3,
+§4.2,
+§4.
+[33]
+A. Shaulov, I. Hazan, L. Wolf, and H. Chefer (2025)
+Flowmo: variance-based flow guidance for coherent motion in video generation.
+arXiv preprint arXiv:2506.01144.
+Cited by: §1,
+§2.
+[34]
+A. Singh, A. Fry, A. Perelman, A. Tart, A. Ganesh, A. El-Kishky, A. McLaughlin, A. Low, A. Ostrow, A. Ananthram, et al. (2025)
+Openai gpt-5 system card.
+arXiv preprint arXiv:2601.03267.
+Cited by: §5.
+[35]
+J. Song, C. Meng, and S. Ermon (2020)
+Denoising diffusion implicit models.
+arXiv preprint arXiv:2010.02502.
+Cited by: §1.
+[36]
+G. Team, P. Georgiev, V. I. Lei, R. Burnell, L. Bai, A. Gulati, G. Tanzer, D. Vincent, Z. Pan, S. Wang, et al. (2024)
+Gemini 1.5: unlocking multimodal understanding across millions of tokens of context.
+Cited by: §5.3.
+[37]
+(2020)
+TRL: Transformer Reinforcement Learning.
+GitHub.
+Cited by: §5.1.
+[38]
+T. Wan, A. Wang, B. Ai, B. Wen, C. Mao, C. Xie, D. Chen, F. Yu, H. Zhao, J. Yang, et al. (2025)
+Wan: open and advanced large-scale video generative models.
+arXiv preprint arXiv:2503.20314.
+Cited by: §1,
+§5.2,
+§5,
+§6.2.
+[39]
+J. Wang, A. Ma, K. Cao, J. Zheng, Z. Zhang, J. Feng, S. Liu, Y. Ma, B. Cheng, D. Leng, et al. (2025)
+Wisa: world simulator assistant for physics-aware text-to-video generation.
+arXiv preprint arXiv:2503.08153.
+Cited by: Appendix A,
+§4.1,
+§5.2,
+§5.5,
+§5.
+[40]
+X. Wang, Z. Zhu, G. Huang, B. Wang, X. Chen, and J. Lu (2024)
+Worlddreamer: towards general world models for video generation via predicting masked tokens.
+arXiv preprint arXiv:2401.09985.
+Cited by: §1,
+§2.
+[41]
+Z. Wang, P. Hu, J. Wang, T. J. Zhang, Y. Cheng, L. Chen, Y. Yan, Z. Jiang, H. Li, and X. Liang (2025)
+ProPhy: progressive physical alignment for dynamic world simulation.
+arXiv preprint arXiv:2512.05564.
+Cited by: §1,
+§2.
+[42]
+S. Wu, C. Xu, Z. Xia, W. Li, L. Lu, P. Maneriker, F. Du, M. Li, and H. Liu (2026)
+PhyPrompt: rl-based prompt refinement for physically plausible text-to-video generation.
+arXiv preprint arXiv:2603.03505.
+Cited by: §2.
+[43]
+X. Wu, Y. Hao, K. Sun, Y. Chen, F. Zhu, R. Zhao, and H. Li (2023)
+Human preference score v2: a solid benchmark for evaluating human preferences of text-to-image synthesis.
+arXiv preprint arXiv:2306.09341.
+Cited by: §4.2.
+[44]
+Z. Wu, A. Kag, I. Skorokhodov, W. Menapace, A. Mirzaei, I. Gilitschenski, S. Tulyakov, and A. Siarohin (2025)
+DenseDPO: fine-grained temporal preference optimization for video diffusion models.
+arXiv preprint arXiv:2506.03517.
+Cited by: §2.
+[45]
+Q. Xue, X. Yin, B. Yang, and W. Gao (2025)
+Phyt2v: llm-guided iterative self-refinement for physics-grounded text-to-video generation.
+In Proceedings of the Computer Vision and Pattern Recognition Conference,
+pp. 18826–18836.
+Cited by: §1,
+§2,
+§5.2,
+§5.5,
+§5,
+§7.
+[46]
+Z. Xue, J. Wu, Y. Gao, F. Kong, L. Zhu, M. Chen, Z. Liu, W. Liu, Q. Guo, W. Huang, et al. (2025)
+DanceGRPO: unleashing grpo on visual generation.
+arXiv preprint arXiv:2505.07818.
+Cited by: §2.
+[47]
+A. Yang, A. Li, B. Yang, B. Zhang, B. Hui, B. Zheng, B. Yu, C. Gao, C. Huang, C. Lv, et al. (2025)
+Qwen3 technical report.
+arXiv preprint arXiv:2505.09388.
+Cited by: §4.1,
+§5.
+[48]
+X. Yang, B. Li, Y. Zhang, Z. Yin, L. Bai, L. Ma, Z. Wang, J. Cai, T. Wong, H. Lu, et al. (2025)
+Vlipp: towards physically plausible video generation with vision and language informed physical prior.
+In Proceedings of the IEEE/CVF International Conference on Computer Vision,
+pp. 12360–12370.
+Cited by: §1,
+§2,
+§7.
+[49]
+Z. Yang, J. Teng, W. Zheng, M. Ding, S. Huang, J. Xu, Y. Yang, W. Hong, X. Zhang, G. Feng, et al. (2024)
+Cogvideox: text-to-video diffusion models with an expert transformer.
+arXiv preprint arXiv:2408.06072.
+Cited by: §1.
+[50]
+X. Zhang, J. Liao, S. Zhang, F. Meng, X. Wan, J. Yan, and Y. Cheng (2025)
+Videorepa: learning physics for video generation through relational alignment with foundation models.
+arXiv preprint arXiv:2505.23656.
+Cited by: §5.
+Table of Contents
+Appendix A Multi-Process Dataset Curation
+Existing physical video datasets and benchmarks evaluate physical plausibility along a single process per prompt (e.g., a ball rolling down an incline or water pouring into a glass). However, real-world scenes routinely involve multiple physical processes unfolding simultaneously. To model physical realism in multi-process settings, we construct a dataset in which each prompt describes multiple concurrent physical events. The number of processes per prompt, nn, scales with the video length; for instance, at 81 frames we support up to three simultaneous processes.
+Physical Process Extraction.
+We collect single-process physical concepts from existing datasets, including VideoPhy2 [4] and WISA-80k [39]. For each source prompt, we use a large language model to extract the underlying physical process along with its physics domain. For instance, from the prompt “a bowling ball rolls off a table and hits the ground,” we extract the process “ball rolling and falling” with the domain rigid-body
+dynamics; from “steam rises from a boiling pot,” we extract “water boiling” with the domain thermodynamics.
+Combinatorial Sampling and Plausibility Filtering.
+We sample subsets of 1, 2, or 3 physical concepts per prompt. To capture the true complexity of real-world scenes, we allow combinations of both inter-domain events (e.g., fluid dynamics paired with rigid-body physics) and simultaneous intra-domain events (e.g., multiple concurrent rigid-body interactions). Because not all sampled combinations describe events that can realistically co-occur within a single scene, we employ an LLM to judge whether a given set of processes is physically compatible, discarding combinations marked as implausible.
+Prompt Generation and Stage Annotation.
+For each plausible combination, we generate a natural-language video description that coherently integrates all constituent processes within a single scene. In addition, for each physical process, we generate a sequence of chronologically ordered stages that describe the progression of that process over time (e.g., contact →\rightarrow momentum transfer →\rightarrow deceleration for a collision). These stage annotations serve as pseudo-labels references for the local stage-aware reward described in the next section. Figure 2 the structure of the resulting annotations.
+Appendix B Hierarchical alignment algorithm
+We provide pseudocode for the recursive alignment procedure used to compute the hierarchical reward (Sec. 4.2). Given a reference tree 𝒯∗(i)\mathcal{T}^{*(i)} and an observed tree 𝒯^(i)\hat{\mathcal{T}}^{(i)} extracted by the VLM, the procedure is invoked at the roots and descends both trees in parallel, solving a local assignment problem at each matched node and recursing into matched pairs whose similarity exceeds the threshold τ\tau.
+Algorithm 1 HiPhyAlign(s∗,s^,Π,𝒮,𝒩s^{*},\hat{s},\Pi,\mathcal{S},\mathcal{N}) — recursive tree alignment
+1:
+reference node s∗s^{*}, observed node s^\hat{s}; accumulators Π\Pi (assignment), 𝒮\mathcal{S} (matched-leaf similarities), 𝒩\mathcal{N} (matched internal nodes)
+2:
+if s∗s^{*} is a leaf then
+3:
+𝒮←𝒮∪{(s∗,𝐂s∗,s^)}\mathcal{S}\leftarrow\mathcal{S}\cup\{(s^{*},\mathbf{C}_{s^{*},\hat{s}})\}
+4:
+return
+5:
+end if
+6:
+𝒩←𝒩∪{s∗}\mathcal{N}\leftarrow\mathcal{N}\cup\{s^{*}\}
+7:
+S∗←ch⁡(s∗)=(s1∗,…,sK∗)S^{*}\leftarrow\mathrm{ch}(s^{*})=(s^{*}_{1},\ldots,s^{*}_{K}), S^←ch⁡(s^)=(s^1,…,s^M)\hat{S}\leftarrow\mathrm{ch}(\hat{s})=(\hat{s}_{1},\ldots,\hat{s}_{M})
+8:
+Build 𝐂∈ℝK×M\mathbf{C}\in\mathbb{R}^{K\times M} with entries from Eq. 3; pad with zeros to a square matrix
+9:
+πlocal←arg⁡max⁡∑kπ⁡𝐂k,π⁡(k)\pi_{\text{local}}\leftarrow\arg\max_{\pi}\sum_{k}\mathbf{C}_{k,\pi(k)} ⊳\triangleright Hungarian assignment
+10:
+for k=1,…,Kk=1,\ldots,K do
+11:
+Π←Π∪{(sk∗,s^πlocal​(k))}\Pi\leftarrow\Pi\cup\{(s^{*}_{k},\hat{s}_{\pi_{\text{local}}(k)})\}
+12:
+if 𝐂k,πlocal​(k)≥τ\mathbf{C}_{k,\pi_{\text{local}}(k)}\geq\tau then
+13:
+HiPhyAlign(sk∗,s^πlocal​(k),Π,𝒮,𝒩)(s^{*}_{k},\hat{s}_{\pi_{\text{local}}(k)},\Pi,\mathcal{S},\mathcal{N}) ⊳\triangleright recurse on reliable matches only
+14:
+end if
+15:
+end for
+The procedure is invoked once per principle as HiPhyAlign(root⁡(𝒯∗(i)),root⁡(𝒯^(i)),∅,∅,∅)(\mathrm{root}(\mathcal{T}^{*(i)}),\mathrm{root}(\hat{\mathcal{T}}^{(i)}),\emptyset,\emptyset,\emptyset), after which Π\Pi contains the global assignment π\pi pairing every reference node with its observed counterpart, 𝒮\mathcal{S} holds the leaf-level similarities 𝐂k,π⁡(k)\mathbf{C}_{k,\pi(k)} used by ralign(i)r_{\text{align}}^{(i)} and rcomp(i)r_{\text{comp}}^{(i)}, and 𝒩=𝒩(i)\mathcal{N}=\mathcal{N}^{(i)} is the set of matched internal nodes used by rorder(i)r_{\text{order}}^{(i)}. Descendants of a sub-threshold match are never recursed into and count as unmatched: their leaves enter the denominators of ralign(i)r_{\text{align}}^{(i)} and rcomp(i)r_{\text{comp}}^{(i)} but not the numerators. The Hungarian step has cost O⁡((K+M)3)O((K+M)^{3}) per node; the branching factor at every level is small in our datasets (typically ≤5\leq 5), so alignment cost is negligible compared to video generation.
+Appendix C More Qualitative
+Please refer to our supplementary webpage (.html) file in our supplementary material for more qualitative examples and video samples mentioned in the main paper.
+Appendix D Extracted Stage validation
+To validate that the sub-stages extracted by our pipeline correspond to events that humans actually perceive in the underlying videos, we conducted a small-scale human study on 50 randomly sampled videos spanning six physics domains. Each video was rated by 5 annotators on a 1–5 Likert scale along two axes: how clearly each sub-stage was depicted and whether the sub-stages occurred in the listed chronological order. Table 4 reports the results. The mean stage-quality rating of 4.21/5 and ordering rating of 4.42/5 indicate that our extracted decompositions are faithful to the videos at both the level of individual sub-stages and their temporal arrangement. Scores are consistent across domains, with optics events scoring lowest (3.88), reflecting the difficulty of extracting discrete temporal stages from scenes dominated by events such as reflection and scattering. Furthermore, We conduct a human evaluation survey on whether extracted stages are physically valid. Each of the 50 videos was rated by all 5 raters, giving 250 individual ratings, and the resulting estimates are precise with mean pairwise percent agreement of 0.8530.853 , with inter-rater agreement of 0.8610.861 using Gwet’s AC2.
+Physics Domain
+#Videos
+Stage Quality
+Ordering
+Overall
+mean ±\pm 95% CI
+mean ±\pm 95% CI
+mean
+Rigid-body / collision
+11
+4.42 ±\pm 0.21
+4.61 ±\pm 0.23
+4.46
+Fluid dynamics
+12
+4.31 ±\pm 0.23
+4.55 ±\pm 0.25
+4.36
+Thermodynamics
+8
+4.05 ±\pm 0.30
+4.28 ±\pm 0.32
+4.10
+Deformation
+5
+4.24 ±\pm 0.34
+4.40 ±\pm 0.36
+4.27
+Optics
+8
+3.88 ±\pm 0.32
+4.12 ±\pm 0.34
+3.92
+Combustion
+6
+4.18 ±\pm 0.31
+4.45 ±\pm 0.33
+4.24
+Overall
+50
+4.21 ±\pm 0.10
+4.42 ±\pm 0.11
+4.25
+Table 4: Human validation of extracted sub-stages across n=50n=50 videos and 5 raters. Each video was rated by all 5 raters on a 1–5 Likert scale. We report mean ratings with 95% confidence intervals for individual sub-stage rendering quality (averaged across all sub-stages of a video) and temporal ordering.
+Additionally, to validate physical structure, 10 physics graduate raters evaluated decompositions for 20 canonical events, with 10 corrupted trees interspersed and unmarked; 5 with stages shuffled out of chronological order, 5 with a physically impossible stage inserted. Raters were told only that some decompositions contained errors. Table 5 shows the average score collected from these 10 raters. As seen, the extracted trees score comparably and the corrupted variants scores are low, with the largest gap on ordering, where shuffling the stages is the most direct violation of physical sequence. This confirms that raters were evaluating physical validity, and that our reference decompositions reflect the physical structure of each event.
+Physical correctness
+Ordering
+Completeness
+Extracted tree
+4.12
+3.78
+3.86
+Corrupted tree
+2.23
+1.80
+2.40
+Table 5: Human evaluation results for extracted versus corrupted stage trees.
+Appendix E Hierarchical vs. flat rewards.
+We remove the sub-stages from each reference tree, keeping only the top-level stages. This gives a flat reward and is the depth-one special case of our formulation. The flat reward barely hurts
+VideoPhy2, where each prompt has one physical principle, but degrades MultiPhyBench sharply. The reason is that a top-level stage such as "splash" is satisfied by any splash at all. Without sub-stages the reward cannot separate a static spray from a real impact followed by crown formation, so it stops pushing the model once each principle is roughly present. This matters most when several principles must unfold at once.
+Benchmark
+Variant
+PC
+SA
+VideoPhy2
+Hierarchical
+66.0
+52.0
+VideoPhy2
+Flat
+63.0
+47.0
+MultiPhyBench
+Hierarchical
+59.0
+44.0
+MultiPhyBench
+Flat
+47.0
+29.0
+Table 6: Ablation on reward structure
+Appendix F Ablation on individual alignment, completeness, and ordering
+We ablate each term of the hierarchical reward (Eq. 5) and evaluate on MultiPhyBench using three diagnostics, each targeting one term. Omission rate measures the fraction of physical principles absent from the video, ordering accuracy is the fraction of matched sub-stages in correct relative sequence, and stage match is the mean similarity between reference and observed stages. Reported scores are over 30 videos per variant, evaluated by Gemini Flash. To confirm these automatic diagnostics are reliable, five human raters independently scored the videos drawn evenly across variants; agreement between the human and automatic scores are also reported at the bottom of Table 7. Removing a term degrades its own diagnostic far more than the others, confirming
+Reward Variant
+Omission rate (%) ↓\downarrow
+Ordering accuracy (%) ↑\uparrow
+Stage match (%) ↑\uparrow
+Full
+6.1
+86.0
+81.0
+(−-) ordering
+6.8
+61.0
+72.0
+(−-) completeness
+17.4
+84.0
+79.0
+(−-) alignment
+9.7
+83.0
+68.0
+Table 7: Gemini–human agreement is computed as the fraction of items on which the automatic and human labels match: 0.84 (omission), 0.77 (ordering), 0.82 (stage match).
+that the three terms supervise distinct properties. Two smaller cross-effects are expected.
+Out-of-order processes produce less coherent extracted stage descriptions, which lowers stage match, and alignment is normalized by the total reference leaf count, so it carries a soft completeness signal.
+Appendix G Ablation on Normalization vs. scaling
+The normalization and scaling serve two distinct purposes in our formulation, isolated in Table 8 below. Per-stream normalization controls scale and variance differences among reward streams across the rollouts for a prompt.
+Exp3
+PC (N=1)
+PC (N=2)
+PC (N=3)
+Overall SA
+Full
+72.1
+63.0
+48.0
+58.3
+w/o per-stream norm
+70.3
+38.0
+22.3
+21.6
+w/o 1/n1/\sqrt{n} rescaling
+72.8
+41.3
+37.6
+35.0
+Table 8: Ablation results on normalization and rescaling components.
+Each stream is standardized against its own mean and standard deviation over the group, so every principle contributes comparably to the advantage. Without it, a stream that varies more widely dominates and the policy maximizes that one term while ignoring the rest, degrading alignment and multi-process scenes (second row). The 1n\frac{1}{\sqrt{n}} rescaling addresses a different problem. Summing more terms inflates the variance of the advantage, so a three-principle sample pushes the gradient harder than a one-principle sample; the rescaling holds this variance constant. It also preserves the balance between the two reward families, since the advantage combines one global stream with a sum of n local ones. Without the factor the local sum overwhelms the global term and the policy loses the signal anchoring generation to prompt semantics and visual coherence, visible as the SA drop in the third row. At N=1N=1 the factor is inactive and per-stream normalization has little to balance, with only one local stream alongside the global one; the differences emerge as principles co-occur.
+Appendix H User Study
+To complement the automatic evaluations, we analyze survey results for videos containing multiple concurrent physical principles. We report the average ratings from 50 participants who evaluated the depiction of each physical event; a representative question from this study is shown in Fig. 8. The user study included 30 distinct prompts across 5 different methods. As illustrated in Fig. 7, A–C, our method consistently achieves the highest scores across all principles. Notably, while baseline performance is often unstable, dropping specific principles entirely within a scene or the inability to generate all of them plausibly, our approach maintains balanced adherence across the board. This validates our per-process reward design, which successfully allocates a distinct learning signal to each physical event.
+Figure 8: User study sample question
+Appendix I Error Bars for the quantitative comparisons
+Table 9 includes all the standard deviations as the error bar for the main quantitative comparisons and ablations. To enhance readability, we present the error bars in the supplementary rather than the main table.
+Table 9: Comprehensive evaluation across VideoPhy2, PhyWorldBench, Multi-concept, and VBench along with their standard deviations.
+VideoPhy2
+PhyWorldBench
+Multi-concept
+VBench
+Method
+PC↑\uparrow
+SA↑\uparrow
+Both↑\uparrow
+PC↑\uparrow
+SA↑\uparrow
+Both↑\uparrow
+PC↑\uparrow
+SA↑\uparrow
+Both↑\uparrow
+Dyn.↑\uparrow
+App.↑\uparrow
+Wan2.1
+49.10±\pm2.06
+43.60±\pm2.04
+30.50±\pm1.90
+47.7±\pm2.91
+40.9±\pm2.86
+23.7±\pm2.48
+53.0±\pm2.88
+35.0±\pm2.75
+27.0±\pm2.56
+0.808±\pm0.014
+0.573±\pm0.003
+PnP
+80.1±\pm1.64
+68.0±\pm1.92
+60.14±\pm2.02
+56.1±\pm2.89
+48.5±\pm2.91
+31.2±\pm2.70
+57.0±\pm2.86
+37.0±\pm2.79
+29.0±\pm2.62
+0.844±\pm0.013
+0.549±\pm0.003
+VideoRepa
+70.9±\pm1.87
+53.5±\pm2.05
+43.8±\pm2.04
+51.7±\pm2.91
+33.3±\pm2.74
+19.3±\pm2.30
+49.0±\pm2.89
+22.0±\pm2.39
+15.0±\pm2.06
+0.863±\pm0.012
+0.550±\pm0.003
+PhyT2V
+79.0±\pm1.68
+65.0±\pm1.96
+55.0±\pm2.05
+40.3±\pm2.86
+47.5±\pm2.91
+22.7±\pm2.44
+50.0±\pm2.89
+26.0±\pm2.53
+15.0±\pm2.06
+0.872±\pm0.012
+0.500±\pm0.003
+WISA
+68.0±\pm1.92
+59.7±\pm2.02
+44.3±\pm2.05
+56.3±\pm2.89
+50.7±\pm2.91
+30.7±\pm2.69
+52.5±\pm2.88
+43.0±\pm2.86
+24.5±\pm2.48
+0.859±\pm0.012
+0.567±\pm0.003
+GPT-5
+69.2±\pm1.90
+60.9±\pm2.01
+43.1±\pm2.04
+56.9±\pm2.88
+52.5±\pm2.91
+31.8±\pm2.71
+51.5±\pm2.89
+44.0±\pm2.87
+24.5±\pm2.48
+0.882±\pm0.011
+0.531±\pm0.003
+Ours (T2V)
+88.6±\pm1.31
+79.2±\pm1.67
+68.8±\pm1.91
+74.9±\pm2.52
+76.3±\pm2.48
+61.6±\pm2.83
+76.7±\pm2.44
+68.85±\pm2.67
+52.7±\pm2.88
+0.905±\pm0.010
+0.592±\pm0.003
+Qwen 2.5
+60.4±\pm2.01
+62.9±\pm1.99
+41.5±\pm2.03
+58.6±\pm2.87
+58.3±\pm2.87
+44.5±\pm2.89
+50.3±\pm2.89
+39.2±\pm2.82
+19.1±\pm2.27
+0.874±\pm0.012
+0.517±\pm0.003
+Ours (global)
+72.7±\pm1.83
+75.3±\pm1.78
+56.3±\pm2.04
+62.3±\pm2.82
+64.3±\pm2.79
+54.3±\pm2.90
+61.0±\pm2.82
+53.0±\pm2.88
+40.0±\pm2.83
+0.871±\pm0.012
+0.576±\pm0.003
+Ours (local, sum)
+72.2±\pm1.84
+70.1±\pm1.88
+48.5±\pm2.06
+61.9±\pm2.83
+57.3±\pm2.88
+37.1±\pm2.81
+67.0±\pm2.71
+57.9±\pm2.85
+42.4±\pm2.85
+0.865±\pm0.012
+0.556±\pm0.003
+Ours (local, normalized)
+79.2±\pm1.67
+70.4±\pm1.88
+57.3±\pm2.04
+65.6±\pm2.77
+60.8±\pm2.84
+52.5±\pm2.91
+68.5±\pm2.68
+58.3±\pm2.85
+44.5±\pm2.87
+0.893±\pm0.011
+0.567±\pm0.003
+Appendix J Stage Generation Prompt
+We use the following prompt to instruct an LLM to decompose each video description into distinct physical processes and per-process temporal stages. The output is parsed as JSON and used as the supervision target T∗(i)T^{*(i)} for our hierarchical training (Sec. 4.2).
+Listing 1: Stage generation prompt used to produce reference stage trees T∗(i)T^{*(i)}.
+⬇
+{Stage Generation Prompt}
+You are a physics expert analyzing a video. Given the description and physics context below, decompose the video into distinct physical processes, and break down each process into its own ordered stages.
+**Video Description:**
+{prompt}
+**Category:** {category}
+**Instructions:**
+1. Identify all distinct physical processes or interacting entities occurring in the video (e.g., "steel_marble_kinematics" and "viscous_honey_displacement").
+2. For EACH process, decompose its temporal progression into chronological stages.
+3. Stages within a process must represent physically meaningful transitions (e.g., initial state, momentum transfer, deformation, settling).
+4. Provide 2-5 stages per process, depending on its complexity.
+5. Each stage name should be a concise identifier (2-4 words, snake_case).
+6. The description must specify the observable forces, energy transfers, or material interactions unique to that specific process.
+**Respond in this exact JSON format and nothing else:**
+{
+"processes": [
+{
+"process_name": "identifier_for_process_1",
+"physics_domain": "rigid_body | fluid_dynamics | thermodynamics | deformation | optics | acoustics | biological | electromagnetic | multi_domain",
+"stages": [
+{"stage": 1, "name": "stage_name", "description": "What physically happens and what is visually observable for this entity"},
+{"stage": 2, "name": "stage_name", "description": "..."}
+]
+},
+{
+"process_name": "identifier_for_process_2",
+"physics_domain": "...",
+"stages": [
+{"stage": 1, "name": "...", "description": "..."},
+{"stage": 2, "name": "...", "description": "..."}
+]
+}
+]
+}
+Appendix K Video Prompts
+Tables 10 to 25 present the sample prompts generated by HiPhy that are associated with the visuals in the main paper.
+Table 10: Video Prompts
+A sponge is squeezed over a bowl of water while bubbles rise in a fish tank beside it.
+HiPhy Expanded: A saturated sponge is gripped and compressed between both hands, the applied pressure collapsing the open pore structure and forcing the water stored within out through the surface in multiple thin streams that converge and fall into the bowl below, the sponge body deforming visibly under the hand pressure and springing partially back as the grip relaxes and air rushes back into the reopening pores. Beside it in a fish tank an air stone releases a continuous stream of small air bubbles from the tank base, each bubble rising through the water column and expanding slightly as the water pressure decreases with decreasing depth, the bubbles reaching the surface and bursting to release small ripples that spread across the tank water surface.
+Table 11: Video Prompts
+A hammer strikes a nail into wood while a pot of water boils on the stove beside it.
+HiPhy Expanded: A hammer is swung downward and its steel head makes hard contact with the nail head, driving the nail shaft into the wood grain with each strike as the wood fibers compress and split around the penetrating metal, the nail advancing incrementally with each blow while the hammer rebounds slightly from the elastic response of the steel on steel contact. Simultaneously on the stove beside the workbench a pot of water boils vigorously, with dense clusters of bubbles nucleating at the heated base and bursting at the surface releasing continuous steam, the vibration transmitted through the floor from each hammer blow causing the boiling water surface to ripple and the steam column above to shudder briefly with each impact.
+Table 12: Video Prompts
+A balloon floats upward while steam rises from a pot on the stove below it.
+HiPhy Expanded: A helium-filled balloon floats upward toward the ceiling, the buoyancy force from the less dense helium inside exceeding the downward gravitational pull on the balloon’s total mass, the balloon drifting upward and rotating slowly as minor air currents in the room push it laterally. Below it on the stove a pot of boiling water releases a continuous column of steam upward from the surface, the hot water vapor rising rapidly due to its lower density than the surrounding cooler air, the rising steam column reaching the underside of the floating balloon and deflecting outward around its curved surface, slightly accelerating the balloon’s upward drift as the warm rising air adds to the buoyancy force beneath it.
+Table 13: Video Prompts
+A colorful rubber ball is dropped from a height, showing the bounce of the ball as it makes contact with the hard floor.
+HiPhy Expanded: the video captures view of one colorful rubber ball being dropped from a height. the ball is colorful, creating a vibrant and eye-catching display. as the ball descends, it bounces off the hard floor, causing to bounce lightly. the video ends with the ball lying flat on the ground, demonstrating the energy and impact of the fall.
+Table 14: Video Prompts
+Knife skillfully slices an apple.
+HiPhy Expanded: the knife skillfully slices through the juicy apple, which is positioned upright on a wooden cutting board. the apple is bright red and glistening with moisture, indicating its freshness. as the knife cuts through the apple, it lifts off the cutting board, revealing the depth of the cut. the overall scene emphasizes the artistry involved in slicing through a ripe apple with precision.
+Table 15: Video Prompts
+A leaf falls from a tree while rain hits a puddle below.
+HiPhy Expanded: A dry leaf detaches from a branch and falls under gravity, its flat irregular shape and low mass making it susceptible to air resistance and causing it to tilt, rotate, and drift laterally in a slow oscillating descent rather than falling straight, the leaf tumbling end over end and drifting sideways as pockets of air deflect its trajectory unpredictably. Below it rain strikes a puddle on the ground at high velocity, each raindrop impact generating a small crown splash with thin water jets ejecting upward before collapsing, and sending circular ripple rings radiating outward across the puddle surface, the falling leaf eventually landing on the puddle surface where surface tension briefly supports it before it becomes waterlogged and sinks flush with the water surface.
+Table 16: Video Prompts
+A glove catching the fast-moving baseball.
+HiPhy Expanded: the video captures a close-up view of a glove catching a fast-moving baseball. the glove is positioned on the left hand side of the frame, while the baseball travels from right to left. as the baseball approaches, the glove extends its fingers to grip the ball firmly. the glove’s movement is smooth and deliberate, ensuring a secure catch. the background is blurred, revealing a playing field with grass and possibly other sports equipment visible in the distance. the lighting suggests it might be daytime, adding to the dynamic atmosphere of the scene.
+Table 17: Video Prompts
+Gymnast performs an aerial somersault at sunrise.
+HiPhy Expanded: A gymnast sprints forward and plants both feet simultaneously into the ground, driving both knees upward and swinging both arms overhead to convert forward momentum into vertical lift, launching the body upward into the air with no hand contact with the ground. At peak height the gymnast pulls both knees tightly into the chest and wraps both arms around the shins, tucking the body into a compact rotating mass that completes one full forward rotation around a horizontal axis through the hips. As the body descends and the rotation completes, the legs extend downward and outward to prepare for landing, both feet striking the ground simultaneously with knees bent deeply to absorb the downward impact force, the body straightening upright to hold the landing position against the warm early morning sky.
+Table 18: Video Prompts
+A skateboarder performs jumps while splashing through a large puddle on a street.
+HiPhy Expanded: the video captures a dramatic scene of a skateboard splashing through a large puddle on a street. the skateboarder is dressed in a black shirt, blue jeans, and white sneakers. the skateboard, featuring a yellow and black striped deck, is positioned on the left side of the frame. as the video progresses, the skateboarder begins to accelerate, causing the skateboard to splash vigorously through the puddle. the splashes create a dramatic contrast against the dark background of the street. the skateboarder’s movement adds to the sense of chaos and urgency in the scene. the video concludes with the skateboarder continuing to ride through the puddle, creating a continuous stream of water as it flows downstream. the background remains dark, emphasizing the vibrant colors and movement of the water and the skateboarder. there are no animals or human characters present in the video, focusing solely on the interaction between the skateboarder, the water, and the urban setting. the video captures the raw energy and fun of skateboarding in a dynamic outdoor environment.
+Table 19: Video Prompts
+A stick of incense burns while honey drips slowly from a spoon beside it.
+HiPhy Expanded: A stick of incense burns at its tip with a small glowing ember, releasing a thin continuous thread of white smoke that rises straight upward in a slow coherent column before breaking into irregular curling wisps as it reaches the turbulent ambient air above, the smoke dispersing and spreading outward as it cools and loses buoyancy. Beside it honey drips from a spoon in a slow thick strand that stretches and thins under gravity, the high viscosity of the honey resisting the flow and causing the strand to elongate into a long thin thread before detaching and falling, the detached drop coiling slowly as it lands on the surface below while the rising smoke from the incense bends slightly toward the warmth of the honey.
+Table 20: Video Prompts
+Camera focuses on a toothpaste tube while a hand squeezes a steady stream of toothpaste.
+HiPhy Expanded: A finger presses down on the flexible body of a toothpaste tube, deforming the plastic casing inward and forcing the viscous paste toward the nozzle where it resists briefly before yielding and extruding in a smooth continuous ribbon that lands and coils onto the bristles of a toothbrush held below. The ribbon conforms slightly to the gaps between the bristle tufts under its own weight without spreading or dripping, and when finger pressure is released the flow stops abruptly with the paste holding its coiled shape on the brush due to its yield stress preventing further movement.
+Table 21: Video Prompts
+A book slides off a tilted shelf and falls to the ground while a small rubber ball bounces repeatedly on the desk.
+HiPhy Expanded: the video captures a dynamic scene set on a desk. the focal point is a book that slides off a tilted shelf. as the book falls, it creates a dramatic contrast against the plain white background of the desk. in the background, a small rubber ball bounces on the desk, adding a playful element to the otherwise focused scene. the overall atmosphere is one of tension and surprise, with the sudden fall of the book creating a stark contrast against the static background.
+Table 22: Video Prompts
+Coffee accepting a gentle pour of milk.
+HiPhy Expanded: the video depicts a close-up view of a coffee mug. inside the mug, there is a small amount of coffee. the mug is being gently poured into by a hand holding a clear glass bottle. the liquid being poured appears to be milk or a similar liquid. as the liquid is poured, it creates a gentle frothy mixture inside the mug. the overall scene remains static throughout the video, focusing on the interaction between the liquid being poured and the existing contents of the mug.
+Table 23: Video Prompts
+Sauce simmers in a pan on the stove releasing steam, at the ironing board an iron presses down on a shirt, and through the kitchen window wind drives rain against the glass.
+HiPhy Expanded: A cabin interior frames two adjacent tables and a rain streaked window. on the left, a saucepan of tomato sauce undergoes low intensity convective boiling on an active burner, with small bubbles nucleating at the base and bursting at the viscous surface, releasing intermittent steam plumes that rise and disperse into the warm air. On the right table, a cotton shirt is pressed under a heated iron driven in firm, repetitive linear strokes. through the back window, dense near vertical rainfall streaks downward under gravity, producing crown splashes and ripple rings on pooling backyard surfaces while irregular rivulets distort the gloomy view through the glass.
+Table 24: Video Prompts
+A hand beats egg in a bowl with a whisk, while a pot of water is boiling next to it, a single candle is also burning on the table
+HiPhy Expanded: On a kitchen counter top, A hand beats egg white in a bowl with a whisk, the liquid thickening into white foam with each stroke. On the stove beside it, a pot of water is boiling with bubbles breaking at the surface and releasing steady puffs of steam. On the counter top next to the stove, a single candle burns on the table with a small steady flame.
+Table 25: Video Prompts
+A coin dances in a spiral on the table
+HiPhy Expanded: A coin dances in a spiral on the table.": "the video captures a close-up view of a coin dancing in a spiral on the table. the coin is silver and features a portrait of queen elizabeth II on its obverse side. the background shows a plain white surface, likely a table or countertop. as the video progresses, the coin continues to dance in a spiral pattern. the spiral is tight at the beginning and gradually expands as the coin moves further away from its initial position. the movement of the coin is smooth and continuous, creating a visually appealing and mesmerizing dance.
+Experimental support, please
+view the build logs
+for errors. Generated by
+L
+A
+T
+E
+xml
+.
+Instructions for reporting errors
+We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile
+support. To report errors in the HTML that will help us improve conversion and rendering, choose any of the
+methods listed below:
+Click the "Report Issue" (
+) button, located in the page header.
+Tip: You can select the relevant text first, to include it in your report.
+Our team has already identified the following issues. We appreciate your time reviewing and reporting rendering errors we
+may not have found yet. Your efforts will help us improve the HTML versions for all readers, because disability
+should not be a barrier to accessing research. Thank you for your continued support in championing open access for
+all.
+Have a free development cycle? Help support accessibility at arXiv! Our collaborators at LaTeXML maintain a list of packages that need conversion, and welcome developer contributions.
+We gratefully acknowledge support from our major funders,
+member institutions, ,
+and all contributors.
+About ·
+Help ·
+Contact ·
+Subscribe ·
+Copyright ·
+Privacy ·
+Accessibility ·
+Operational Status (opens in new tab)

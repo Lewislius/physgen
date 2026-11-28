@@ -1,0 +1,481 @@
+Source: https://arxiv.org/html/2606.05328
+
+The Invisible Hand of Physics: When Video Diffusion Models Know More Than They Show
+Report GitHub Issue
+×
+Title:
+Content selection saved. Describe the issue below:
+Description:
+Submit without GitHub
+Submit in GitHub
+arXiv is now an independent nonprofit!
+Learn more
+×
+Back to arXiv
+Why HTML?
+Report Issue
+Back to Abstract
+Download PDF
+Abstract
+1 Introduction
+2 Related Work
+3 Method
+3.1 Reverse sampling
+3.2 Intervention
+4 Experiments
+4.1 Physical Understanding Emerges Internally
+4.2 Causal Localization via Block Interventions
+4.3 Compressed DiT States Yield Stronger Probing Accuracy
+4.4 Beyond Binary Plausibility
+4.5 Physics lives in the flow
+5 Conclusion and Future Work
+Limitations
+References
+A Error Analysis of Explicit Reverse Sampling
+Local error.
+Global error.
+Interpretation.
+B Benchmarks and Datasets
+IntPhys.
+InfLevel.
+Controlled physics dataset.
+C Internal structure
+D Additional results on IntPhys 2
+E Structure of Learned Probe Weights
+F Reproducibility Details
+Datasets and splits.
+Inference and feature extraction.
+Linear probes.
+Noise intervention experiment.
+Hardware and Compute Times.
+License: arXiv.org perpetual non-exclusive license
+arXiv:2606.05328v2 [cs.GR] 09 Oct 2026
+The Invisible Hand of Physics: When Video Diffusion Models Know More Than They Show
+Parsa Esmati
+Affiliation: University of Bristol
+Somjit Nath
+Affiliation: McGill University
+Affiliation: Mila–Quebec AI Institute
+Katja Hofmann
+Affiliation: Microsoft Research
+Derek Nowrouzezahrai
+Affiliation: McGill University
+Affiliation: Mila–Quebec AI Institute
+Samira Ebrahimi Kahou
+Affiliation: Mila–Quebec AI Institute
+Affiliation: University of Calgary* Equal contribution † Equal supervision
+Majid Mirmehdi
+Affiliation: University of Bristol
+Abstract
+Modern video diffusion models generate increasingly realistic and temporally coherent videos, motivating their use as candidate world simulators. Yet it remains unclear whether these models internally encode physical structure, or merely reproduce motion patterns seen during training. We study this question by probing video diffusion models along latent trajectories corresponding to real videos with known physical plausibility. To obtain such trajectories, we approximately invert the deterministic sampling process by integrating the learned velocity field backward from a clean video latent to noise, giving access to the model’s intermediate states and attention maps. Using these recovered trajectories, we show that physical plausibility is linearly decodable from diffusion transformer states across IntPhys and InfLevel, reaching around 81.27% average accuracy and outperforming dedicated representation-learning baselines such as V-JEPA and VideoMAE. Surprisingly, this signal is absent from the VAE latent input and emerges inside the denoising transformer itself, despite the model not being trained with a self-supervised predictive objective. These findings suggest that physically meaningful representations can arise as a byproduct of generative denoising. Code is available here.
+1 Introduction
+The trajectory of video generation has been driven by a continual expansion of what these models are expected to capture. Early generative models (Vondrick et al., 2016; Tulyakov et al., 2017) aimed to produce short, visually plausible clips, but the rise of large-scale diffusion-based generators (Ho et al., 2022b) has shifted the goal toward modelling not only the visual aspects but also the dynamics of the visual world itself. Trained on internet-scale video, today’s leading systems such as Sora (OpenAI, 2024), Veo (DeepMind, 2024), and Cosmos (NVIDIA et al., 2026) generate continuations of real scenes with striking temporal coherence, and are now being positioned as a path toward general-purpose simulators of the physical world for robotics, planning, and scientific discovery.
+Despite these advances, it remains unclear whether such models have actually internalized the physical laws governing the scenes they generate. Visual realism alone does not require a model to represent acceleration as constant under gravity, momentum as conserved through a collision, or matter as impenetrable through contact; it require only that the model produces trajectories statistically similar to those it has seen during training. Recent evaluations (Kang et al., 2025; Huberman et al., 2026) have shown that scaling video diffusion models fails to extrapolate basic mechanics outside the training distribution, with generations instead mimicking the nearest in-distribution example. Compounding this, large-scale video diffusion models operate in the latent space of a variational autoencoder (VAE) trained purely for reconstruction, which is not explicitly optimized to capture the semantic or physical structure that representation encoders are known to encode (Bardes et al., 2024; Garrido et al., 2025). The model therefore has neither an explicit objective nor an implicit substrate that would push it to recover the laws governing the dynamics it is asked to generate.
+This raises a fundamental question: do modern video generation models encode physical knowledge internally, even when their output fails to capture it?
+Prior work has mainly approached this question through representation learning. Self-supervised encoders such as V-JEPA (Bardes et al., 2024; Assran et al., 2025a) learn latent spaces optimized for predicting future states and can distinguish physically plausible from implausible videos (Garrido et al., 2025). These results suggest that physical structure can emerge when models are trained with predictive objectives; however, it remains unclear whether a similar structure exists in diffusion models trained for generation rather than prediction.
+A key obstacle is access: diffusion models do not expose the latent trajectories associated with real videos, making it difficult to probe how internal representations evolve. We address this by approximately inverting the generation process. Starting from a clean video latent, we integrate the learned velocity field backward to recover an approximate trajectory through the model’s intermediate states, providing access to its internal representations. Using this framework, we find that video diffusion models contain a clear, decodable signal of physical plausibility within their internal states, even when their generated outputs violate the same physical laws. This is surprising because these models are not trained with predictive or physics-aware objectives, and their inputs come from reconstruction-based VAEs that do not encode physical structure. Our results therefore show that physically meaningful representations can emerge as a byproduct of the denoising computation itself. Our analysis goes beyond probing by combining trajectory reconstruction with causal interventions, allowing us to study both where the physical information is readable and how it influences generation.
+Our contributions are threefold. First, we introduce a reverse-sampling approach to probing video diffusion models on real world videos. Second, we show that physical plausibility and quantitative physical variables are decodable from intermediate transformer blocks, despite having models trained without a predictive representation objective. Third, we characterize the structure of this signal across depth and causal interventions, showing that physical information emerges naturally and physical signal increases as trajectories more closely follow a model’s underlying continuous dynamics.
+2 Related Work
+We review prior works on physical understanding in video models, focusing on both generative approaches and self-supervised representation learning.
+Video Generation and Physics.
+Diffusion-based models have driven rapid progress in video generation, enabling the synthesis of long, temporally coherent sequences with high visual fidelity (Ho et al., 2022b; Blattmann et al., 2023; OpenAI, 2024; DeepMind, 2024). These models operate in latent spaces learned by pretrained autoencoders and generate videos by iteratively denoising noise samples. At scale, they exhibit emerging capabilities such as compositional reasoning and interaction understanding (Wiedemer et al., 2025), motivating their use as general-purpose world simulators. However, it remains unclear whether such behaviors reflect an internalization of physical laws or arise from statistical pattern matching over training data.
+A growing body of work aims to improve the physical realism of generated videos. Some approaches introduce motion priors or enforce temporal consistency (Ho et al., 2022a), while others incorporate structured constraints or differentiable simulators (Liu et al., 2025). World-model-inspired methods instead attempt to learn dynamics directly in latent space, often using object-centric or factorized representations (Ha and Schmidhuber, 2018; Hafner et al., 2019). Despite these advances, recent evaluations show that current video models struggle to extrapolate even simple mechanics beyond their training distribution (Huberman et al., 2026; Kang et al., 2025). Importantly, this line of work focuses on improving outputs, rather than determining whether standard diffusion models already encode physical structure internally.
+Representation Learning and Emergent Physics.
+A complementary line of work studies the emergence of physical understanding in learned representations. Self-supervised video encoders such as V-JEPA (Bardes et al., 2024; Assran et al., 2025a) learn predictive representations that encode semantic and dynamical structure. These representations have been shown to distinguish physically plausible from implausible videos with high accuracy (Garrido et al., 2025), suggesting that predictive objectives naturally encourage physical abstraction. Subsequent work has further localized these signals within model depth and features (Joseph et al., 2026). In contrast, diffusion models rely on reconstruction-based latents and are not trained to predict future states, leaving it unclear whether comparable physical structure can emerge in their internal representations.
+Concurrent work by Tang et al. (2026) reports similar physics-related cues in intermediate diffusion-transformer features of CogVideoX-2B, probed on clean latents with noise added directly. Under a deterministic sampler, however, each clean video is reached from a single noise sample along a single trajectory, so a random perturbation, especially at high noise levels, takes the probed state off that path. We instead follow the model’s velocity field backward, so the probed states lie on the generative trajectory. We later demonstrate that the strength of the signal depends on how closely the probed states adhere to the true trajectory.
+3 Method
+Figure 1: Reverse sampling and probing. Given a clean video latent 𝐙1\mathbf{Z}_{1}, we integrate the velocity field vθv_{\theta} backwards to noise. Internal activations recorded at every block and timestep along the trajectory are probed to predict physical plausibility.
+We present our approach for obtaining the internal features of a video diffusion model on any given real video. As illustrated in Figure 1, we recover an approximate latent trajectory by integrating the learned velocity field backward from a clean video latent to noise, and probe the internal activations along this trajectory. We first describe the flow-matching preliminaries and the forward sampling process from noise to clean data. We then present our reverse sampling procedure in Section 3.1, and quantify the approximation error that bounds the fidelity of the recovered internal representation in Appendix A. We then describe the block-level noise intervention and probe-surprise metric we use to identify which components are responsible for the physical signal in Section 3.2.
+Preliminaries. Flow-based generative models learn a time-dependent velocity field vθ:ℝd×[0,1]→ℝdv_{\theta}:\mathbb{R}^{d}\times[0,1]\to\mathbb{R}^{d} that transports samples from a simple prior p0=𝒩⁡(𝟎,𝐈)p_{0}=\mathcal{N}(\mathbf{0},\mathbf{I}) to the data distribution p1≈pdatap_{1}\approx p_{\mathrm{data}}. Given a noise sample 𝐙0∼p0\mathbf{Z}_{0}\sim p_{0}, the model generates a clean sample 𝐙1\mathbf{Z}_{1} by integrating the learned velocity field along the forward ordinary differential equation (ODE)
+d​𝐙t/d​t=vθ​(𝐙t,t),t∈[0,1],{d\mathbf{Z}_{t}}\big/{dt}=v_{\theta}(\mathbf{Z}_{t},t),\qquad t\in[0,1],
+(1)
+from t=0t=0 to t=1t=1. In practice, this integral is evaluated numerically with a fixed discretisation 0=t0<t1<⋯<tN=10=t_{0}<t_{1}<\cdots<t_{N}=1 and a one-step integrator such as Euler,
+𝐙tk+1=𝐙tk+Δ​tk⋅vθ​(𝐙tk,tk),Δ​tk=tk+1−tk.\mathbf{Z}_{t_{k+1}}=\mathbf{Z}_{t_{k}}+\Delta t_{k}\cdot v_{\theta}(\mathbf{Z}_{t_{k}},t_{k}),\qquad\Delta t_{k}=t_{k+1}-t_{k}.
+(2)
+For a video diffusion model, 𝐙t\mathbf{Z}_{t} is the latent encoding of a video under a pretrained autoencoder, and each evaluation of vθv_{\theta} requires a full forward pass through a transformer backbone. This forward pass is the computation whose internal features we aim to examine.
+3.1 Reverse sampling
+A core challenge in probing the internal representations of diffusion models is the lack of access to latent trajectories. The model provides no way to recover the internal state it would associate with a given real video, and so the trajectories we would want to examine are never produced. These are the trajectories tied to real videos with known physical plausibility, the only ones against which an internal signal can be tested.
+Our insight is that such trajectories can be recovered by running the model’s own sampler in reverse. Concretely, for any video XX from a dataset of our choosing, we encode it with the variational autoencoder associated with the given video diffusion model to obtain the clean latent 𝐙1=ℰ⁡(X)\mathbf{Z}_{1}=\mathcal{E}(X), and then integrate the forward ODE in reverse from t=1t=1 back to t=0t=0 to recover the noise sample 𝐙0\mathbf{Z}_{0} together with the full trajectory {𝐙tk}k=0N\{\mathbf{Z}_{t_{k}}\}_{k=0}^{N} traversed along the way.
+The exact reverse of the Euler update in Eq. 2 is the implicit Euler step,
+𝐙tk=𝐙tk+1−Δ​tk⋅vθ​(𝐙tk,tk),\mathbf{Z}_{t_{k}}=\mathbf{Z}_{t_{k+1}}-\Delta t_{k}\cdot v_{\theta}(\mathbf{Z}_{t_{k}},t_{k}),
+(3)
+in which the unknown 𝐙tk\mathbf{Z}_{t_{k}} appears on both sides of the equation inside the nonlinear velocity field. Solving Eq. 3 therefore requires an iterative solver at every step, multiplying the cost of reverse sampling by an order of magnitude over forward generation.
+We find that an explicit approximation suffices: starting from 𝐙1\mathbf{Z}_{1}, we integrate the velocity field backwards to noise with an Euler or Heun scheme,
+𝐙tk=𝐙tk+1−Δ​tk⋅vθ​(𝐙tk+1,tk+1),\mathbf{Z}_{t_{k}}=\mathbf{Z}_{t_{k+1}}-\Delta t_{k}\cdot v_{\theta}(\mathbf{Z}_{t_{k+1}},t_{k+1}),
+(4)
+evaluating the velocity at the known endpoint instead of the unknown one. This requires a single network evaluation per step, matching the forward sampling cost. Resampling the recovered 𝐙0\mathbf{Z}_{0} through the forward process recovers the original video up to minor artifacts, confirming that internal layers traverse video-preserving trajectories. We bound the approximation error in Appendix A.
+To quantify the physical information in these representations, we train linear probes (Alain and Bengio, 2018) on the recovered outputs of each of the transformer blocks to predict physical plausibility. Details of the probing protocol are provided in Section 4.
+3.2 Intervention
+Having defined a way to extract internal representations via reverse sampling, we next ask which parts of the model are causally responsible for carrying that signal. Inspired by causal tracing and activation patching methods for localizing functional components in generative models (Clark et al., 2019; Meng et al., 2023), we perturb transformer blocks during generation and measure the resulting change in probe-assessed physical plausibility similar to Meng et al. (2023). During generation, we hook into each transformer block in turn and corrupt its output activations, and then measure how much the resulting video’s probe-assessed plausibility changes relative to an unmodified baseline generated from the same noise latent.
+For each block, we replace its output hidden states 𝐡\mathbf{h} with
+𝐡~=𝐡+α⋅𝝈⁡(𝐡)⊙ϵ,ϵ∼𝒩⁡(𝟎,𝐈),\tilde{\mathbf{h}}=\mathbf{h}+\alpha\cdot\boldsymbol{\sigma}(\mathbf{h})\odot\boldsymbol{\epsilon},\qquad\boldsymbol{\epsilon}\sim\mathcal{N}(\mathbf{0},\mathbf{I}),
+(5)
+where 𝝈⁡(𝐡)\boldsymbol{\sigma}(\mathbf{h}) is the per-token standard deviation over features and α\alpha is the intervention strength. Scaling noise to the local activation magnitude ensures α\alpha has consistent interpretation across blocks regardless of depth. The intervention is applied at every denoising step of the full generation trajectory.
+Since diffusion models do not expose predictive future representations, we approximate surprise using the learned plausibility probes trained to classify physically plausible vs implausible videos from intermediate representations. These probes serve as a readout of the physical signal encoded in the model’s internal blocks. To quantify how much a given block contributes to the physical signal, we adopt a probe-surprise metric inspired by Garrido et al. (2025), which interprets surprise as prediction error in representation space. In the absence of access to predictive latent trajectories, we use learned probes as a surrogate to estimate this error and thereby measure physical plausibility.
+For a generated video VV, we re-invert it via the process in Section 3.1, capture hidden states at probe inversion steps 𝒮\mathcal{S}, and score each with the corresponding linear probe. The probe surprise at step ss is
+ψs​(V)=logitimplausible​(s,V)−logitplausible​(s,V),\psi_{s}(V)=\text{logit}_{\text{implausible}}(s,V)-\text{logit}_{\text{plausible}}(s,V),
+(6)
+and we aggregate over steps as ψ¯​(V)=1|𝒮|​∑s∈𝒮ψs​(V)\bar{\psi}(V)=\frac{1}{|\mathcal{S}|}\sum_{s\in\mathcal{S}}\psi_{s}(V). For each intervened video VbV_{b}, we record the surprise shift
+Δb=ψ¯​(Vb)−ψ¯​(Vbase),\Delta_{b}=\bar{\psi}(V_{b})-\bar{\psi}(V_{\text{base}}),
+(7)
+where VbaseV_{\text{base}} is the baseline video from the same noise latent without intervention. A positive Δb\Delta_{b} means corrupting block bb makes the video appear less physically plausible to the probe; a near-zero Δb\Delta_{b} means that block carries little physical signal.
+4 Experiments
+Our experiments address five questions: (i) Is physical structure decodable from the internal states of video diffusion models, and how does this compare to representation-learning baselines such as V-JEPA (Section 4.1)? (ii) Where does this signal emerge across model depth and along the denoising trajectory (Section 4.1)? (iii) Which components of the model causally influence physical plausibility during generation (Section 4.2)? (iv) Do these internal representations capture underlying physical variables beyond binary plausibility (Section 4.4)? (v) Does preserving the reconstructed endpoint suffice, or does physical decodability depend on trajectory fidelity (Section 4.5)?
+4.1 Physical Understanding Emerges Internally
+Figure 2: Physical plausibility is decodable from the internal states of video diffusion models. Probe accuracy on (Left) IntPhys and (Middle) InfLevel for WAN, LTX, and CogVideoX, compared against V-JEPA 2 (L,g) and VideoMAE (L,g). (Right) Diffusion video models outperform representation encoder on average. Error bars demonstrate standard error of the mean across 5 seeds.
+Benchmarks and baselines. To enable a direct comparison with existing evidence on physical understanding in video models, we first evaluate on two benchmarks widely used in this literature: IntPhys (Riochet et al., 2018) and InfLevel (Weihs et al., 2022). Both provide pairs of physically plausible and implausible videos and have been used to evaluate self-supervised representation encoders through the violation-of-expectation paradigm, which allows us to place our results alongside V-JEPA 2 (Bardes et al., 2024; Assran et al., 2025b) and VideoMAEv2 (Wang et al., 2023). We additionally report results on the more recent IntPhys 2 benchmark (Bordes et al., 2025), which applies the same paradigm to more complex settings (Appendix D). Finally, we adopt the dataset from Kang et al. (2025) to evaluate whether the internal representations carry information beyond a binary plausibility. This dataset is generated by a deterministic 2D physics simulator with known, controllable parameters including initial velocity, mass, size, and trajectory type, which allows us to test whether the model’s internal states encode the underlying physical parameters rather than simple plausibility output. Datasets are further discussed in Appendix B.
+Backbones. We study three large-scale video diffusion models that operate in the latent space of normal VAEs: WAN (Wan et al., 2025), LTX (HaCohen et al., 2024), and CogVideoX (Hong et al., 2022; Yang et al., 2024). This covers three distinct architectural families within the current generation of latent video diffusion models, and allows us to assess whether our findings are specific to a particular backbone or reflect a more general property of how physical information is organized in diffusion-based video generators. Beyond the primary results presented in the next section for these three models, we also demonstrate the latent space structure in which they operate which does not demonstrate any physical structure (see Appendix C).
+Probing protocol.
+For each video, we recover the latent trajectory using the reverse sampling procedure of Section 3.1. At each inversion step and transformer block, we extract the hidden representations and train a linear probe to predict physical plausibility on a held-out test split. We use a 60/40 train/test split across all models and report held-out accuracy averaged over categories. Probes are trained independently for each block and inversion step, allowing us to map where in depth and along the trajectory physical information becomes linearly decodable.
+Main comparisons.
+We first test whether physical plausibility is decodable from the internal states of a video diffusion model. For each video, we apply the reverse sampling procedure of Section 3.1 with K=100K=100 integration steps, extract the internal activations at every transformer block along the trajectory, and train the probe to classify plausible from implausible clips on IntPhys and InfLevel. Figure 2 reports mean probe accuracy across blocks at the midpoint of the reverse trajectory (t=0.5t=0.5), compared with mean probe accuracy of V-JEPA 2 (ViT-L and ViT-g) (Bardes et al., 2024; Assran et al., 2025b) and VideoMAE (Large and Giant) (Wang et al., 2023). Across both benchmarks and all three video diffusion models we evaluate, namely WAN-1.3B, CogVideoX-2B, and LTX-2B, probe accuracy on internal states reaches and frequently exceeds that of dedicated representation encoders. Averaged across all categories of both benchmarks (Figure 2 Right), every diffusion model outperforms all four encoders, with WAN-1.3B reaching 81.27%81.27\% against 71.36%71.36\% for V-JEPA 2 ViT-L.
+Note that the accuracies reported in Figure 2 are per-video, where the probe must classify each clip in isolation. As noted by (Riochet et al., 2018; Garrido et al., 2025), this is a more difficult task than a simple pairwise evaluation where the model is shown a plausible/implausible pair sharing the same context and asked only which of the two is the impossible one. For completeness and a result comparable to the previous work, we also present the pairwise evaluation in Figure 3.
+Figure 3: Pairwise accuracy on IntPhys and InfLevel. Following the protocol of Garrido et al. (2025), the probe is shown a plausible/implausible pair and predicts which is implausible; colours as in Figure 2. The diffusion models match or exceed all four encoders (V-JEPA 2 ViT-L and ViT-g, VideoMAE-Large and VideoMAE-Giant).
+This result is non-trivial since the latent space these diffusion models operate in carries no physical signal on its own: probing the VAE latents directly, before any flow computation, yields chance accuracy (5̃0%) across all categories. This holds for all three VAEs we evaluate, so we report their averaged accuracy as a single value in Figure 2. We also show in Appendix C that the VAE latents of plausible and implausible videos are visually indistinguishable under t-SNE. The physical signal we recover is therefore not inherited from a structured input representation, as it is for V-JEPA whose embedding space is shaped by a self-supervised predictive objective. It is constructed by the diffusion model itself, in the course of transporting the video through its learned flow. This makes the result qualitatively different from prior findings in V-JEPA-style models, since the representation is not the training target but a byproduct of generative denoising.
+Figure 4: Physical plausibility emerges across the entire reverse trajectory and at intermediate depth. For each diffusion model (WAN-1.3B, CogVideoX-2B, LTX-2B), we report per-video probe accuracy at every transformer block (x-axis) and every noise level along the reverse trajectory (y-axis); \bigwhitestar\bigwhitestar mark the best-performing block at each noise level. Right: per-block accuracy of V-JEPA 2 ViT-L and VideoMAE-Large under the same probing protocol, plotted on the same y-axis range.
+Emergence zone.
+One might assume that physical representations emerge only once the model is close to clean data, and that our choice of reporting at t=0.5t=0.5 in Section 4.1 obscures a strong dependence on the noise level. We test this directly by probing every transformer block at every point along the reverse trajectory, and mapping where, in depth and time, the physical signal is concentrated. Figure 4 shows per-video probe accuracy across this full grid for all three diffusion models, alongside per-block accuracy of V-JEPA 2 ViT-L and VideoMAE-Large under the same protocol.
+The physical signal is sustained across most of the reverse trajectory. For every diffusion model and every noise level except at 0.0%, the best-performing block achieves an accuracy above 76%76\%, and the best performing model WAN achieves 88.90%88.90\% in its richest block. Notably, these physical signals are much weaker in earlier blocks and near the clean data. Similarly, throughout noise levels, the first and second block commonly achieve lowest accuracies in the given noise level. Beyond this trivial floor, physical decodability is not localised to a narrow band of noise levels: the model maintains it from near-noise all the way to near-data.
+The signal is, however, localised in depth. Across all three diffusion models the best blocks cluster nearly in the intermediate-to-late depth of the network, with the best block across noise levels at block 2222 for WAN-1.3B, block 2121 for CogVideoX-2B, and block 1717 for LTX-2B. This is consistent with the emergence zone reported by Joseph et al. (2026) for V-JEPA, which we also reproduce in the right panel of Figure 4: physical information emerges at intermediate depth across architectures with otherwise different training objectives, suggesting that intermediate-depth emergence is a general property of how video models organise physical computation rather than an artefact of any particular training recipe. Thus, physical information is not confined to the clean-video endpoint; it is organized throughout the denoising trajectory, with strongest linear decodability at intermediate depth.
+4.2 Causal Localization via Block Interventions
+Figure 5: Mean probe-surprise shift Δb\Delta_{b} per transformer block on IntPhys, evaluated using the step 50 (noise level 50%) probe. Colored bars highlight the top 8 blocks with highest surprise per model, while gray bars denote the remaining blocks. Larger values indicate that perturbing a given block leads to a greater degradation in the surprise probe metric.
+To identify which transformer blocks are causally responsible for the physical signal, we apply the noise intervention of Section 3.2 independently to each of the 30 blocks of WAN across 180 plausible scenes, and measure the resulting surprise shift Δb\Delta_{b} averaged over scenes and probe inversion steps. Importantly, the blocks that are easiest to decode from need not be identical to the blocks whose corruption most affects generation. The former measures where physical information is most linearly readable; the latter measures which components causally influence the generated trajectory.
+Figure 5 shows that causal sensitivity is distributed across depth, with a structured and model-dependent pattern rather than a single localized region. For WAN-1.3B, early layers (blocks 0–8) exhibit the strongest sensitivity, with peak shifts around blocks 3–5, but mid and later layers retain non-negligible influence, leading to a relatively broad distribution of causal effect. CogVideoX-2B displays a sharper early-layer dominance, where the first few blocks produce the largest surprise shifts, followed by a drop in intermediate layers and a partial recovery at later depth. In contrast, LTX-2B exhibits a distinctly bimodal pattern: both early and late layers show high sensitivity, while intermediate layers contribute comparatively less.
+These results indicate that causal influence over physical plausibility is not confined to a narrow subset of layers, but instead distributed across multiple stages of computation. Rather than being localized to specific layers, physical information appears to be injected early, transformed across depth, and in some architectures further refined at later stages. Comparing with the probing results of Section 4.1, we observe that the layers where physical information is most linearly decodable do not coincide with those that are most causally sensitive. Probing peaks at intermediate depth, whereas interventions show that perturbing earlier (and in some cases later) layers has the largest effect on the generated trajectory. This suggests that physical structure is established early in the computation and propagated through the network, becoming most linearly accessible only at intermediate layers.
+4.3 Compressed DiT States Yield Stronger Probing Accuracy
+Figure 6: Internal diffusion model states encode quantitative scene parameters. For each model we train a linear regressor on all the blocks to predict the initial position x0x_{0} (top) and initial velocity v0v_{0} (bottom) of a parabolic ball trajectory (Kang et al., 2025) and plot the best-performing one. All three models match V-JEPA 2 and VideoMAE-Large on x0x_{0}, with R2=1.00R^{2}=1.00. For v0v_{0}, WAN-1.3B reaches R2=0.88R^{2}=0.88 while wider DiTs reach R2≥0.99R^{2}\geq 0.99, consistent with capacity arguments in Section 4.3.
+A natural question is whether the gap between WAN-1.3B and the larger CogVideoX-2B and LTX-2B reflects a specific architectural choice or training recipe. Although this is a difficult aspect to isolate, we observe a linear relationship between the physical understanding and DiT dimensions. Figure 7 plots the best per-video accuracy against the internal dimensions of the DiT. Accuracy decreases monotonically as the dimension grows, and the ranking does not track parameter count: WAN-1.3B is both the smallest model and the most compressed, and yields the highest probe accuracy.
+Figure 7: Best per-video accuracy decreases with DiT dimension. Across three diffusion models, probe accuracy at the best block is inversely related to the hidden dimension of the DiT, and is not explained by parameter count.
+One possible explanation is that this is a consequence of the limited representational capacity each DiT has available for transporting noise to clean video. A narrower model cannot encode every aspect of the scene equally well, and is forced to prioritise the spatiotemporal semantic structure required for coherent denoising over the high-frequency texture detail that determines visual sharpness. A wider model has the capacity to do both, and its internal states correspondingly allocate part of their dimensionality to texture-level content that is irrelevant to physical plausibility. The physical signal in a wider DiT is therefore not absent but diluted, spread across dimensions that simultaneously encode information the probe does not need. We treat this trend as suggestive rather than conclusive, since it is measured across three architectures that differ in more than hidden dimension.
+4.4 Beyond Binary Plausibility
+Benchmarks (Section 4.1) test whether the model can distinguish a physically plausible video from an implausible one, which is a binary judgement. We next ask whether the internal signal reflects genuine physical variables rather than only a binary plausibility boundary. We use the parabolic-motion subset of Kang et al. (2025), in which a ball is launched from a known initial position x0x_{0} and initial velocity v0v_{0} and evolves under deterministic 2D physics. For each video we extract internal activations at every block at t=0.5t=0.5 and train a linear regressor to predict x0x_{0} and v0v_{0} from a single block.
+Figure 6 shows that all three diffusion models recover both quantities with near-perfect linear fit. Every model achieves R2≥0.99R^{2}\geq 0.99 on x0x_{0}, and the diffusion models reach R2R^{2} values between 0.880.88 and 0.990.99 on v0v_{0}, matching V-JEPA 2 and VideoMAE-Large. The internal states therefore carry not only the fact that the trajectory is consistent with gravity but the specific initial conditions that generated it. These parameters are not explicitly supervised during diffusion training.
+The one informative deviation is on v0v_{0}, where WAN-1.3B reaches R2=0.88R^{2}=0.88 against 0.990.99 to 1.001.00 for the larger models. This pattern is consistent with the capacity argument of Section 4.3. A narrow DiT is forced to allocate its limited representational budget to the coarse spatiotemporal semantics that determine whether a trajectory is physically plausible. These semantics are sufficient to support binary plausibility detection and to recover a positional quantity like x0x_{0} that varies on a slow scale across the video. Recovering an instantaneous quantity like v0v_{0} requires resolving finer-grained temporal detail, and a wider DiT has the capacity left over after encoding the coarse semantics to preserve enough of this detail to support precise regression. The same property that gives WAN the cleanest binary physical signal also limits how finely it can read off the parameters underlying that signal.
+4.5 Physics lives in the flow
+Figure 8: Reconstruction can succeed where physical decoding fails. Reconstructions from reverse sampling with 2020 and 100100 steps remain visually faithful, however per-video probe accuracy as a function of inversion steps collapses from 0.820.82 at 100100 steps to 0.570.57 at 2020.
+The reverse sampling procedure of Section 3.1 approximates a continuous ODE with KK discrete steps.
+We test whether physical signals are preserved as long as the reconstructed video remains visually faithful.
+Figure 8 reports both quantities as a function of KK for WAN-1.3B. The two come apart sharply. At K=20K=20 the recovered noise reconstructs the original video with only mild quality loss, yet probe accuracy collapses from 0.820.82 to 0.570.57, close to chance. At K=40K=40 accuracy already recovers most of the way to its asymptote, and the curve plateaus thereafter. The discretisation needed to generate a physically plausible-looking video is therefore strictly coarser than the discretisation needed to compute physical information.
+We interpret this finding as evidence that the physical signal is a property of the exact ODE trajectory the model would integrate in the continuum limit, not of the endpoints of that trajectory. Training the model to transport every noise sample to every clean video shapes a specific path through the latent space, and the internal states encode physical information at every point along that path. A coarse discretisation does not follow this path. It takes large steps that land in the same neighbourhood at every checkpoint, so the endpoints still produce a faithful video, but the intermediate states no longer correspond to the points the model would have visited under exact integration. The trajectory is what carries the physics, and a coarse trajectory is a different trajectory.
+To test this further we repeat the 20-step reverse sampling with a Heun solver and compare it directly to Euler. Figure 9 shows that the more accurate integrator partially recovers the physical signal, supporting the view that decodability tracks the fidelity of the discretised trajectory.
+5 Conclusion and Future Work
+Figure 9: Accurate discretization improves decodability. Probe accuracy with Heun solver exceeds Euler.
+We studied whether video diffusion models internally encode physical structure despite being trained purely for generation. By approximately inverting the sampling process, we recovered latent trajectories for real videos and probed the internal states of multiple diffusion models. We find that physical plausibility is linearly decodable from transformer states, even though it is absent from the VAE latent input. This signal persists across the reverse trajectory, is most accessible at intermediate depth, and encodes quantitative physical parameters. These results suggest that physically meaningful representations can emerge as a byproduct of generative denoising. Future work could leverage these signals for physics-aware guidance and further explore their potential role as latent spaces for world modeling.
+Limitations
+Our analysis relies on approximate reverse sampling, which may introduce trajectory errors. While reconstruction consistency supports its validity, fine-grained conclusions may depend on discretization. Linear probes demonstrate decodability but do not imply that the model explicitly represents physical laws, and our probe-based metric may inherit bias from the learned classifier. More broadly, our results are correlational: although interventions provide partial causal evidence, they do not fully establish that the model internally encodes physical laws in a mechanistic or human-interpretable form.
+Acknowledgments and Disclosure of Funding
+This work was supported by the UK Engineering and Physical Sciences Research Council (EPSRC) under grant EP/W524414/1. This work was also supported by the Natural Sciences and Engineering Research Council of Canada (NSERC). The authors acknowledge the use of resources provided by the Isambard-AI National AI Research Resource (AIRR). Isambard-AI is operated by the University of Bristol and is funded by the UK Government’s Department for Science, Innovation and Technology (DSIT) via UK Research and Innovation; and the Science and Technology Facilities Council [ST/AIRR/I-A-I/1023].
+References
+Alain and Bengio [2018]
+Guillaume Alain and Yoshua Bengio.
+Understanding intermediate layers using linear classifier probes,
+2018.
+URL https://arxiv.org/abs/1610.01644.
+Assran et al. [2025a]
+Mido Assran, Adrien Bardes, David Fan, Quentin Garrido, Russell Howes, Mojtaba,
+Komeili, Matthew Muckley, Ammar Rizvi, Claire Roberts, Koustuv Sinha, Artem
+Zholus, Sergio Arnaud, Abha Gejji, Ada Martin, Francois Robert Hogan, Daniel
+Dugas, Piotr Bojanowski, Vasil Khalidov, Patrick Labatut, Francisco Massa,
+Marc Szafraniec, Kapil Krishnakumar, Yong Li, Xiaodong Ma, Sarath Chandar,
+Franziska Meier, Yann LeCun, Michael Rabbat, and Nicolas Ballas.
+V-jepa 2: Self-supervised video models enable understanding,
+prediction and planning, 2025a.
+URL https://arxiv.org/abs/2506.09985.
+Assran et al. [2025b]
+Mido Assran, Adrien Bardes, David Fan, Quentin Garrido, Russell Howes, Matthew
+Muckley, Ammar Rizvi, Claire Roberts, Koustuv Sinha, Artem Zholus, et al.
+V-jepa 2: Self-supervised video models enable understanding,
+prediction and planning.
+arXiv preprint arXiv:2506.09985, 2025b.
+Bardes et al. [2024]
+Adrien Bardes, Quentin Garrido, Jean Ponce, Xinlei Chen, Michael Rabbat, Yann
+LeCun, Mido Assran, and Nicolas Ballas.
+V-JEPA: Latent video prediction for visual representation learning,
+2024.
+URL https://openreview.net/forum?id=WFYbBOEOtv.
+Blattmann et al. [2023]
+Andreas Blattmann, Robin Rombach, Huan Ling, Tim Dockhorn, Seung Wook Kim,
+Sanja Fidler, and Karsten Kreis.
+Align your latents: High-resolution video synthesis with latent
+diffusion models, 2023.
+URL https://arxiv.org/abs/2304.08818.
+Bordes et al. [2025]
+Florian Bordes, Quentin Garrido, Justine T Kao, Adina Williams, Michael Rabbat,
+and Emmanuel Dupoux.
+Intphys 2: Benchmarking intuitive physics understanding in complex
+synthetic environments (2025).
+URL https://arxiv. org/abs/2506.098, 49, 2025.
+Clark et al. [2019]
+Kevin Clark, Urvashi Khandelwal, Omer Levy, and Christopher D. Manning.
+What does BERT look at? an analysis of bert’s attention.
+CoRR, abs/1906.04341, 2019.
+URL http://arxiv.org/abs/1906.04341.
+DeepMind [2024]
+Google DeepMind.
+Veo: A high-quality video generation model.
+Technical Report, 2024.
+Garrido et al. [2025]
+Quentin Garrido, Nicolas Ballas, Mahmoud Assran, Adrien Bardes, Laurent Najman,
+Michael Rabbat, Emmanuel Dupoux, and Yann LeCun.
+Intuitive physics understanding emerges from self-supervised
+pretraining on natural videos, 2025.
+URL https://arxiv.org/abs/2502.11831.
+Ha and Schmidhuber [2018]
+David Ha and Jürgen Schmidhuber.
+World models.
+CoRR, abs/1803.10122, 2018.
+URL http://arxiv.org/abs/1803.10122.
+HaCohen et al. [2024]
+Yoav HaCohen, Nisan Chiprut, Benny Brazowski, Daniel Shalem, Dudu Moshe, Eitan
+Richardson, Eran Levin, Guy Shiran, Nir Zabari, Ori Gordon, et al.
+Ltx-video: Realtime video latent diffusion.
+arXiv preprint arXiv:2501.00103, 2024.
+Hafner et al. [2019]
+Danijar Hafner, Timothy P. Lillicrap, Jimmy Ba, and Mohammad Norouzi.
+Dream to control: Learning behaviors by latent imagination.
+CoRR, abs/1912.01603, 2019.
+URL http://arxiv.org/abs/1912.01603.
+Ho et al. [2022a]
+Jonathan Ho, William Chan, Chitwan Saharia, Jay Whang, Ruiqi Gao, Alexey
+Gritsenko, Diederik P. Kingma, Ben Poole, Mohammad Norouzi, David J. Fleet,
+and Tim Salimans.
+Imagen video: High definition video generation with diffusion models,
+2022a.
+URL https://arxiv.org/abs/2210.02303.
+Ho et al. [2022b]
+Jonathan Ho, Tim Salimans, Alexey Gritsenko, William Chan, Mohammad Norouzi,
+and David J. Fleet.
+Video diffusion models, 2022b.
+URL https://arxiv.org/abs/2204.03458.
+Hong et al. [2022]
+Wenyi Hong, Ming Ding, Wendi Zheng, Xinghan Liu, and Jie Tang.
+Cogvideo: Large-scale pretraining for text-to-video generation via
+transformers.
+arXiv preprint arXiv:2205.15868, 2022.
+Huberman et al. [2026]
+Saar Huberman, Kfir Goldberg, Or Patashnik, Sagie Benaim, and Ron Mokady.
+Semanticmoments: Training-free motion similarity via third moment
+features, 2026.
+URL https://arxiv.org/abs/2602.09146.
+Joseph et al. [2026]
+Sonia Joseph, Quentin Garrido, Randall Balestriero, Matthew Kowal, Thomas Fel,
+Shahab Bakhtiari, Blake Richards, and Mike Rabbat.
+Interpreting physics in video world models, 2026.
+URL https://arxiv.org/abs/2602.07050.
+Kang et al. [2025]
+Bingyi Kang, Yang Yue, Rui Lu, Zhijie Lin, Yang Zhao, Kaixin Wang, Gao Huang,
+and Jiashi Feng.
+How far is video generation from world model: A physical law
+perspective, 2025.
+URL https://arxiv.org/abs/2411.02385.
+Liu et al. [2025]
+Zhuoman Liu, Weicai Ye, Yan Luximon, Pengfei Wan, and Di Zhang.
+Physflow: Unleashing the potential of multi-modal foundation models
+and video diffusion for 4d dynamic physical scene simulation, 2025.
+URL https://arxiv.org/abs/2411.14423.
+Meng et al. [2023]
+Kevin Meng, David Bau, Alex Andonian, and Yonatan Belinkov.
+Locating and editing factual associations in gpt, 2023.
+URL https://arxiv.org/abs/2202.05262.
+NVIDIA et al. [2026]
+NVIDIA, :, Arslan Ali, Junjie Bai, Maciej Bala, Yogesh Balaji, Aaron Blakeman,
+Tiffany Cai, Jiaxin Cao, Tianshi Cao, Elizabeth Cha, Yu-Wei Chao, Prithvijit
+Chattopadhyay, Mike Chen, Yongxin Chen, Yu Chen, Shuai Cheng, Yin Cui, Jenna
+Diamond, Yifan Ding, Jiaojiao Fan, Linxi Fan, Liang Feng, Francesco Ferroni,
+Sanja Fidler, Xiao Fu, Ruiyuan Gao, Yunhao Ge, Jinwei Gu, Aryaman Gupta,
+Siddharth Gururani, Imad El Hanafi, Ali Hassani, Zekun Hao, Jacob Huffman,
+Joel Jang, Pooya Jannaty, Jan Kautz, Grace Lam, Xuan Li, Zhaoshuo Li,
+Maosheng Liao, Chen-Hsuan Lin, Tsung-Yi Lin, Yen-Chen Lin, Huan Ling, Ming-Yu
+Liu, Xian Liu, Yifan Lu, Alice Luo, Qianli Ma, Hanzi Mao, Kaichun Mo,
+Seungjun Nah, Yashraj Narang, Abhijeet Panaskar, Lindsey Pavao, Trung Pham,
+Morteza Ramezanali, Fitsum Reda, Scott Reed, Xuanchi Ren, Haonan Shao, Yue
+Shen, Stella Shi, Shuran Song, Bartosz Stefaniak, Shangkun Sun, Shitao Tang,
+Sameena Tasmeen, Lyne Tchapmi, Wei-Cheng Tseng, Jibin Varghese, Andrew Z.
+Wang, Hao Wang, Haoxiang Wang, Heng Wang, Ting-Chun Wang, Fangyin Wei, Jiashu
+Xu, Dinghao Yang, Xiaodong Yang, Haotian Ye, Seonghyeon Ye, Xiaohui Zeng,
+Jing Zhang, Qinsheng Zhang, Kaiwen Zheng, Andrew Zhu, and Yuke Zhu.
+World simulation with video foundation models for physical ai, 2026.
+URL https://arxiv.org/abs/2511.00062.
+OpenAI [2024]
+OpenAI.
+Video generation models as world simulators.
+Technical Report, 2024.
+Riochet et al. [2018]
+Ronan Riochet, Mario Ynocente Castro, Mathieu Bernard, Adam Lerer, Rob Fergus,
+Véronique Izard, and Emmanuel Dupoux.
+Intphys: A framework and benchmark for visual intuitive physics
+reasoning.
+CoRR, abs/1803.07616, 2018.
+URL http://arxiv.org/abs/1803.07616.
+Tang et al. [2026]
+Chujun Tang, Lei Zhong, and Fangqiang Ding.
+Seeking physics in diffusion noise, 2026.
+URL https://arxiv.org/abs/2603.14294.
+Tulyakov et al. [2017]
+Sergey Tulyakov, Ming-Yu Liu, Xiaodong Yang, and Jan Kautz.
+Mocogan: Decomposing motion and content for video generation.
+CoRR, abs/1707.04993, 2017.
+URL http://arxiv.org/abs/1707.04993.
+Vondrick et al. [2016]
+Carl Vondrick, Hamed Pirsiavash, and Antonio Torralba.
+Generating videos with scene dynamics.
+CoRR, abs/1609.02612, 2016.
+URL http://arxiv.org/abs/1609.02612.
+Wan et al. [2025]
+Team Wan, Ang Wang, Baole Ai, Bin Wen, Chaojie Mao, Chen-Wei Xie, Di Chen,
+Feiwu Yu, Haiming Zhao, Jianxiao Yang, Jianyuan Zeng, Jiayu Wang, Jingfeng
+Zhang, Jingren Zhou, Jinkai Wang, Jixuan Chen, Kai Zhu, Kang Zhao, Keyu Yan,
+Lianghua Huang, Mengyang Feng, Ningyi Zhang, Pandeng Li, Pingyu Wu, Ruihang
+Chu, Ruili Feng, Shiwei Zhang, Siyang Sun, Tao Fang, Tianxing Wang, Tianyi
+Gui, Tingyu Weng, Tong Shen, Wei Lin, Wei Wang, Wei Wang, Wenmeng Zhou, Wente
+Wang, Wenting Shen, Wenyuan Yu, Xianzhong Shi, Xiaoming Huang, Xin Xu, Yan
+Kou, Yangyu Lv, Yifei Li, Yijing Liu, Yiming Wang, Yingya Zhang, Yitong
+Huang, Yong Li, You Wu, Yu Liu, Yulin Pan, Yun Zheng, Yuntao Hong, Yupeng
+Shi, Yutong Feng, Zeyinzi Jiang, Zhen Han, Zhi-Fan Wu, and Ziyu Liu.
+Wan: Open and advanced large-scale video generative models.
+arXiv preprint arXiv:2503.20314, 2025.
+Wang et al. [2023]
+Limin Wang, Bingkun Huang, Zhiyu Zhao, Zhan Tong, Yinan He, Yi Wang, Yali Wang,
+and Yu Qiao.
+Videomae v2: Scaling video masked autoencoders with dual masking,
+2023.
+URL https://arxiv.org/abs/2303.16727.
+Weihs et al. [2022]
+Luca Weihs, Amanda Rose Yuile, Renée Baillargeon, Cynthia Fisher, Gary
+Marcus, Roozbeh Mottaghi, and Aniruddha Kembhavi.
+Benchmarking progress to infant-level physical reasoning in ai.
+TMLR, 2022.
+Wiedemer et al. [2025]
+Thaddäus Wiedemer, Yuxuan Li, Paul Vicol, Shixiang Shane Gu, Nick Matarese,
+Kevin Swersky, Been Kim, Priyank Jaini, and Robert Geirhos.
+Video models are zero-shot learners and reasoners, 2025.
+URL https://arxiv.org/abs/2509.20328.
+Yang et al. [2024]
+Zhuoyi Yang, Jiayan Teng, Wendi Zheng, Ming Ding, Shiyu Huang, Jiazheng Xu,
+Yuanming Yang, Wenyi Hong, Xiaohan Zhang, Guanyu Feng, et al.
+Cogvideox: Text-to-video diffusion models with an expert transformer.
+arXiv preprint arXiv:2408.06072, 2024.
+Appendix A Error Analysis of Explicit Reverse Sampling
+We derive the local and global error of the explicit reverse sampling scheme (Eq. 4) relative to the exact implicit inverse (Eq. 3). We reuse the notation of Section 3.1: vθv_{\theta} is the learned velocity field, {tk}k=0N\{t_{k}\}_{k=0}^{N} is a uniform time grid with step size h=tk+1−tkh=t_{k+1}-t_{k}, and 𝐙tkimp\mathbf{Z}_{t_{k}}^{\mathrm{imp}}, 𝐙tkexp\mathbf{Z}_{t_{k}}^{\mathrm{exp}} denote the implicit and explicit reverse trajectories, both initialised at 𝐙1\mathbf{Z}_{1}. We assume vθv_{\theta} is C1C^{1} in both arguments and LL-Lipschitz in its first argument.
+Local error.
+Subtracting Eq. 3 from Eq. 4,
+𝐙tkexp−𝐙tkimp=−h⋅[vθ(𝐙tk+1,tk+1)−vθ(𝐙tkimp,tk)].\mathbf{Z}_{t_{k}}^{\mathrm{exp}}-\mathbf{Z}_{t_{k}}^{\mathrm{imp}}=-h\cdot\Big[\,v_{\theta}(\mathbf{Z}_{t_{k+1}},t_{k+1})-v_{\theta}(\mathbf{Z}_{t_{k}}^{\mathrm{imp}},t_{k})\,\Big].
+(8)
+Taylor-expanding the first term around (𝐙tkimp,tk)(\mathbf{Z}_{t_{k}}^{\mathrm{imp}},t_{k}) and substituting the implicit relation 𝐙tk+1−𝐙tkimp=h​vθ​(𝐙tkimp,tk)\mathbf{Z}_{t_{k+1}}-\mathbf{Z}_{t_{k}}^{\mathrm{imp}}=h\,v_{\theta}(\mathbf{Z}_{t_{k}}^{\mathrm{imp}},t_{k}) yields
+vθ​(𝐙tk+1,tk+1)−vθ​(𝐙tkimp,tk)=h⋅D​vθD​t​(𝐙tkimp,tk)+𝒪⁡(h2),v_{\theta}(\mathbf{Z}_{t_{k+1}},t_{k+1})-v_{\theta}(\mathbf{Z}_{t_{k}}^{\mathrm{imp}},t_{k})=h\cdot\frac{Dv_{\theta}}{Dt}(\mathbf{Z}_{t_{k}}^{\mathrm{imp}},t_{k})+\mathcal{O}(h^{2}),
+(9)
+where D​vθD​t=∂tvθ+(∇𝐳vθ)​vθ\dfrac{Dv_{\theta}}{Dt}=\partial_{t}v_{\theta}+(\nabla_{\mathbf{z}}v_{\theta})\,v_{\theta} is the material derivative of vθv_{\theta} along its own flow. Plugging this into Eq. 8 gives the local deviation
+𝐙tkexp−𝐙tkimp=−h2⋅D​vθD​t(𝐙tkimp,tk)+𝒪(h3).\mathbf{Z}_{t_{k}}^{\mathrm{exp}}-\mathbf{Z}_{t_{k}}^{\mathrm{imp}}=-h^{2}\cdot\frac{Dv_{\theta}}{Dt}(\mathbf{Z}_{t_{k}}^{\mathrm{imp}},t_{k})+\mathcal{O}(h^{3}).
+(10)
+Global error.
+Let ek=𝐙tkexp−𝐙tkimpe_{k}=\mathbf{Z}_{t_{k}}^{\mathrm{exp}}-\mathbf{Z}_{t_{k}}^{\mathrm{imp}} denote the accumulated error, with eN=0e_{N}=0. Applying Eq. 10 together with the Lipschitz property of vθv_{\theta} to propagate the error from step k+1k+1 to step kk gives the recursion
+‖ek‖≤(1+h​L)​‖ek+1‖+h2​M+𝒪⁡(h3),\|e_{k}\|\leq(1+hL)\,\|e_{k+1}\|+h^{2}M+\mathcal{O}(h^{3}),
+(11)
+where M=supt∈[0,1]‖D​vθD​t​(𝐙timp,t)‖M=\sup_{t\in[0,1]}\big\|\frac{Dv_{\theta}}{Dt}(\mathbf{Z}_{t}^{\mathrm{imp}},t)\big\|. Iterating this recursion from k=Nk=N down to k=0k=0 and using (1+h​L)N≤eL(1+hL)^{N}\leq e^{L} with N=1/hN=1/h:
+‖e0‖≤h2​M​∑j=0N−1(1+h​L)j=h2​M⋅(1+h​L)N−1h​L≤M​h⋅eL−1L+𝒪⁡(h2).\|e_{0}\|\leq h^{2}M\sum_{j=0}^{N-1}(1+hL)^{j}=h^{2}M\cdot\frac{(1+hL)^{N}-1}{hL}\leq M\,h\cdot\frac{e^{L}-1}{L}+\mathcal{O}(h^{2}).
+(12)
+Interpretation.
+Eq. 12 shows that the accumulated deviation between explicit and exact implicit reverse sampling is linear in the step size hh and vanishes as h→0h\to 0. The constant MM is small when the velocity field is nearly constant along its own flow which is the regime targeted by rectified-flow training and LL is bounded for any Lipschitz-constrained transformer backbone.
+Appendix B Benchmarks and Datasets
+We evaluate physical understanding using three complementary datasets that probe different aspects of intuitive physics: IntPhys [Riochet et al., 2018], InfLevel [Weihs et al., 2022], and the controlled physics dataset of Kang et al. [2025].
+IntPhys.
+IntPhys (see Figure 10) is designed around the violation-of-expectation paradigm from cognitive science, where models are asked to distinguish physically plausible from implausible events. The benchmark is organised in three blocks: object permanence (O1), shape constancy (O2) and spatio-temporal continuity (O3). Implausible videos contain violations such as an object vanishing behind an occluder, changing shape while out of view, or reappearing at a position inconsistent with its motion. Importantly, many of these violations require reasoning about hidden states (e.g., objects behind occlusion), making the task fundamentally different from simple motion pattern recognition.
+Figure 10: IntPhys dataset examples. Each pair shows a plausible (left) and an implausible (right) video under identical conditions, one pair per block: object permanence, shape constancy and spatio-temporal continuity.
+InfLevel.
+InfLevel (see Figure 11) extends this paradigm by introducing more complex, compositional scenes with multiple interacting objects and longer temporal dependencies. In addition to basic physical constraints, InfLevel requires models to track object identities and interactions over time, often under partial observability. This increases the difficulty relative to IntPhys by requiring consistent reasoning across longer horizons and more cluttered environments. Although some scenarios involve gravitational motion, correctly modeling gravity is only one component of physical understanding. In these benchmarks, many violations are not detectable from local motion cues alone. For example, an object may move in a physically consistent way under gravity, yet violate object permanence by disappearing behind an occluder or reappearing inconsistently. Similarly, violations of solidity (objects intersecting) or support (objects floating without contact) require reasoning about spatial relationships and interactions rather than dynamics alone.
+Figure 11: InfLevel Dataset Examples. Each pair shows a plausible (left) and implausible (right) video under identical conditions. Violations include gravity, solidity, and continuity, requiring reasoning beyond local motion cues.
+As a result, solving these benchmarks requires integrating multiple aspects of intuitive physics: (i) dynamics (e.g., gravity and motion), (ii) object permanence (tracking entities through occlusion), and (iii) interaction constraints (e.g., collision, support, and non-penetration). This makes the task significantly more challenging than predicting trajectories in isolation, as the model must maintain a coherent internal representation of the scene over time.
+Controlled physics dataset.
+To move beyond binary plausibility, we use the dataset of Kang et al. [2025], which is generated by a deterministic 2D physics simulator. Each video is associated with known physical parameters, including initial position, velocity, mass, and trajectory type. This allows us to evaluate whether internal representations encode quantitative physical variables, rather than simply distinguishing plausible from implausible outcomes.
+Appendix C Internal structure
+Figure 12: t-SNE projections of internal activations on IntPhys. Best-performing block at t=0.5t=0.5 for the three diffusion models, and best-performing block for V-JEPA 2 ViT-L and VideoMAE-Large. Plausible videos are shown in blue, implausible in orange.
+To complement the quantitative probing results in the main text, we visualise the internal representations of every model on IntPhys using t-SNE projections of the activations. Plausible videos are shown in blue and implausible videos in orange, and the same set of videos is projected through every model. The goal is to assess whether the physical plausibility distinction is also visible in an unsupervised geometric sense, without the help of a trained probe.
+Figure 13: t-SNE projections of VAE latents on IntPhys. VAE latents 𝐙1\mathbf{Z}_{1} before any flow computation. Plausible and implausible videos are intermixed, consistent with chance-level probe accuracy on this representation.
+Figure 12 shows the projections at the best-performing block of each model. Some local separation between plausible and implausible clusters is visible, particularly for WAN-1.3B, but no model produces a clean unsupervised partition of the two classes. The structure is qualitatively consistent across diffusion models and dedicated representation encoders.
+For comparison, Figure 13 shows the same projection applied to the clean VAE latents 𝐙1\mathbf{Z}_{1}. The two colours are intermixed everywhere in the projection, consistent with the chance-level probe accuracy on VAE latents reported in Section 4.1. The structure recovered by the probe at intermediate blocks is therefore not inherited from a structured input representation but is constructed by the diffusion model itself.
+Appendix D Additional results on IntPhys 2
+IntPhys 2 [Bordes et al., 2025] extends the violation-of-expectation paradigm of IntPhys to photorealistic scenes with moving cameras and richer occlusions, and tests four conditions: permanence, immutability, solidity, and spatio-temporal continuity. It is considerably harder than its predecessor, and its authors report that most current video models perform close to chance. We apply the probing protocol of Section 4.1 without modification, and additionally include the larger V-JEPA 2 ViT-g and VideoMAE-Giant encoders as baselines.
+Figure 14: Per-video probe accuracy on IntPhys 2. Accuracy per condition for the three diffusion models, four representation encoders, and the VAE latents. Error bars show the standard error of the mean across 5 seeds.
+Figure 14 reports per-video accuracy for each condition. All models fall well below their IntPhys and InfLevel accuracy, with every model between roughly 55%55\% and 68%68\%. Within this range the diffusion models are on par with the representation encoders: they are marginally ahead on solidity, LTX-2B is the strongest model on continuity, and the encoders lead on immutability. As in the main experiments, the VAE latents remain at chance on all four conditions, so the signal the diffusion models carry is again constructed inside the transformer rather than inherited from the input. The ordering among diffusion models also differs from IntPhys and InfLevel, with LTX-2B rather than WAN-1.3B performing best.
+Appendix E Structure of Learned Probe Weights
+In addition to reporting probe accuracy, we analyze the weights learned by the
+linear probes to understand whether the physical plausibility signal has a
+structured organization across denoising time and transformer depth. For each
+transformer block bb and inversion noise level σ\sigma, the binary probe has
+two class weight vectors, wb,σ(0)w^{(0)}_{b,\sigma} for the implausible class and
+wb,σ(1)w^{(1)}_{b,\sigma} for the plausible class. We define the discriminative
+probe direction as
+Δ​wb,σ=wb,σ(1)−wb,σ(0).\Delta w_{b,\sigma}=w^{(1)}_{b,\sigma}-w^{(0)}_{b,\sigma}.
+(13)
+The magnitude of this vector indicates how strongly the linear probe separates
+plausible from implausible examples using the representation at that block and
+noise level. We summarize this magnitude by averaging over feature dimensions,
+1d​∑i|Δ​wb,σ,i|\frac{1}{d}\sum_{i}|\Delta w_{b,\sigma,i}|.
+(a) Noise ×\times block map
+(b) Block profiles
+Figure 15: Structure of learned probe weights.
+For WAN on IntPhys, we plot the mean magnitude of the discriminative probe
+direction Δ​wb,σ=wb,σ(1)−wb,σ(0)\Delta w_{b,\sigma}=w^{(1)}_{b,\sigma}-w^{(0)}_{b,\sigma} across
+inversion noise level and transformer depth. The learned probe directions
+are strongest in a broad intermediate-depth region and vary smoothly across
+the denoising trajectory, matching the structure observed in the probe
+accuracy maps.
+These weight analyses shown in Figure 15 are complementary to the accuracy results in the main
+text. Probe accuracy measures whether physical plausibility is linearly
+decodable from a representation, whereas the weight magnitude measures the
+strength and organization of the learned separating direction itself. The
+consistent intermediate-depth structure in both views suggests that the
+physical signal is not an artifact of a single probe or noise level, but is
+organized systematically across the denoising computation.
+Appendix F Reproducibility Details
+Datasets and splits.
+We evaluate on the validation/development splits of the physical-reasoning datasets used in the paper. For the probe experiments, we split the extracted scene-level features into train and validation subsets with a fixed random seed of 42. The validation fraction is 40%, and all reported probe accuracies are computed on this held-out validation subset.
+Inference and feature extraction.
+For each scene, we run deterministic reverse sampling with the pretrained model weights and save transformer block activations at the requested denoising steps. Unless otherwise stated, videos are resized to 256×256256\times 256. WAN and CogVideoX are run with 81 frames, while LTX-Video is run with 97 frames to satisfy the model’s frame-count constraint. The default 100-step setting uses classifier-free guidance scale 1.0 and captures the requested inversion step, step 50 (t=0.5t=0.5) for the final-step probe analysis. WAN experiments use 30 transformer blocks with hidden dimension 1536, CogVideoX uses 30 blocks with hidden dimension 1920, and LTX-Video uses 28 blocks with hidden dimension 2048.
+Linear probes.
+For each model, dataset, and denoising step, we train one linear probe per transformer block. Each saved block-output tensor is mean-pooled over tokens before the probe, giving one feature vector per block. Each probe is a linear classifier from the model hidden dimension to the binary plausibility label. The loss is the mean cross-entropy across all block probes. We train for 50 epochs with Adam, learning rate 10−310^{-3}, batch size 4. The validation metrics are computed on the fixed 40% validation split described above. We report per-block validation accuracy, per-task validation accuracy by grouping held-out scenes according to their task family.
+Noise intervention experiment.
+For the probe-surprise intervention analysis, we start from plausible scenes with saved recovered noise latents and regenerate a baseline video. We then repeat generation while intervening on one transformer block at a time. Gaussian noise is added to the selected block activations across the denoising trajectory with intervention strength α=0.5\alpha=0.5. We sweep all transformer blocks for the selected model and score each generated video by re-inverting it, extracting activations at the requested probe step, and applying the corresponding trained probe checkpoint. For each intervened block, we report the change in average probe surprise relative to the non-intervened baseline. The main noise-intervention runs use the step-50 probe checkpoint and evaluate all available plausible scenes in the selected dataset split.
+Hardware and Compute Times.
+All inference, probing, and intervention experiments were executed on cluster nodes using a single NVIDIA GH200 GPU per job (96GB memory).
+Experimental support, please
+view the build logs
+for errors. Generated by
+L
+A
+T
+E
+xml
+.
+Instructions for reporting errors
+We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile
+support. To report errors in the HTML that will help us improve conversion and rendering, choose any of the
+methods listed below:
+Click the "Report Issue" (
+) button, located in the page header.
+Tip: You can select the relevant text first, to include it in your report.
+Our team has already identified the following issues. We appreciate your time reviewing and reporting rendering errors we
+may not have found yet. Your efforts will help us improve the HTML versions for all readers, because disability
+should not be a barrier to accessing research. Thank you for your continued support in championing open access for
+all.
+Have a free development cycle? Help support accessibility at arXiv! Our collaborators at LaTeXML maintain a list of packages that need conversion, and welcome developer contributions.
+We gratefully acknowledge support from
+our major funders,
+member institutions, ,
+and all contributors.
+About
+·
+Help
+·
+Contact
+·
+Subscribe
+·
+Copyright
+·
+Privacy
+·
+Accessibility
+·
+Operational Status (opens in new tab)
+Major funding support from

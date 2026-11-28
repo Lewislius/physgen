@@ -1,0 +1,95 @@
+{
+  "updated_utc": "2026-11-20T05:14:26.337023+00:00",
+  "question": "Does independently trained physical text attention help, and can its output be reused?",
+  "evidence": [
+    {
+      "candidate": "R19BT",
+      "source": "experiments/physical_content_r19bt/reports/final_review.json",
+      "protocol": "same-checkpoint paired16 inference, native frozen text parameters requery physical states; not cached native output; not retraining",
+      "normal": {
+        "count": 16,
+        "sa": 2.875,
+        "pc": 4.0,
+        "joint": 2
+      },
+      "frozen_native_weights": {
+        "count": 16,
+        "sa": 3.0625,
+        "pc": 4.125,
+        "joint": 4
+      }
+    },
+    {
+      "candidate": "R19CI",
+      "source": "experiments/physical_content_r19ci/reports/final_review.json",
+      "protocol": "same-checkpoint paired16 inference, native frozen text parameters requery physical states; not cached native output; not retraining",
+      "normal": {
+        "count": 16,
+        "sa": 2.9375,
+        "pc": 3.9375,
+        "joint": 4
+      },
+      "frozen_native_weights": {
+        "count": 16,
+        "sa": 3.0625,
+        "pc": 3.9375,
+        "joint": 5
+      }
+    }
+  ],
+  "it3_isolated_text_ablation_available": false,
+  "decision": "User-requested IT3-style private trainable text attention/norm at each matched depth, full Q/K/V/O adaptation; original text remains frozen. text_frozen restores v19 execution for paired comparison.",
+  "cp_decision": "P is the post-normalization executed condition LN(e+(A-I) W_process(e)), with one local copy of C-derived information and context from the whole video.",
+  "it5_quality_gain_proven": false,
+  "submission_held": true,
+  "historical_quality_scope": "R19BT/R19CI were not accepted as good-quality models. Paired score improvement supports only the local parameter-sharing decision; it does not demonstrate acceptable visuals or justify copying the complete architecture.",
+  "schema_version": "R20-it5-route-state-v21",
+  "decision_basis": "User explicitly requests preserving private semantic execution capacity. Prior paired controls remain evidence about their own models; IT3 has no isolated text ablation and IT5 gains are unproven.",
+  "validation": "all five private Q/K/V/O and norm receive generation-only gradients; optimizer updates private weights without updating original text; exact checkpoint roundtrip passed",
+  "it3_isolated_route_loss_ablation_available": false,
+  "route_decision": "Use IT3 alignment of the route slot mean to the frozen native input mean. For IT2 alignment was applied separately to every slot.",
+  "it3_same_checkpoint_fixed16": {
+    "source": "../physical_content_r20i3/inference_outputs/r20it3_centered_value400/step0400_seed42/paired_summary.json",
+    "normal": {
+      "count": 16,
+      "sa": 3.0625,
+      "pc": 4.0,
+      "joint": 3
+    },
+    "controls": {
+      "no_c": {
+        "count": 16,
+        "sa": 3.1875,
+        "pc": 3.6875,
+        "joint": 4,
+        "pc_normal_wins_ties_losses": [
+          4,
+          12,
+          0
+        ]
+      },
+      "specific_off": {
+        "count": 16,
+        "sa": 3.1875,
+        "pc": 3.875,
+        "joint": 4,
+        "pc_normal_wins_ties_losses": [
+          3,
+          12,
+          1
+        ]
+      },
+      "value_off": {
+        "count": 16,
+        "sa": 3.1875,
+        "pc": 4.0,
+        "joint": 4,
+        "pc_normal_wins_ties_losses": [
+          2,
+          12,
+          2
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,50 @@
+先纠正三点：caption 里已有 unicycle/socket，V/O 冻结不排除 Q/K 改善词选择；mean 是每条 R 自己的词值均值，仍含该 R 语义，不是全局公共向量；whole-donor swap 不是最小否定干预，clean swap 也不能自动解释成某个词因果。当前 mean 只人工看 9 例，不能当 16 结果。
+
+## 1. A 与 B 的能力比较
+
+A 是逐 token 条件化私有 FFN，直接改变该位置的内容/纹理/局部形变，能造出“第二根木片”这类源驱动外观；关系传播只能靠后续原生 self-attn。当前 A 的 40 为 PC3.60，低于 native3.625，off/mean 又正负混合，不能证明 A 已提高 PC；但 mean 仍出枝状/第二横条、VP004 放射损伤，说明源内容本身能驱动结构，不只是位置选择。
+
+B 改的是原生 self-attn 的 Q/K 输入，V/O 仍是当前原生值。它能让“球—拍”“裂纹两端”“链条—负载”这类已有 token 改变关联，直接作用于接触/相对运动；但不能凭空造出 V 里没有的独轮车、套筒或链条。公共 r 会让所有 q/k 同向偏移，造成全局注意力平移、混叠或擦除；私有 Q/K 还可能学出第二套错误关联。旧 IT2 PWCA 的 +0.125、CI 跨 0 只是弱线索；IT6 整块差分混有 CA/FFN，不能证明 B。
+
+结论：A 更可能改变局部物理状态（弯曲、裂纹、材料响应），B 更可能改变接触/关联；当前失败两者都有，没有证据 B 比 A 更能把 PC 从 3.60 推到 3.9。**A 仍是主线，B 只作条件备选。**
+
+## 2. caption probe：拒绝原样，改位置
+
+probe 不是循环依赖，R 只读一次；但它在 self-attn 前用 `native.cross_attn(native.norm3(h), caption)`，而原生 norm3/CA 是在 post-self-attn 状态上训练的。这是额外一次 CA，输入分布不对，成本也增加。不能叫“复用原生 caption 更新”。
+
+若坚持 B，干净做法是：在 1/8/15/22/29 做 source reader 和 Q/K 条件，直接用该 block 输入 \(h_l\)。\(h_l\) 已含上一层 caption 更新，不需要 probe。若必须保持 0/7/14/21/28，就用 \(h_l\) 直接读，接受 layer0 的 query 不含 caption；**不要用 probe 伪造 caption-aware**。1/8/15/22/29 是显式一层移位，不是偷偷把 0/7 改名；若实际 block 数不是 30，按实际可用层固定并记录，不能静默混用。
+
+你给的 q 公式在精确数学下
+\[
+q_{\rm ref}+\mathrm{norm}(q_0+dq)-\mathrm{norm}(q_0)=\mathrm{norm}(q_0+dq),
+\]
+残差项只是保住 r=0 时的原生舍入。B0 中应直接用同一当前 Q/K：\(q_0=Q(u_0)\)，源乘 \(Q(du)\) **无 bias**，\(q_{\rm raw}=q_0+Q(du)\)，再 norm；否则 bias 会算两次。
+
+## 3. 我的修改：B0，原生 Q/K 输入条件
+
+每个选定 block：
+\[
+u_0=\mathrm{LN}_1(h_l)(1+scale)+shift,\quad
+du=[\mathrm{LN}_1(h_l+r)-\mathrm{LN}_1(h_l)](1+scale),
+\]
+\[
+q_0=Q(u_0),\quad k_0=K(u_0),\quad v=V(u_0),
+\]
+\[
+q_{\rm raw}=q_0+Q_{\rm base}(du)+\mathrm{LoRA}_Q(du)\quad(\text{无 bias}),
+\]
+\(k_{\rm raw}\) 同理；FP32 归一化后：
+\[
+q=q_{\rm native}+\big(\mathrm{norm}(q_{\rm raw})-\mathrm{norm}(q_0)\big),
+\]
+k 同理。V/O、RoPE、window、Flash 路径不变，self-attn 仍只执行一次。\(E_{\rm content}=0\Rightarrow r=0\Rightarrow du=0\Rightarrow q=q_{\rm native}\)，初始严格原生；第一步 source 经 Q/K 有梯度，因为 \(q_0\neq0\)，不靠 V 非零。
+
+这比你的 B 少一套私有 Q/K：它先测试“同一当前原生 Q/K 在条件输入下能否改变关联”。若能改变但欠拟合，再加从 native 初始化的私有 Q/K 作第二步，不同版混测。它不是 NativeContentInteraction：没有视觉激活乘 source 再输出，没有新 V/O，没有私有 FFN；它只是原生 attention 的 Q/K 输入条件，类似 C 在 FFN 上的做法。
+
+能力上，它能让源 r 改变注意力 logits，从而改变 token 间信息交换；没有新增 value，所以不会直接合成新物体，但可能重排/复制已有纹理。公共 r 仍会让所有 q/k 同向偏移；BF16 Flash 可能吞掉小 du，**必须实际测 r=0 与 r 非零时 q/k 的 BF16 差、attention 图差和输出差**；若差为零，B0 失败，不许加私有 Q/K 或放大系数硬救。
+
+## 4. 是否作为下一版备选
+
+下一版仍应是**新 source + A 单一改动**，不混 caption Q/K，不混 B。B0 只在后续 clean mean/MQoff 与 source+A 显示以下条件时测试：normal 对 off/mean 有可见过程/Joint 优势，clean swap 改变具体内容，且失败集中在接触/关联/相对运动，而不是独轮车、木槌、socket 这类原生名词或 V 缺失。若 A 出现 off 消失、swap 不能解释的多对象/几何，先测 C（原生 FFN 输入条件）；若错误集中在 caption 名词且 source 已工作，测 caption Q/K；若 mean/公共 r 主导，先修 source，不换融合。
+
+最强反例：公共 r 让 q/k 全局同向偏移，原生 V 被均匀混合，VP002 第二根木片仍在或更糟，VP004 裂纹不传播，VP017 仍自行车，VP005 球拍仍不接触；BF16 下 du 被吞，输出与 normal 无差。此时拒绝 B0，不靠门控/限幅/更强 CFG。B0 是唯一值得保留的关联融合备选，但不是当前最终方案；等剩余 mean/MQoff 和完整 40，未达 SA≥3.25、PC≥3.9、Joint≥13 且画面过程通过，不跑 600/HARD180。

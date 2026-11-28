@@ -1,0 +1,29 @@
+{
+  "description": "R20IT6.5 independent physical block difference, 2-GPU FSDP preflight",
+  "resources": {
+    "resource_pool": "amp-48g",
+    "slots": 2,
+    "shm_size": 34359738368
+  },
+  "bind_mounts": [
+    {
+      "host_path": "/mount/HOME/liuzhirui",
+      "container_path": "/home/liuzhirui"
+    }
+  ],
+  "environment": {
+    "image": "10.130.130.5:8192/lab-dev:latest",
+    "environment_variables": [
+      "OMP_NUM_THREADS=4",
+      "PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True",
+      "HF_HUB_OFFLINE=1",
+      "TRANSFORMERS_OFFLINE=1",
+      "HF_DATASETS_OFFLINE=1",
+      "PYTHONUNBUFFERED=1",
+      "WAN_CODE=/home/liuzhirui/model/Wan2.2",
+      "WAN_CKPT=/home/liuzhirui/model/Wan2.2/Wan2.2-TI2V-5B",
+      "QWEN_CKPT=/home/liuzhirui/model/Qwen3-VL/Qwen3-VL-8B-Instruct",
+      "GPU_POLICY=amp_40plus"
+    ]
+  }
+}

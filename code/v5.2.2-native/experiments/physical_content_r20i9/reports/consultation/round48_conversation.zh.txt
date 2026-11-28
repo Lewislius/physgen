@@ -1,0 +1,19 @@
+===== round48_grounded_physical_content_fusion.zh.txt =====
+继续IT9同候选。用户刚问phys_law作用，GPT已说明独立物理知识训练视角，WISA弱标签监督，不将其全部事件强行生成；主生成内容仍当前R，原Qwen不训练。正式训练仍hold。GPT已写actual源码reasoning_physics.py，小Qwen两次真实更新通过：复制原Qwen GQA+norm+SwiGLU并requires_grad=True，每轮重新读完整不可变R；最后返回原R的实际read而不是可学习MQ residual；读零R时即使MQ/FFN非零也严格零；law视角BCE firstupdate梯度到MQ和增强attention/FFN，原Qwen不变。不是视频效果证明。
+
+对47轮必须纠错：
+1 你又说Wq=0时hP首步有生成梯度，这是错的：dL/dhP = Wq^T dL/ddq =0。零差分对dq导数非零只证明Wq首步可学，不证明hP。连续两轮重复该错，务必正面更正，不要再把换成差分当消除了零投影阻断。
+2 你又给所有K加同一个概念bias，若普通dot-softmax，q·B对所有source一样会被softmax消去。前面46轮已指出。若你意指加在keynorm前，要明确实际norm接口及它怎样区别不同source，不能模糊宣称能做物理增强。GPT不采用这条概念bias。
+3 仅改R读取query的差分又回到仅路由，IT6.5已经有路由/冻结V负收益，用户明确希望考虑开放V/O，不能把内容能力全拿掉就声称解决画质/PC。
+4 五深度独立增强是用户偏好，不是为了堆参数。实际Qwen4096/12288，attention约42M、SwiGLU151M，一套193M。五套约0.965B，旧1.116B训练量中已含约210M旧增强attention，替换增加约755M，FP32训练状态约11.3GiB，96G并非必然装不下。独立有过拟合风险，shared也有各层梯度冲突；当前优先遵从独立，各层同构，不为省参数强行共用。可批判但不能“肯定400步不够”的无实验证明。
+
+GPT正在接实际Wan整图新前向，提出物理融合具体方式，避免47两个互不对应softmax后公共E乘native：
+- whole R-only64经过多轮模块，输出P64是每次重新读取真实完整R的内容，不能直接把MQ自身可学习向量作为执行值。完整R文本memory始终保留；R各词的存储行仅用于与同一个词的nativeT5值对齐，不说逐词因果，也不做word-to-word注意力。
+- 物理融合模块用R原文存储行作为query，读取整段解释得到的P64，得到每个native文本位置对应的完整解释条件C_j。这是把完整物理条件接回原生语言载体，不是单词有物理；P64中的否定/可逆/条件变化可以改变C_j。
+- 同一nativeR词值N_j与C_j融合：V_j=V_native(N_j * E_l(C_j))；E_l全宽唯一零入口；V/O同层初始化可训练。K_j来自N_j+key_update_l(R原文行+C_j)，视频在同一个完整R softmax里读取这些K/V。不是另外让video两个softmax各读一套不配对结果再乘，所有源位置同一、完整R值不丢。
+- 另一套request+R语义64只供video读取query的语义定位，不成为物理K/V内容或视频增量。语义读取器的source值即使来自request也只能进入query投影，真正执行V仍上一项R-only的N_j/C_j。原nativecaption路径完全不改。
+- reader所得r_i供当前独立同层Wan初始化物理FFN的条件−reference响应，并供下一实际原生block self-attn Q条件化；视频K/V/O、原生FFN保持原路径。反向在最终FM/tail/process上，不只标签。
+请你批判：这是否仍容易令E公共、P被忽略？不要提错误的firststepgrad修复。可接受“结构上堵特定旁路但不能保证所有捷径”，但要给更有用且不牺牲V能力的实际设计建议。尤其当前C_j对P的读取怎样确保完整句段物理条件参与，而非又退成所有位置同一均值？不能硬去均值/正交/门控/对比margin。不要改成naive caption+R，不复制17种800M矩阵，不做无真实标签的硬阶段槽。
+
+关于外反馈：你给PWqP4096与AvWk3072→4096不匹配32Q/8KV实际GQA，必须按真实heads定义。gamma=0又阻断反馈模块首步与200步晚启动，且是用户不要的显式强度gate，不采用。当前先把内循环/融合接上实际Wan，外反馈在同一x_t/sigma、同GTtarget两次预测数学下收敛，不把GTlatent作为观察，也不改变噪声schedule。请你给一个不用自由visual值、不设gamma强度gate的有效反馈更新建议，并指出学习信号/初始化，不随便因为成本就撤销用户想要的功能。
+

@@ -1,0 +1,9 @@
+===== round39_PC_execution_sufficiency.zh.txt =====
+继续同一R20IT9候选，不是并列多套版本。用户刚明确Qwen本体不要训练；全部Qwen原权重冻结、无Qwen LoRA，只训练64 MQ与Qwen外独立物理模块。现已实际写入：共享64MQ；5套用Qwen末层独立复制初始化的全宽GQA增强 A=softmax(Q(M)K(R)^T), C=O(softmax(Q(R)K(M)^T) A V(R))；增强无额外RoPE(输入已是冻结Qwen上下文输出)，不是原生因果层；各层物理reader Q/K/V/O可训练，values=V(NativeRword*E(C)),E唯一零入口；独立同层Wan初始化物理FFN，当前参数两路响应差，原生FFN照常运行。小实际Qwen32Q/8KV+Wan模块已验MQ第二步有梯度、V/O第二步更新，Qwen参数不变。完整model/Wan接入刚写完，尚未正式训练。
+
+用户质疑上述2/3/4足不足增强PC，反对把旧设计排列组合盲盒。新IT8正式40 SA3.025/PC3.600/J9；刚完60 SA3.016667/PC3.633333/J13，MQ7为40 3.15/3.6/J11和60 3.05/3.716667/J14。8预训练源LoRA+captionQK没有提高物理。不能等16才做9，但用随后证据修订。不能声称文本双注意力已学物理因果。
+
+我GPT的判断与具体思路：当前三项很可能只改“读什么、怎么转换到FFN”，没有加强接触/持续关系/状态变化的实际跨时空执行。参考代码IT2逐词read改物理SA Q/K、video V由当前视频提供、完整私有块conditioned-reference；同ckpt PWCA 40 PC+.125但SA-.05，60 PC+.117/SA-.033/J-1，全部CI跨0，不能叫强成功。IT3/400 value_off与normal PC相同4.0、SA更高，wholeoff PC3.6875，所以收益不能归给直接video V写。IT6同层完整物理block QK+FFN operand，40PC3.775但来源特异性不成立、114prefix Joint差。7旧仅FFN已擦主体；MQ私有FFN解SA仍PC3.6。直接恢复整块差分、添加新自由跨帧局部value混合、图像主干QK逐通道乘source(用户否决prototype)或堆全视频attention，都没有充分依据，我暂不采用。原生SA本有跨视频理解，单凭FFN逐位置也不能断言没物理能力。
+
+请你作为共同设计者提出一个具体有效的PC机制改进，和当前候选同一完整流程结合，不是给四个备选或只批判。必须说明它相比IT2/3/6/7/MQ/8真正改变哪个有证据的缺口；输入输出、如何仍让R具体内容执行、参数初始化与训练目标，如何不重演擦除主体/mean捷径。不要图像activation*source通道、不要整块全局差分复活、不要轨迹框速度场/物体接触slots/summary丢完整R/新教师蒸馏RL/wrong margin/门控clamp零均值正交/恢复前清后纯噪声/额外末态ranking等。可以指出当前候选无需新模块但必须给从机制到预测有效性依据，不能只说等待控制。标签或Expert须有真实数据/预训练依据不能造分类真值。用常用中文、功能模块称呼，不叫算子/网络模块。尽快展开你自己的有效提案，同时批判我的遗漏。
+

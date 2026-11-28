@@ -1,0 +1,1279 @@
+Source: https://arxiv.org/html/2506.08009
+
+Self Forcing: Bridging the Train-Test Gap in Autoregressive Video Diffusion
+Report GitHub Issue
+×
+Title:
+Content selection saved. Describe the issue below:
+Description:
+Submit without GitHub
+Submit in GitHub
+arXiv is now an independent nonprofit!
+Learn more
+×
+Back to arXiv
+Why HTML?
+Report Issue
+Back to Abstract
+Download PDF
+Abstract
+1 Introduction
+2 Related Work
+3 Self Forcing: Briding Train-Test Gap via Holistic Post-Training
+3.1 Preliminaries: Autoregressive Video Diffusion Models
+3.2 Autoregressive Diffusion Post-Training via Self-Rollout
+3.3 Holistic Distribution Matching Loss
+3.4 Long Video Generation with Rolling KV Cache
+4 Experiments
+5 Discussion
+References
+A Implementation Details
+Noise schedule and model parameterization.
+Prompt preprocessing.
+Training details.
+B Importance of local attention training in rolling KV cache
+C VBench Scores Across All Dimensions
+D Broader Societal Impact
+E User Study Details
+License: CC BY-NC-SA 4.0
+arXiv:2506.08009v2 [cs.CV] 10 Nov 2025
+Self Forcing: Bridging the Train-Test Gap in
+Autoregressive Video Diffusion
+Xun Huang
+Affiliation: Adobe Research
+Zhengqi Li
+Affiliation: Adobe Research
+Guande He
+Affiliation: The University of Texas at Austinhttps://self-forcing.github.io/
+Mingyuan Zhou
+Affiliation: The University of Texas at Austinhttps://self-forcing.github.io/
+Eli Shechtman
+Affiliation: Adobe Research
+Abstract
+We introduce Self Forcing, a novel training paradigm for autoregressive video diffusion models. It addresses the longstanding issue of exposure bias, where models trained on ground-truth context must generate sequences conditioned on their own imperfect outputs during inference. Unlike prior methods that denoise future frames based on ground-truth context frames, Self Forcing conditions each frame’s generation on previously self-generated outputs by performing autoregressive rollout with key-value (KV) caching during training. This strategy enables supervision through a holistic loss at the video level that directly evaluates the quality of the entire generated sequence, rather than relying solely on traditional frame-wise objectives. To ensure training efficiency, we employ a few-step diffusion model along with a stochastic gradient truncation strategy, effectively balancing computational cost and performance. We further introduce a rolling KV cache mechanism that enables efficient autoregressive video extrapolation. Extensive experiments demonstrate that our approach achieves real-time streaming video generation with sub-second latency on a single GPU, while matching or even surpassing the generation quality of significantly slower and non-causal diffusion models.
+1 Introduction
+Recent years have witnessed tremendous progress in video synthesis, with state-of-the-art systems now capable of generating remarkably realistic content with complex temporal dynamics Brooks et al. (2024).
+However, these results are typically achieved with diffusion transformers (DiT) Peebles and Xie (2023); Wang et al. (2025a) that denoise all frames simultaneously using bidirectional attention. This design allows the future to affect the past and requires generating the entire video at once, fundamentally limiting their applicability to real-time streaming applications where future information is unknown when generating the current frame.
+In contrast, autoregressive (AR) models Yan et al. (2021); Ge et al. (2022); Yu et al. (2024b); Hong et al. (2023); Kondratyuk et al. (2024) generate videos sequentially, a paradigm that naturally aligns with the causal structure of temporal media.
+This approach not only significantly reduces the viewing latency of generated videos but also unlocks numerous applications, including real-time interactive content creation Chen et al. (2024b); Liang et al. (2025), game simulation Decart et al. (2024); Yu et al. (2025); Parker-Holder et al. (2024); Valevski et al. (2025), and robotics learning Yang et al. (2024b); Yu et al. (2024a); Li et al. (2025a).
+However, AR models often struggle to match the visual fidelity achieved by state-of-the-art video diffusion models due to their reliance on lossy vector quantization techniques Van Den Oord et al. (2017).
+To combine the best of both worlds, two recent techniques have emerged to equip video diffusion models with AR generation capabilities: Teacher Forcing (TF) Hu et al. (2024); Jin et al. (2025); Gao et al. (2024); Zhang et al. (2025a) and Diffusion Forcing (DF) Chen et al. (2024a); Yin et al. (2025); Song et al. (2025); Gu et al. (2025); Sand-AI (2025); Chen et al. (2025).
+Teacher Forcing, a well-established paradigm in sequence modeling, trains the model to predict the next token conditioned on ground-truth tokens.
+When applied to video diffusion, TF involves denoising each frame using clean, ground-truth context frames (Figure 1 (a)), a strategy commonly referred to as next-frame prediction.
+In contrast, Diffusion Forcing trains the model on videos with noise levels independently sampled for each frame, denoising each frame based on noisy context frames (Figure 1 (b)).
+This ensures the autoregressive inference scenario, where context frames are clean and the current frame is noisy, is covered by the training distribution.
+However, models trained with TF or DF often suffer from error accumulation during autoregressive generation,
+leading to degraded video quality over time Yin et al. (2025); Zhang and Agrawala (2025); Wang et al. (2025b). This issue is more broadly known as exposure bias Schmidt (2019); Ning et al. (2024), where a model is trained exclusively on ground-truth context but must rely on its own imperfect predictions at inference time, resulting in a distributional mismatch that compounds errors as generation progresses. While some approaches attempt to mitigate this issue in video diffusion models by incorporating noisy context frames during inference Chen et al. (2024a); Decart et al. (2024); Zhang and Agrawala (2025),
+such design sacrifices temporal consistency, complicates the KV-cache design, increases generation latency, and does not fundamentally resolve the exposure bias problem.
+Figure 1:
+Training paradigms for AR video diffusion models.
+(a) In Teacher Forcing, the model is trained to denoise each frame conditioned on the preceding clean, ground-truth context frames.
+(b) In Diffusion Forcing, the model is trained to denoise each frame conditioned on the preceding context frames with varying noise levels.
+Both (a) and (b) generate outputs that do not belong to the distribution the model generates during inference.
+(c) Our Self Forcing approach performs autoregressive self-rollout during training, denoising the next frame based on previous context frames generated by itself. A distribution-matching loss (e.g., SiD, DMD, GAN) is computed on the final output video to align the distribution of generated videos with that of real videos.
+Our training paradigm closely mirrors the inference process, thereby bridging the train-test distribution gap.
+In this work, we propose Self Forcing (SF), a novel algorithm addressing exposure bias in autoregressive video generation.
+Inspired by early RNN-era sequence modeling techniques Lamb et al. (2016); Ranzato et al. (2016); Yu et al. (2017), our approach bridges the train-test distribution gap by explicitly unrolling autoregressive generation during training, generating each frame conditioned on previously self-generated frames rather than ground-truth ones.
+This enables supervision with holistic distribution-matching losses Yin et al. (2024b); Yin et al. (2024a); Goodfellow et al. (2014) applied to complete generated video sequences.
+By forcing the model to encounter and learn from its own prediction errors, Self Forcing effectively mitigates exposure bias and reduces error accumulation.
+While Self Forcing may seem computationally prohibitive due to its sequential nature preventing parallel training, we demonstrate that it can be efficiently implemented as an algorithm in the post-training stage where the model does not require a large number of gradient updates to converge.
+By employing a few-step diffusion backbone and a carefully designed gradient truncation strategy, Self Forcing is surprisingly more efficient than alternative parallel strategies, achieving superior performance within the same wall-clock training time.
+Additionally, we introduce a rolling KV cache mechanism that enhances the efficiency of video extrapolation.
+Extensive experiments demonstrate that our model enables real-time video generation at 17 FPS with sub-second latency on a single H100 GPU, while achieving competitive or superior generation quality compared to recent slow bidirectional and autoregressive video diffusion models.
+These advances open the door to genuinely interactive video generation use cases—live streaming, gaming, and world simulation—where latency budgets are measured in milliseconds rather than minutes.
+2 Related Work
+GANs for Video Generation.
+Early video generation approaches relied primarily on generative adversarial networks (GANs) Goodfellow et al. (2014), either using convolutional networks to generate entire videos in parallel Vondrick et al. (2016); Saito et al. (2017); Brooks et al. (2022) or employing recurrent architectures to produce frames sequentially Villegas et al. (2017); Denton and others (2017); Tulyakov et al. (2018); Liu et al. (2021); Li et al. (2022).
+Recently, GANs have also been applied to distill video diffusion models Zhang et al. (2024); Lin et al. (2025); Mao et al. (2025); Wu et al. (2025).
+Since the generator in GANs follows the same process during training and inference, it inherently avoids exposure bias. Our work draws inspiration from this fundamental GAN principle by directly optimizing the alignment between the generator’s output distribution and the target distribution.
+Autoregressive/Diffusion Models for Video Generation.
+Modern video generation models have largely shifted toward diffusion or autoregressive models due to their stronger scaling abilities. Video diffusion models typically adopt bidirectional attention mechanisms to simultaneously denoise all video frames Ho et al. (2022b); Blattmann et al. (2023b); Ho et al. (2022a); Brooks et al. (2024); Polyak et al. (2024); Yang et al. (2025); HaCohen et al. (2024); Kong et al. (2024); Blattmann et al. (2023a); Villegas et al. (2023); Deng et al. (2025); Gupta et al. (2024); Wang et al. (2025a). Autoregressive models, in contrast, are trained with next-token prediction objectives and generate spatiotemporal tokens sequentially at inference time Weissenborn et al. (2020); Kondratyuk et al. (2024); Yan et al. (2021); Wang et al. (2024); Bruce et al. (2024); Ren et al. (2025).
+Autoregressive-Diffusion Hybrid Models.
+Very recently, hybrid models integrating autoregressive and diffusion frameworks have emerged as a promising direction in generative modeling of videos Weng et al. (2024); Liu et al. (2024b); Chen et al. (2024a); Guo et al. (2025b); Yin et al. (2025); Hu et al. (2024); Jin et al. (2025); Gu et al. (2025); Gao et al. (2024); Li et al. (2025b); Liu et al. (2024a); Zhang et al. (2025b); Zhang et al. (2025a) as well as other sequence domains Li et al. (2024); Wu et al. (2023); Deng et al. (2024); Arriola et al. (2025); Liu et al. (2024c); Zhou et al. (2025a); Mo et al. (2025).
+They typically rely on a long, iterative prediction chain (both temporally autoregressive and spatially iterative denoising), which could lead to significant error accumulation.
+Our work addresses this issue
+by training the model conditioned on its own predictions and teaching it to correct its own mistakes.
+Rolling Diffusion and Variants.
+Another line of work Ruhe et al. (2024); Kim et al. (2024); Xie et al. (2024); Zhang and Agrawala (2025); Sand-AI (2025); Sun et al. (2025) trains video diffusion models with a progressive noise schedule, where the noise level gradually increases from earlier to later frames. While these methods support sequential long video generation with less accumulated errors and are sometimes also referred to as autoregressive, they do not strictly follow the autoregressive chain rule decomposition. Consequently, they would exhibit significant latency in interactive applications, as future frames are partially pre-generated before the current frame is presented to the user. This premature commitment restricts the impact of real-time user-injected controls, resulting in limited responsiveness in immediately subsequent frames.
+CausVid.
+Our work is most closely related to CausVid Yin et al. (2025), which trains few-step autoregressive diffusion models using the DF scheme and distribution matching distillation (DMD). However, CausVid suffers from a critical flaw that its training outputs (generated via DF) do not come from the distribution the model produces at inference time, therefore the DMD loss is matching the wrong distribution. We pinpoint this issue and propose a solution that matches the true model distribution.
+3 Self Forcing: Briding Train-Test Gap via Holistic Post-Training
+We first provide a formal definition of autoregressive video diffusion models and describe standard training approaches in Section 3.1. In Section 3.2, we introduce the main part of our Self Forcing training algorithm and describe how it can be efficiently implemented with a few-step diffusion model.
+In Section 3.3, we describe various choices of holistic, video-level distribution-matching training objectives. Finally, we introduce a rolling key-value cache mechanism that enables efficient generation of arbitrarily long videos in Section 3.4.
+3.1 Preliminaries: Autoregressive Video Diffusion Models
+Autoregressive video diffusion model is a hybrid generative model that combines autoregressive chain-rule decomposition with denoising diffusion models for video generation. Specifically, given a sequence of NN video frames x1:N=(x1,x2,…,xN)x^{1:N}=(x^{1},x^{2},\dots,x^{N}), it factorizes the joint distribution into product of conditionals using the chain rule p(x1:N)=∏i=1Np(xi|x<i)p(x^{1:N})=\prod_{i=1}^{N}p(x^{i}|x^{<i}).
+Each conditional distribution p⁡(xi|x<i)p(x^{i}|x^{<i}) is then modeled using a diffusion process, where a frame is generated by progressively denoising an initial Gaussian noise conditioned on previously generated frames.
+This formulation combines the strengths of both autoregressive models and diffusion models for capturing sequential dependencies while enabling high-quality generation of continuous-valued visual signal.
+In practice, we can also choose to generate one chunk of frames rather than a single frame at a time Yin et al. (2025); Sand-AI (2025). For simplicity of notation, however, we continue to denote each chunk as a frame in this section.
+Most existing autoregressive video diffusion models are trained using frame-wise denoising loss within the paradigm of Teacher Forcing (TF) or Diffusion Forcing (DF).
+Specifically, each frame xix^{i} is corrupted by the forward process qti|0​(xtii|x0i)q_{t^{i}|0}(x_{t^{i}}^{i}|x_{0}^{i}) such that xtii=Ψ⁡(xi,ϵi,ti)=αti​xi+σti​ϵix_{t^{i}}^{i}=\Psi(x^{i},\epsilon^{i},t^{i})=\alpha_{t^{i}}x^{i}+\sigma_{t^{i}}\epsilon^{i}, where αti,σti\alpha_{t^{i}},\sigma_{t^{i}} are pre-defined noise schedule within a finite time horizon ti∈[0,1000]t^{i}\in[0,1000] and ϵi∼𝒩⁡(0,I)\epsilon^{i}\sim\mathcal{N}(0,I) is Gaussian noise. In TF, the timesteps tit^{i} are usually shared across all frames, whereas in DF, they are sampled independently for each frame.
+A generative model is learned through the time-reversal of the forward process, where each denoising step can be achieved by predicting the noise ϵi\epsilon^{i} added to each frame with a neural network ϵ^θi:=Gθ​(xtii,ti,c)\hat{\epsilon}_{\theta}^{i}:=G_{\theta}(x_{t^{i}}^{i},t^{i},c) conditioned on the context cc.
+The context consists of clean ground-truth frames x<ix^{<i} in TF or noisy context frames xtjj<ix^{j<i}_{t^{j}} in DF.
+The model is trained to minimize the frame-wise mean squared error (MSE) between the predicted noise and the true added noise:
+ℒθDM=𝔼xi,ti,ϵi​[wti​‖ϵ^θi−ϵi‖22]\mathcal{L}^{\text{DM}}_{\theta}=\mathbb{E}_{x^{i},t^{i},\epsilon^{i}}\left[w_{t^{i}}\|\hat{\epsilon}^{i}_{\theta}-\epsilon^{i}\|_{2}^{2}\right], where wtiw_{t^{i}} is a weighting function.
+Figure 2:
+Attention mask configurations. Both Teacher Forcing (a) and Diffusion Forcing (b) train the model on the entire video in parallel, enforcing causal dependencies with custom attention masks. In contrast, our Self-Forcing Training (c) mirrors the autoregressive (AR) inference process with KV caching and does not rely on special attention masks. For illustration purposes, we show a scenario where the video contains 3 frames, and each frame consists of 2 tokens.
+We focus on the transformer-based architecture Peebles and Xie (2023) of diffusion models with text conditioning (omitted from equations for clarity) operating in a compressed latent space encoded by a causal 3D variational autoencoder (VAE) Kingma and Welling (2014). The autoregressive chain-rule decomposition is implemented via causal attention. Figures 2 (a) and (b) illustrate the attention mask configurations of Teacher Forcing and Diffusion Forcing approaches. For Teacher Forcing, we describe an efficient variant that processes all frames in parallel using block sparse attention masks, rather than denoising one frame at each training iteration Jin et al. (2025). Such design has been used in MAR-based Li et al. (2024) autoregressive video generation Zhou et al. (2025b) and concurrently in other autoregressive video diffusion models Zhang et al. (2025b); Zhang et al. (2025a).
+3.2 Autoregressive Diffusion Post-Training via Self-Rollout
+The core idea of Self Forcing is to generate videos through autoregressive self-rollout during training following the inference-time recipe. Specifically, we sample a batch of videos {xθ1:N}∼pθ(x1:N)=∏i=1Npθ(xi|x<i)\{x^{1:N}_{\theta}\}\sim p_{\theta}(x^{1:N})=\prod_{i=1}^{N}p_{\theta}(x^{i}|x^{<i}) where each frame xix^{i} is generated by performing iterative denoising conditioned on self-generated outputs, including both clean context frames in the past and noisy frames at the current time step.
+Unlike most previous autoregressive models that only utilize KV caching during inference, our Self Forcing method innovatively employs KV caching during training, as shown in Figure 2 (c).
+Nevertheless, implementing Self Forcing with standard many-step diffusion models would be computationally prohibitive, as it requires unrolling and backpropagation through long denoising chains.
+Therefore, we choose to use a few-step diffusion model GθG_{\theta} to approximate each conditional distribution pθ​(xi|x<i)p_{\theta}(x^{i}|x^{<i}) in the autoregressive factorization. Consider {t0=0,t1,…,tT=1000}\{t_{0}=0,t_{1},\dots,t_{T}=1000\} a subsequence of timesteps [0,…,1000][0,...,1000],
+at each denoising step tjt_{j} and frame index ii, the model denoises an intermediate noisy frame xtjix^{i}_{t_{j}} conditioned on previous clean frames x<ix^{<i}. It then injects Gaussian noise with a lower noise level into the denoised frame through the forward process Ψ\Psi to obtain the noisy frame xtj−1ix^{i}_{t_{j-1}} as the input to the next denoising step, following the standard practice in few-step diffusion models Song et al. (2023); Yin et al. (2024a).
+The model distribution pθ​(xi|x<i)p_{\theta}(x^{i}|x^{<i}) is implicitly defined as fθ,t1∘fθ,t2∘…∘fθ,tT​(xtTi)f_{\theta,t_{1}}\circ f_{\theta,t_{2}}\circ...\circ f_{\theta,t_{T}}(x^{i}_{t_{T}}), where fθ,tj​(xtji)=Ψ⁡(Gθ​(xtji,tj,x<i),ϵtj−1,tj−1)f_{\theta,t_{j}}(x_{t_{j}}^{i})=\Psi(G_{\theta}(x^{i}_{t_{j}},t_{j},x^{<i}),\epsilon_{t_{j-1}},t_{j-1}), and xtTi∼𝒩⁡(0,I)x^{i}_{t_{T}}\sim\mathcal{N}(0,I).
+Algorithm 1 Self Forcing Training
+1:
+Denoise timesteps {t1,…,tT}\{t_{1},\dots,t_{T}\}
+2:
+Number of video frames NN
+3:
+AR diffusion model GθG_{\theta} (returns KV embeddings via GθKVG_{\theta}^{\mathrm{KV}})
+4:
+loop
+5:
+Initialize model output 𝐗θ←[]\mathbf{X}_{\theta}\leftarrow[]
+6:
+Initialize KV cache 𝐊𝐕←[]\mathbf{KV}\leftarrow[]
+7:
+Sample s∼Uniform​(1,2,…,T)s\sim\text{Uniform}(1,2,\ldots,T)
+8:
+for i=1,…,Ni=1,\dots,N do
+9:
+Initialize xtTi∼𝒩⁡(0,I)x^{i}_{t_{T}}\sim\mathcal{N}(0,I)
+10:
+for j=T,…,sj=T,\dots,s do
+11:
+if j=sj=s then
+12:
+Enable gradient computation
+13:
+Set x^0i←Gθ​(xtji,tj,𝐊𝐕)\hat{x}^{i}_{0}\leftarrow G_{\theta}(x^{i}_{t_{j}};t_{j},\mathbf{KV})
+14:
+𝐗θ​.append​(x^0i)\mathbf{X}_{\theta}{\texttt{.append}}(\hat{x}^{i}_{0})
+15:
+Disable gradient computation
+16:
+Cache 𝐤𝐯i←GθKV​(x^0i,0,𝐊𝐕)\mathbf{kv}^{i}\leftarrow G_{\theta}^{\text{KV}}(\hat{x}^{i}_{0};0,\mathbf{KV})
+17:
+𝐊𝐕​.append​(𝐤𝐯i)\mathbf{KV}{\texttt{.append}}(\mathbf{kv}^{i})
+18:
+else
+19:
+Disable gradient computation
+20:
+Set x^0i←Gθ​(xtji,tj,𝐊𝐕)\hat{x}^{i}_{0}\leftarrow G_{\theta}(x^{i}_{t_{j}};t_{j},\mathbf{KV})
+21:
+Sample ϵ∼𝒩⁡(0,I)\epsilon\sim\mathcal{N}(0,I)
+22:
+Set xtj−1i←Ψ⁡(x^0i,ϵ,tj−1)x^{i}_{t_{j-1}}\leftarrow\Psi(\hat{x}^{i}_{0},\epsilon,t_{j-1})
+23:
+end if
+24:
+end for
+25:
+end for
+26:
+Update θ\theta via distribution matching loss
+27:
+end loop
+Algorithm 2 Autoregressive Diffusion Inference with Rolling KV Cache
+1:
+KV cache of size LL frames
+2:
+Denoise timesteps {t1,…,tT}\{t_{1},\dots,t_{T}\}
+3:
+Number of generated frames MM
+4:
+AR diffusion model GθG_{\theta} (returns KV embeddings via GθKVG_{\theta}^{\text{KV}})
+5:
+Initialize model output 𝐗θ←[]\mathbf{X}_{\theta}\leftarrow[]
+6:
+Initialize KV cache 𝐊𝐕←[]\mathbf{KV}\leftarrow[]
+7:
+for i=1,…,Mi=1,\dots,M do
+8:
+Initialize xtTi∼𝒩⁡(0,I)x^{i}_{t_{T}}\sim\mathcal{N}(0,I)
+9:
+for j=T,…,1j=T,\dots,1 do
+10:
+Set x^0i←Gθ​(xtji,tj,𝐊𝐕)\hat{x}^{i}_{0}\leftarrow G_{\theta}(x^{i}_{t_{j}};t_{j},\mathbf{KV})
+11:
+if j=1j=1 then
+12:
+𝐗θ​.append​(x^0i)\mathbf{X}_{\theta}{\texttt{.append}}(\hat{x}^{i}_{0})
+13:
+Cache 𝐤𝐯i←GθKV​(x^0i,0,𝐊𝐕)\mathbf{kv}^{i}\leftarrow G_{\theta}^{\text{KV}}(\hat{x}^{i}_{0};0,\mathbf{KV})
+14:
+if |𝐊𝐕|=L|\mathbf{KV}|=L then
+15:
+𝐊𝐕.pop⁡(0)\mathbf{KV}.\mathrm{pop}(0) ⊳\triangleright Cache eviction
+16:
+end if
+17:
+𝐊𝐕​.append​(𝐤𝐯i)\mathbf{KV}{\texttt{.append}}(\mathbf{kv}^{i})
+18:
+else
+19:
+Sample ϵ∼𝒩⁡(0,I)\epsilon\sim\mathcal{N}(0,I)
+20:
+Set xtj−1i←Ψ⁡(x^0i,ϵ,tj−1)x^{i}_{t_{j-1}}\leftarrow\Psi(\hat{x}^{i}_{0},\epsilon,t_{j-1})
+21:
+end if
+22:
+end for
+23:
+end for
+24:
+return 𝐗θ\mathbf{X}_{\theta}
+Even with few-step models, however, naively backpropagating through the entire autoregressive diffusion process would still lead to excessive memory consumption.
+To address this challenge, we propose a gradient truncation strategy that limits the backpropagation to only the final denoising step of each frame. Moreover, instead of always using TT denoising steps (as in inference time), we randomly sample a denoising step ss from [1,T][1,T] for each sample sequence at each training iteration, and use the denoised output of the ss-th step as the final output.
+This stochastic sampling approach ensures all intermediate denoising steps receive supervision signals.
+We additionally detach the gradients of the previous frames from the current frame during training by restricting gradient flow into KV cache embeddings. For a complete description of the training process, see Algorithm 1.
+3.3 Holistic Distribution Matching Loss
+Autoregressive self-rollout generates samples directly from the inference-time model distribution, enabling us to apply holistic, video-level losses that align the distribution of generated videos pθ(x1:N)p_{\theta}(x^{1:N}) with that of real videos pdata(x1:N)p_{\text{data}}(x^{1:N}).
+To leverage pre-trained diffusion models and enhance training stability Jenni and Favaro (2019), we inject noise to both distributions and match pθ,t(xt1:N)p_{\theta,t}(x^{1:N}_{t}) and pdata,t(xt1:N)p_{\text{data},t}(x^{1:N}_{t}), where each represents the respective distribution after applying the forward diffusion process: p⋅,t(xt1:N)=∫qt|0(xt1:N|x1:N)p⋅(x1:N)dx1:Np_{\cdot,t}(x^{1:N}_{t})=\int q_{t|0}(x^{1:N}_{t}|x^{1:N})p_{\cdot}(x^{1:N})\mathrm{d}x^{1:N}.
+Our framework is generally applicable to various divergence measures and distribution matching frameworks, and we consider three approaches in this paper:
+•
+Distribution Matching Distillation (DMD) Yin et al. (2024b); Yin et al. (2024a): This approach minimizes the reverse Kullback-Leibler divergence 𝔼t[DKL(pθ,t∥pdata,t)]\mathbb{E}_{t}[D_{\text{KL}}(p_{\theta,t}\|p_{\text{data},t})] by leveraging the score difference between distributions to guide gradient updates.
+•
+Score Identity Distillation (SiD) Zhou et al. (2024); Zhou et al. (2025c): This method performs distribution matching via Fisher divergence 𝔼t,pθ,t​[‖∇log⁡pθ,t−∇log⁡pdata,t‖2]\mathbb{E}_{t,p_{\theta,t}}[\|\nabla\log p_{\theta,t}\ -\nabla\log p_{\text{data},t}\|^{2}].
+•
+Generative Adversarial Networks (GANs) Goodfellow et al. (2014): It approximately minimizes the Jensen-Shannon divergence through a minimax game between the generator (our autoregressive diffusion model) and a discriminator that distinguishes between real and generated videos.
+Importantly, our training objective matches the holistic distribution of the entire video sequence to the data distribution D(pdata(x1:N)∥pθ(x1:N))D(p_{\text{data}}(x^{1:N})\|p_{\theta}(x^{1:N})). In contrast, TF/DF can be understood as performing frame-wise distribution matching: 𝔼{x<i}∼pdataDK​L(pdata(xi|x<i)∥pθ(xi|x<i))\mathbb{E}_{\{x^{<i}\}\sim p_{\text{data}}}D_{KL}(p_{\text{data}}(x^{i}|x^{<i})\|p_{\theta}(x^{i}|x^{<i}))11
+1
+With a specific weighting per noise level Kingma et al. (2021); Song et al. (2021), denoising loss approximates the maximum likelihood objective, equivalent to minimizing the KL divergence between per-frame data and model distributions., where DF additionally samples context frames from a noise-corrupted data distribution {x<i}∼p~data\{x^{<i}\}\sim\tilde{p}_{\text{data}}.
+Our formulation fundamentally transforms the training dynamics—context frames {x<i}\{x^{<i}\} are sampled from the model’s own distribution pθp_{\theta} rather than from the data distribution (clean or noisy). This alignment between training and inference distributions effectively addresses exposure bias and forces the model to learn from its own imperfections, thereby developing robustness to error accumulation.
+While all three objectives have been used in the context of timestep distillation of diffusion models, our primary motivation differs fundamentally from distillation: we aim to enhance the quality of autoregressive video generation by addressing exposure bias via distribution matching, rather than merely accelerating sampling.
+This distinction makes other popular distillation methods Song et al. (2023) inapplicable to our framework as they only focus on timestep reduction without directly aligning the generator output distribution.
+Although CausVid Yin et al. (2025) similarly employs DMD to match the distribution of generated videos, the distribution it optimizes during training (using Diffusion Forcing outputs) deviates from the actual inference-time distribution, significantly undermining its effectiveness.
+3.4 Long Video Generation with Rolling KV Cache
+A key advantage of autoregressive models over standard video diffusion models is their extrapolative ability, in principle allowing the generation of infinitely long videos via sliding-window inference.
+While bidirectional attention models trained with Diffusion Forcing Song et al. (2025); Chen et al. (2025) can also generate videos autoregressively, they do not support KV caching, requiring complete recomputation of attention matrices for each new frame. This leads to excessive computational complexity of O⁡(T​L2)O(TL^{2}) (where TT represents the number of denoising steps and LL is thewindow size), as shown in Figure 3 (a).
+Models with causal attention, on the other hand, can leverage KV caching to improve efficiency.
+However, existing implementations Yin et al. (2025); Sand-AI (2025) require recomputing KV cache for overlapping frames between consecutive sliding windows, as illustrated in Figure 3 (b).
+This leads to O⁡(L2+T​L)O(L^{2}+TL) complexity when employing dense sliding windows.
+As a result, prior implementations adopt larger strides with minimal overlap to reduce computational costs, which compromises temporal consistency since frame at the beginning of each window relies on a significantly reduced historical context.
+Inspired by research in large language models Xiao et al. (2024), we propose a rolling KV cache mechanism for autoregressive diffusion models that allows infinitely long video generation without any need of recomputing the KV cache. As illustrated in Figure 3 (c), we maintain a fixed-size KV cache that stores the KV embeddings of tokens in the most recent LL frames. When generating a new frame, we first check if the KV cache is full. If it is, we remove the oldest KV cache entry before adding the new one. This approach enables endless frame generation with a time complexity of O⁡(T​L)O(TL), while still maintaining a sufficient context length when generating each new frame. Algorithm 2 provides a detailed description of our autoregressive long video generation algorithm with rolling KV cache.
+Figure 3:
+Efficiency comparisons for video extrapolation.
+When performing video extrapolation through sliding window inference, (a) bidirectional diffusion models trained with TF/DF Song et al. (2025); Chen et al. (2025) do not support KV cache. (b) Prior causal diffusion models Yin et al. (2025); Sand-AI (2025) require re-computing KV when shifting the window. (c) Our method does not recompute KV and enables more efficient extrapolation.
+However, naive implementation of this mechanism leads to severe flickering artifacts due to distribution mismatch. Specifically, the first latent frame has different statistical properties than other frames: it only encodes the first image without performing temporal compression. The model, having always seen the first frame as the image latent during training, fails to generalize when the image latent is no longer visible in the rolling KV cache scenario.
+Our solution is straightforward but effective: during training, we restrict the attention window so the model cannot attend to the first chunk when denoising the final chunk, thereby simulating the conditions encountered during long video generation.
+4 Experiments
+Implementation.
+We implement Self Forcing with Wan2.1-T2V-1.3B Wang et al. (2025a), a Flow Matching Lipman et al. (2023) based model that generates 5s videos at 16 FPS with a resolution of 832×480832\times 480.
+Following CausVid’s initialization protocol Yin et al. (2025), we first finetune the base model with causal attention masking on 16k ODE solution pairs sampled from the base model.
+For both ODE initialization and Self Forcing training, we sample text prompts from a filtered and LLM-extended version of VidProM Wang and Yang (2024).
+We use 4-step diffusion and implement both frame-wise and chunk-wise autoregressive variants, with the latter generating a chunk of 3 latent frames at a time.
+We adopt the R3GAN Huang et al. (2024a) objective, which consists of relativistic pairing GAN loss Jolicoeur-Martineau (2019) with R1 + R2 regularization Mescheder et al. (2018).
+We use the 14B base model to generate 70k videos as the dataset for training GANs Sauer et al. (2024) and fine-tuning many-step TF/DF AR diffusion baselines. Notably, DMD/SiD implementations of our algorithm remain data-free, capable of converting a pre-trained video diffusion model into an autoregressive model without any video training data.
+Additional implementation details are provided in Appendix A.
+Evaluation metrics.
+We adopt VBench Huang et al. (2024c) and user preference study to evaluate both visual quality and semantic alignment.
+We also rigorously evaluate the efficiency of our method for real-time applications.
+While some recent works claim “real-time” video generation abilities HaCohen et al. (2024); Zhao et al. (2025) based solely on throughput, we argue that true real-time performance requires both sufficient throughput (exceeding video playback rate) and lower latency than the perceptual threshold which could be application-dependent Li et al. (2023).
+We therefore evaluate both throughput and first-frame latency to provide a comprehensive assessment of real-time capabilities, with all speed tests conducted on a single NVIDIA H100 GPU.
+Figure 4: User preference study. Self Forcing outperforms all baselines in human preference.
+Comparison with existing baselines.
+We compare our model with relevant open-source video generation models of similar scale. Our comparisons include two diffusion models: Wan2.1-1.3B Wang et al. (2025a) (our initialization weights) and LTX-Video HaCohen et al. (2024) (known for efficiency). We also compare with several autoregressive models including Pyramid Flow Jin et al. (2025), NOVA Deng et al. (2025), SkyReels-V2 Chen et al. (2025), MAGI-1 Sand-AI (2025), and CausVid Yin et al. (2025) (also initialized from Wan-1.3B).
+As shown in Table 1, our chunk-wise autoregressive model achieves the highest VBench scores across all compared models while simultaneously delivering real-time throughput (17.017.0 FPS) with sub-second latency, low enough for certain real-time applications such as live video streaming Bentaleb et al. (2025).
+Figure 4 shows the user study results comparing our chunk-wise Self Forcing model against several important baselines. Our approach is consistently preferred over all alternatives, including the many-step diffusion model Wan2.1 that our model is initialized from.
+Our frame-wise variant maintains strong generation quality while providing the lowest latency (0.450.45s), making it particularly suitable for latency-sensitive real-time applications.
+Results here are obtained using the DMD loss objective; models trained with SiD and GAN objectives achieve comparable performance as detailed in our ablation studies.
+As shown in Figure 5, CausVid suffers from the error accumulation problem that causes the saturation to increase over time. Our approach obtains slightly better visual quality than Wan2.1/SkyReels-V2, while being around 150x faster in latency.
+More example videos are provided in the project website (https://self-forcing.github.io/).
+Table 1:
+Comparison with relevant baselines. We compare Self Forcing with representative open-source video generation models of similar parameter sizes and resolutions.
+Model
+#Params
+Resolution
+Throughput
+Latency
+Evaluation scores ↑\uparrow
+(FPS) ↑\uparrow
+(s) ↓\downarrow
+Total
+Quality
+Semantic
+Score
+Score
+Score
+Diffusion models
+LTX-Video HaCohen et al. (2024)
+1.9B
+768×512768{\times}512
+8.98
+13.5
+80.00
+82.30
+70.79
+Wan2.1 Wang et al. (2025a)
+1.3B
+832×480832{\times}480
+0.78
+103
+84.26
+85.30
+80.09
+Chunk-wise autoregressive models
+SkyReels-V2 Chen et al. (2025)
+1.3B
+960×540960{\times}540
+0.49
+112
+82.67
+84.70
+74.53
+MAGI-1 Sand-AI (2025)
+4.5B
+832×480832{\times}480
+0.19
+282
+79.18
+82.04
+67.74
+CausVid Yin et al. (2025)∗
+1.3B
+832×480832{\times}480
+17.0
+0.69
+81.20
+84.05
+69.80
+Self Forcing (Ours, chunk-wise)
+1.3B
+832×480832{\times}480
+17.0
+0.69
+84.31
+85.07
+81.28
+Autoregressive models†
+NOVA Deng et al. (2025)
+0.6B
+768×480768{\times}480
+0.88
+4.1
+80.12
+80.39
+79.05
+Pyramid Flow Jin et al. (2025)
+2B
+640×384640{\times}384
+6.7
+2.5
+81.72
+84.74
+69.62
+Self Forcing (Ours, frame-wise)
+1.3B
+832×480832{\times}480
+8.9
+0.45
+84.26
+85.25
+80.30
+∗ We compare with the official implementation of CausVid that uses the same base model (Wan-1.3B).
+† The distinction of AR/non-AR applies to the temporal dimension.
+Figure 5: Qualitative comparisons. We visualize videos generated by Self Forcing (Ours) against those by Wan2.1 Wang et al. (2025a), SkyReels-V2 Chen et al. (2025), and CausVid Yin et al. (2025) at three time steps. All models share the same architecture with 1.3B parameters.
+Ablation Studies.
+We perform controlled comparisons of Self Forcing with alternative autoregressive diffusion training approaches. We evaluate: (1) AR Diffusion models trained with denoising diffusion loss using either Teacher Forcing or Diffusion Forcing, and (2) few-step AR Diffusion models trained with TF/DF inputs but optimized with distribution matching objectives. The latter configuration with DF and DMD essentially replicates CausVid Yin et al. (2025) within our implementation framework, allowing direct comparison under identical training conditions.
+Table 2 demonstrates that Self Forcing performs robustly across various distribution matching objectives (DMD, SiD, and GAN), consistently outperforming all baselines.
+While baseline methods exhibit notable quality degradation when shifting from chunk-wise to frame-wise AR due to error accumulation associated with increased AR unrolling steps, usually manifesting as progressive over-saturation or over-sharpening (similar to CausVid in Appendix B Fig. 5), Self Forcing maintains consistent performance across both setups, highlighting its effectiveness at addressing exposure bias.
+Table 2:
+Ablation study. We conduct controlled ablation studies comparing different training paradigms and distribution matching objectives under our training setup across chunk-wise (left) and frame-wise (right) AR models.
+Self Forcing works well with all different distribution matching objectives and consistently outperforms alternative training approaches.
+Chunk-wise AR
+Evaluation scores ↑\uparrow
+Total
+Quality
+Semantic
+Score
+Score
+Score
+Many (50×\times2)-step models
+Diffusion Forcing (DF)
+82.95
+83.66
+80.09
+Teacher Forcing (TF)
+83.58
+84.34
+80.52
+Few (4)-step models
+DF + DMD
+82.76
+83.49
+79.85
+TF + DMD
+82.32
+82.73
+80.67
+Self Forcing (Ours, DMD)
+84.31
+85.07
+81.28
+Self Forcing (Ours, SiD)
+84.07
+85.52
+78.24
+Self Forcing (Ours, GAN)
+83.88
+85.06
+79.16
+Frame-wise AR
+Evaluation scores ↑\uparrow
+Total
+Quality
+Semantic
+Score
+Score
+Score
+Many (50×\times2)-step models
+Diffusion Forcing (DF)
+77.24
+79.72
+67.33
+Teacher Forcing (TF)
+80.34
+81.34
+76.34
+Few (4)-step models
+DF + DMD
+80.56
+81.02
+78.71
+TF + DMD
+78.12
+79.62
+72.11
+Self Forcing (Ours, DMD)
+84.26
+85.25
+80.30
+Self Forcing (Ours, SiD)
+83.54
+84.71
+78.86
+Self Forcing (Ours, GAN)
+83.27
+84.57
+78.08
+Rolling KV cache. We observe that recomputing KV cache when shifting sliding window (Fig. 3 (b)) results in significantly reduced throughput (only 4.6 FPS) when generating 10-second videos. While naive rolling KV cache maintains high throughput, it introduces severe visual artifacts, as illustrated in the examples in Appendix B. By training the model to generate frames without seeing the initial image latent, we effectively mitigate these artifacts while maintaining high throughput (16.1 FPS).
+Training efficiency. One might expect Self Forcing training to be computationally prohibitive given its sequential nature that contradicts the parallelizable paradigm of transformers. Surprisingly, our experiments reveal that Self Forcing actually outperforms alternative strategies in training efficiency. As shown in Fig. 6 (left), Self Forcing achieves comparable per-iteration training time to Teacher Forcing and Diffusion Forcing. Furthermore, Fig. 6 (right) demonstrates that Self Forcing achieves superior quality given same wall-clock training budgets compared to both alternative approaches. Each Self Forcing experiment with DMD converges in approximately 1.5 hours on 64 H100 GPUs.
+This counter-intuitive result stems from two key factors: First, while Self Forcing performs sequential rollout, it still processes all tokens within each individual frame/chunk in parallel, maintaining high GPU utilization during training. Second, TF and DF require specialized attention masking patterns to enforce causal dependencies, introducing additional computational overhead even with specialized implementations like FlexAttention Dong et al. (2024).
+On the other hand, Self Forcing always uses full attention during training and can leverage highly optimized attention kernels such as FlashAttention-3 Shah et al. (2024).
+5 Discussion
+In this section, we examine the broader implications of our results, discuss additional perspectives, and outline potential directions for future research.
+Fundamental limitation of the parallelizable training paradigm. Parallelizable training has been pivotal to transformers’ success by enabling efficient scaling. However, this parallelism introduces fundamental limitations. Prior research Merrill and Sabharwal (2023) demonstrates that parallel architectures inherently limit expressiveness in sequential state-tracking problems. Our work highlights another critical limitation: parallelizable training paradigms creates misalignment between training and inference distributions, leading to the accumulation of errors over time.
+We advocate a new paradigm of parallel pre-training and sequential post-training that combines the best of both worlds. While this paradigm shift is gaining momentum in language modeling through reinforcement learning Guo et al. (2025a), our work represents the first step towards this direction for the video domain. We believe our framework is general and can be applied to other sequence domains, especially where the data is continuous.
+Figure 6:
+Training efficiency comparison. Left: Per-iteration time across different chunk-wise, few-step autoregressive video diffusion training algorithms (using DMD as the distribution matching objective). Right: Video quality (VBench score) vs. wall clock training time.
+Interplay between AR, Diffusion, and GANs.
+Autoregressive models, diffusion models, and GANs have traditionally been viewed as distinct paradigms in generative modeling. Our work highlights their complementary nature and demonstrates how they can be effectively integrated. Specifically, autoregressive and diffusion models provide complementary ways to factorize distributions (chain-rule vs. latent-variable), which can be composed in a nested manner. The core idea behind GANs—matching the distribution of an implicit generator to the target distribution by drawing samples from the implicit generator—can be employed to train a generator powered by autoregressive-diffusion factorization.
+Limitation and future directions.
+While our method effectively mitigates error accumulation within the training context length, quality degradation remains observable when generating videos substantially longer than those seen during training. Additionally, our gradient truncation strategies—while necessary for memory efficiency—may limit the model’s ability to learn long-range dependencies. Future work could explore both improved extrapolation techniques and inherently recurrent architectures like state-space models Gu and Dao (2024); Po et al. (2025) that better balance memory efficiency with long-context modeling.
+Acknowledgments
+We thank Tianwei Yin, Beidi Chen, Kaiwen Zheng, Kai Zhang, Gaurav Parmar, Yi Gu, Sai Bi, and Jianming Zhang for valuable discussions. G. He and M. Zhou acknowledge the support of NSF-IIS 2212418 and NIH-R37
+CA271186.
+References
+[1]
+M. Arriola, A. Gokaslan, J. T. Chiu, Z. Yang, Z. Qi, J. Han, S. S. Sahoo, and V. Kuleshov (2025)
+Block diffusion: interpolating between autoregressive and diffusion language models.
+In ICLR,
+Cited by: §2.
+[2]
+A. Bentaleb, M. Lim, M. N. Akcay, A. C. Begen, S. Hammoudi, and R. Zimmermann (2025)
+Toward one-second latency: evolution of live media streaming.
+IEEE Communications Surveys & Tutorials.
+Cited by: §4.
+[3]
+A. Blattmann, T. Dockhorn, S. Kulal, D. Mendelevitch, M. Kilian, D. Lorenz, Y. Levi, Z. English, V. Voleti, A. Letts, et al. (2023)
+Stable video diffusion: scaling latent video diffusion models to large datasets.
+arXiv preprint arXiv:2311.15127.
+Cited by: §2.
+[4]
+A. Blattmann, R. Rombach, H. Ling, T. Dockhorn, S. W. Kim, S. Fidler, and K. Kreis (2023)
+Align your latents: high-resolution video synthesis with latent diffusion models.
+In CVPR,
+Cited by: §2.
+[5]
+T. Brooks, J. Hellsten, M. Aittala, T. Wang, T. Aila, J. Lehtinen, M. Liu, A. Efros, and T. Karras (2022)
+Generating long videos of dynamic scenes.
+NeurIPS.
+Cited by: §2.
+[6]
+T. Brooks, B. Peebles, C. Holmes, W. DePue, Y. Guo, L. Jing, D. Schnurr, J. Taylor, T. Luhman, E. Luhman, C. Ng, R. Wang, and A. Ramesh (2024)
+Video generation models as world simulators.
+External Links: Link
+Cited by: §1,
+§2.
+[7]
+J. Bruce, M. D. Dennis, A. Edwards, J. Parker-Holder, Y. Shi, E. Hughes, M. Lai, A. Mavalankar, R. Steigerwald, C. Apps, et al. (2024)
+Genie: generative interactive environments.
+In ICML,
+Cited by: §2.
+[8]
+B. Chen, D. Martí Monsó, Y. Du, M. Simchowitz, R. Tedrake, and V. Sitzmann (2024)
+Diffusion forcing: next-token prediction meets full-sequence diffusion.
+In NeurIPS,
+Cited by: §1,
+§1,
+§2.
+[9]
+F. Chen, Z. Yang, B. Zhuang, and Q. Wu (2024)
+Streaming video diffusion: online video editing with diffusion models.
+arXiv preprint arXiv:2405.19726.
+Cited by: §1.
+[10]
+G. Chen, D. Lin, J. Yang, C. Lin, J. Zhu, M. Fan, H. Zhang, S. Chen, Z. Chen, C. Ma, et al. (2025)
+SkyReels-v2: infinite-length film generative model.
+arXiv preprint arXiv:2504.13074.
+Cited by: Figure 8,
+Figure 8,
+§1,
+Figure 3,
+Figure 3,
+§3.4,
+Figure 5,
+Figure 5,
+Table 1,
+§4.
+[11]
+J. Decart, Q. Quevedo, S. McIntyre, X. Campbell, R. Chen, and Wachen (2024)
+Oasis: a universe in a transformer.
+External Links: Link
+Cited by: §1,
+§1.
+[12]
+C. Deng, D. Zhu, K. Li, S. Guang, and H. Fan (2024)
+Causal diffusion transformers for generative modeling.
+arXiv preprint arXiv:2412.12095.
+Cited by: §2.
+[13]
+H. Deng, T. Pan, H. Diao, Z. Luo, Y. Cui, H. Lu, S. Shan, Y. Qi, and X. Wang (2025)
+Autoregressive video generation without vector quantization.
+In ICLR,
+Cited by: §2,
+Table 1,
+§4.
+[14]
+E. L. Denton et al. (2017)
+Unsupervised learning of disentangled representations from video.
+In NeurIPS,
+Cited by: §2.
+[15]
+J. Dong, B. Feng, D. Guessous, Y. Liang, and H. He (2024)
+Flex attention: a programming model for generating optimized attention kernels.
+ArXiv abs/2412.05496.
+External Links: Link
+Cited by: Appendix A,
+§4.
+[16]
+K. Gao, J. Shi, H. Zhang, C. Wang, J. Xiao, and L. Chen (2024)
+Ca2-vdm: efficient autoregressive video diffusion model with causal generation and cache sharing.
+arXiv preprint arXiv:2411.16375.
+Cited by: §1,
+§2.
+[17]
+S. Ge, T. Hayes, H. Yang, X. Yin, G. Pang, D. Jacobs, J. Huang, and D. Parikh (2022)
+Long video generation with time-agnostic vqgan and time-sensitive transformer.
+In ECCV,
+Cited by: §1.
+[18]
+I. J. Goodfellow, J. Pouget-Abadie, M. Mirza, B. Xu, D. Warde-Farley, S. Ozair, A. Courville, and Y. Bengio (2014)
+Generative adversarial nets.
+In NeurIPS,
+Cited by: §1,
+§2,
+3rd item.
+[19]
+A. Gu and T. Dao (2024)
+Mamba: linear-time sequence modeling with selective state spaces.
+In COLM,
+Cited by: §5.
+[20]
+Y. Gu, W. Mao, and M. Z. Shou (2025)
+Long-context autoregressive video modeling with next-frame prediction.
+arXiv preprint arXiv:2503.19325.
+Cited by: §1,
+§2.
+[21]
+D. Guo, D. Yang, H. Zhang, J. Song, R. Zhang, R. Xu, Q. Zhu, S. Ma, P. Wang, X. Bi, et al. (2025)
+Deepseek-r1: incentivizing reasoning capability in llms via reinforcement learning.
+arXiv preprint arXiv:2501.12948.
+Cited by: §5.
+[22]
+Y. Guo, C. Yang, Z. Yang, Z. Ma, Z. Lin, Z. Yang, D. Lin, and L. Jiang (2025)
+Long context tuning for video generation.
+arXiv preprint arXiv:2503.10589.
+Cited by: §2.
+[23]
+A. Gupta, L. Yu, K. Sohn, X. Gu, M. Hahn, F. Li, I. Essa, L. Jiang, and J. Lezama (2024)
+Photorealistic video generation with diffusion models.
+In ECCV,
+Cited by: §2.
+[24]
+Y. HaCohen, N. Chiprut, B. Brazowski, D. Shalem, D. Moshe, E. Richardson, E. Levin, G. Shiran, N. Zabari, O. Gordon, et al. (2024)
+Ltx-video: realtime video latent diffusion.
+arXiv preprint arXiv:2501.00103.
+Cited by: §2,
+Table 1,
+§4,
+§4.
+[25]
+J. Ho, W. Chan, C. Saharia, J. Whang, R. Gao, A. A. Gritsenko, D. P. Kingma, B. Poole, M. Norouzi, D. J. Fleet, and T. Salimans (2022)
+Imagen video: high definition video generation with diffusion models.
+ArXiv abs/2210.02303.
+External Links: Link
+Cited by: §2.
+[26]
+J. Ho, T. Salimans, A. Gritsenko, W. Chan, M. Norouzi, and D. J. Fleet (2022)
+Video diffusion models.
+In NeurIPS,
+Cited by: §2.
+[27]
+W. Hong, M. Ding, W. Zheng, X. Liu, and J. Tang (2023)
+Cogvideo: large-scale pretraining for text-to-video generation via transformers.
+In ICLR,
+Cited by: §1.
+[28]
+J. Hu, S. Hu, Y. Song, Y. Huang, M. Wang, H. Zhou, Z. Liu, W. Ma, and M. Sun (2024)
+ACDiT: interpolating autoregressive conditional modeling and diffusion transformer.
+arXiv preprint arXiv:2412.07720.
+Cited by: §1,
+§2.
+[29]
+N. Huang, A. Gokaslan, V. Kuleshov, and J. Tompkin (2024)
+The gan is dead; long live the gan! a modern gan baseline.
+In NeurIPS,
+Cited by: §4.
+[30]
+Z. Huang, Z. Geng, W. Luo, and G. Qi (2024)
+Flow generator matching.
+arXiv preprint arXiv:2410.19310.
+Cited by: Appendix A.
+[31]
+Z. Huang, Y. He, J. Yu, F. Zhang, C. Si, Y. Jiang, Y. Zhang, T. Wu, Q. Jin, N. Chanpaisit, Y. Wang, X. Chen, L. Wang, D. Lin, Y. Qiao, and Z. Liu (2024)
+VBench: comprehensive benchmark suite for video generative models.
+In CVPR,
+Cited by: §4.
+[32]
+S. Jenni and P. Favaro (2019)
+On stabilizing generative adversarial training with noise.
+In CVPR,
+Cited by: §3.3.
+[33]
+Y. Jin, Z. Sun, N. Li, K. Xu, H. Jiang, N. Zhuang, Q. Huang, Y. Song, Y. Mu, and Z. Lin (2025)
+Pyramidal flow matching for efficient video generative modeling.
+In ICLR,
+Cited by: §1,
+§2,
+§3.1,
+Table 1,
+§4.
+[34]
+A. Jolicoeur-Martineau (2019)
+The relativistic discriminator: a key element missing from standard gan.
+In ICLR,
+Cited by: Appendix A,
+§4.
+[35]
+J. Kim, J. Kang, J. Choi, and B. Han (2024)
+FIFO-diffusion: generating infinite videos from text without training.
+In NeurIPS,
+Cited by: §2.
+[36]
+D. P. Kingma and M. Welling (2014)
+Auto-encoding variational bayes.
+In ICLR,
+Cited by: §3.1.
+[37]
+D. Kingma, T. Salimans, B. Poole, and J. Ho (2021)
+Variational diffusion models.
+In NeurIPS,
+Cited by: footnote 1.
+[38]
+D. Kondratyuk, L. Yu, X. Gu, J. Lezama, J. Huang, G. Schindler, R. Hornung, V. Birodkar, J. Yan, M. Chiu, et al. (2024)
+VideoPoet: a large language model for zero-shot video generation.
+In ICML,
+Cited by: §1,
+§2.
+[39]
+W. Kong, Q. Tian, Z. Zhang, R. Min, Z. Dai, J. Zhou, J. Xiong, X. Li, B. Wu, J. Zhang, et al. (2024)
+Hunyuanvideo: a systematic framework for large video generative models.
+arXiv preprint arXiv:2412.03603.
+Cited by: §2.
+[40]
+A. M. Lamb, A. G. ALIAS PARTH GOYAL, Y. Zhang, S. Zhang, A. C. Courville, and Y. Bengio (2016)
+Professor forcing: a new algorithm for training recurrent networks.
+In NeurIPS,
+Cited by: §1.
+[41]
+Q. Li, X. Tang, J. Peng, Y. Tan, and Y. Jiang (2023)
+Latency reducing in real-time internet video transport: a survey.
+SSRN 4654242.
+Cited by: §4.
+[42]
+S. Li, Y. Gao, D. Sadigh, and S. Song (2025)
+Unified video action model.
+arXiv preprint arXiv:2503.00200.
+Cited by: §1.
+[43]
+T. Li, Y. Tian, H. Li, M. Deng, and K. He (2024)
+Autoregressive image generation without vector quantization.
+In NeurIPS,
+Cited by: §2,
+§3.1.
+[44]
+Z. Li, Q. Wang, N. Snavely, and A. Kanazawa (2022)
+Infinitenature-zero: learning perpetual view generation of natural scenes from single images.
+In ECCV,
+Cited by: §2.
+[45]
+Z. Li, S. Hu, S. Liu, L. Zhou, J. Choi, L. Meng, X. Guo, J. Li, H. Ling, and F. Wei (2025)
+Arlon: boosting diffusion transformers with autoregressive models for long video generation.
+In ICLR,
+Cited by: §2.
+[46]
+F. Liang, A. Kodaira, C. Xu, M. Tomizuka, K. Keutzer, and D. Marculescu (2025)
+Looking backward: streaming video-to-video translation with feature banks.
+In ICLR,
+Cited by: §1.
+[47]
+S. Lin, X. Xia, Y. Ren, C. Yang, X. Xiao, and L. Jiang (2025)
+Diffusion adversarial post-training for one-step video generation.
+arXiv preprint arXiv:2501.08316.
+Cited by: Appendix A,
+§2.
+[48]
+Y. Lipman, R. T. Chen, H. Ben-Hamu, M. Nickel, and M. Le (2023)
+Flow matching for generative modeling.
+In ICLR,
+Cited by: Appendix A,
+§4.
+[49]
+A. Liu, R. Tucker, V. Jampani, A. Makadia, N. Snavely, and A. Kanazawa (2021)
+Infinite nature: perpetual view generation of natural scenes from a single image.
+In ICCV,
+Cited by: §2.
+[50]
+H. Liu, S. Liu, Z. Zhou, M. Xu, Y. Xie, X. Han, J. C. Pérez, D. Liu, K. Kahatapitiya, M. Jia, et al. (2024)
+Mardini: masked autoregressive diffusion for video generation at scale.
+arXiv preprint arXiv:2410.20280.
+Cited by: §2.
+[51]
+X. Liu, C. Gong, and Q. Liu (2023)
+Flow straight and fast: learning to generate and transfer data with rectified flow.
+In ICLR,
+Cited by: Appendix A.
+[52]
+Y. Liu, Y. Ren, X. Cun, A. Artola, Y. Liu, T. Zeng, R. H. Chan, and J. Morel (2024)
+Redefining temporal modeling in video diffusion: the vectorized timestep approach.
+arXiv preprint arXiv:2410.03160.
+Cited by: §2.
+[53]
+Z. Liu, S. Wang, S. Inoue, Q. Bai, and H. Li (2024)
+Autoregressive diffusion transformer for text-to-speech synthesis.
+arXiv preprint arXiv:2406.05551.
+Cited by: §2.
+[54]
+W. Luo, T. Hu, S. Zhang, J. Sun, Z. Li, and Z. Zhang (2023)
+Diff-instruct: a universal approach for transferring knowledge from pre-trained diffusion models.
+In NeurIPS,
+Cited by: Appendix A.
+[55]
+W. Luo, Z. Huang, Z. Geng, J. Z. Kolter, and G. Qi (2024)
+One-step diffusion distillation through score implicit matching.
+NeurIPS.
+Cited by: Appendix A.
+[56]
+X. Mao, Z. Jiang, F. Wang, J. Zhang, H. Chen, M. Chi, Y. Wang, and W. Luo (2025)
+Osv: one step is enough for high-quality image to video generation.
+In CVPR,
+Cited by: §2.
+[57]
+W. Merrill and A. Sabharwal (2023)
+The parallelism tradeoff: limitations of log-precision transformers.
+TACL.
+Cited by: §5.
+[58]
+L. Mescheder, A. Geiger, and S. Nowozin (2018)
+Which training methods for gans do actually converge?.
+In ICML,
+Cited by: §4.
+[59]
+S. Mo, T. Nguyen, X. Huang, S. S. Iyer, Y. Li, Y. Liu, A. Tandon, E. Shechtman, K. K. Singh, Y. J. Lee, et al. (2025)
+X-fusion: introducing new modality to frozen large language models.
+arXiv preprint arXiv:2504.20996.
+Cited by: §2.
+[60]
+M. Ning, M. Li, J. Su, A. A. Salah, and I. O. Ertugrul (2024)
+Elucidating the exposure bias in diffusion models.
+In ICLR,
+Cited by: §1.
+[61]
+J. Parker-Holder, P. Ball, J. Bruce, V. Dasagi, K. Holsheimer, C. Kaplanis, A. Moufarek, G. Scully, J. Shar, J. Shi, S. Spencer, J. Yung, M. Dennis, S. Kenjeyev, S. Long, V. Mnih, H. Chan, M. Gazeau, B. Li, F. Pardo, L. Wang, L. Zhang, F. Besse, T. Harley, A. Mitenkova, J. Wang, J. Clune, D. Hassabis, R. Hadsell, A. Bolton, S. Singh, and T. Rocktäschel (2024)
+Genie 2: a large-scale foundation world model.
+External Links: Link
+Cited by: §1.
+[62]
+W. S. Peebles and S. Xie (2023)
+Scalable diffusion models with transformers.
+In ICCV,
+Cited by: §1,
+§3.1.
+[63]
+R. Po, Y. Nitzan, R. Zhang, B. Chen, T. Dao, E. Shechtman, G. Wetzstein, and X. Huang (2025)
+Long-context state-space video world models.
+arXiv preprint arXiv:2505.20171.
+Cited by: §5.
+[64]
+A. Polyak, A. Zohar, A. Brown, A. Tjandra, A. Sinha, A. Lee, A. Vyas, B. Shi, C. Ma, C. Chuang, et al. (2024)
+Movie gen: a cast of media foundation models.
+arXiv preprint arXiv:2410.13720.
+Cited by: Appendix E,
+§2.
+[65]
+M. Ranzato, S. Chopra, M. Auli, and W. Zaremba (2016)
+Sequence level training with recurrent neural networks.
+In ICLR,
+Cited by: §1.
+[66]
+S. Ren, S. Ma, X. Sun, and F. Wei (2025)
+Next block prediction: video generation via semi-auto-regressive modeling.
+arXiv preprint arXiv:2502.07737.
+Cited by: §2.
+[67]
+D. Ruhe, J. Heek, T. Salimans, and E. Hoogeboom (2024)
+Rolling diffusion models.
+In ICML,
+Cited by: §2.
+[68]
+M. Saito, E. Matsumoto, and S. Saito (2017)
+Temporal generative adversarial nets with singular value clipping.
+In ICCV,
+Cited by: §2.
+[69]
+Sand-AI (2025)
+MAGI-1: autoregressive video generation at scale.
+External Links: Link
+Cited by: Figure 8,
+Figure 8,
+§1,
+§2,
+Figure 3,
+Figure 3,
+§3.1,
+§3.4,
+Table 1,
+§4.
+[70]
+A. Sauer, F. Boesel, T. Dockhorn, A. Blattmann, P. Esser, and R. Rombach (2024)
+Fast high-resolution image synthesis with latent adversarial diffusion distillation.
+In SIGGRAPH Asia 2024 Conference Papers,
+pp. 1–11.
+Cited by: §4.
+[71]
+F. Schmidt (2019)
+Generalization in generation: a closer look at exposure bias.
+EMNLP-IJCNLP 2019, pp. 157.
+Cited by: §1.
+[72]
+J. Shah, G. Bikshandi, Y. Zhang, V. Thakkar, P. Ramani, and T. Dao (2024)
+Flashattention-3: fast and accurate attention with asynchrony and low-precision.
+In NeurIPS,
+Cited by: Appendix A,
+§4.
+[73]
+K. Song, B. Chen, M. Simchowitz, Y. Du, R. Tedrake, and V. Sitzmann (2025)
+History-guided video diffusion.
+arXiv preprint arXiv:2502.06764.
+Cited by: §1,
+Figure 3,
+Figure 3,
+§3.4.
+[74]
+Y. Song, P. Dhariwal, M. Chen, and I. Sutskever (2023)
+Consistency models.
+In ICML,
+Cited by: §3.2,
+§3.3.
+[75]
+Y. Song, C. Durkan, I. Murray, and S. Ermon (2021)
+Maximum likelihood training of score-based diffusion models.
+In NeurIPS,
+Cited by: footnote 1.
+[76]
+M. Sun, W. Wang, G. Li, J. Liu, J. Sun, W. Feng, S. Lao, S. Zhou, Q. He, and J. Liu (2025)
+AR-diffusion: asynchronous video generation with auto-regressive diffusion.
+In CVPR,
+Cited by: §2.
+[77]
+S. Tulyakov, M. Liu, X. Yang, and J. Kautz (2018)
+Mocogan: decomposing motion and content for video generation.
+In CVPR,
+Cited by: §2.
+[78]
+D. Valevski, Y. Leviathan, M. Arar, and S. Fruchter (2025)
+Diffusion models are real-time game engines.
+In ICLR,
+Cited by: §1.
+[79]
+A. Van Den Oord O. Vinyals et al. (2017)
+Neural discrete representation learning.
+In NeurIPS,
+Cited by: §1.
+[80]
+R. Villegas, H. Moraldo, S. Castro, M. Babaeizadeh, H. Zhang, J. Kunze, P. Kindermans, M. Saffar, and D. Erhan (2023)
+Phenaki: variable length video generation from open domain textual descriptions.
+In ICLR,
+Cited by: §2.
+[81]
+R. Villegas, J. Yang, S. Hong, X. Lin, and H. Lee (2017)
+Decomposing motion and content for natural video sequence prediction.
+In ICLR,
+Cited by: §2.
+[82]
+C. Vondrick, H. Pirsiavash, and A. Torralba (2016)
+Generating videos with scene dynamics.
+NeurIPS.
+Cited by: §2.
+[83]
+A. Wang, B. Ai, B. Wen, C. Mao, C. Xie, D. Chen, F. Yu, H. Zhao, J. Yang, J. Zeng, et al. (2025)
+Wan: open and advanced large-scale video generative models.
+arXiv preprint arXiv:2503.20314.
+Cited by: Appendix A,
+Appendix A,
+Figure 8,
+Figure 8,
+§1,
+§2,
+Figure 5,
+Figure 5,
+Table 1,
+§4,
+§4.
+[84]
+J. Wang, F. Zhang, X. Li, V. Y. Tan, T. Pang, C. Du, A. Sun, and Z. Yang (2025)
+Error analyses of auto-regressive video diffusion models: a unified framework.
+arXiv preprint arXiv:2503.10704.
+Cited by: §1.
+[85]
+W. Wang and Y. Yang (2024)
+VidProM: a million-scale real prompt-gallery dataset for text-to-video diffusion models.
+In NeurIPS,
+Cited by: Appendix A,
+§4.
+[86]
+Y. Wang, T. Xiong, D. Zhou, Z. Lin, Y. Zhao, B. Kang, J. Feng, and X. Liu (2024)
+Loong: generating minute-level long videos with autoregressive language models.
+arXiv preprint arXiv:2410.02757.
+Cited by: §2.
+[87]
+Z. Wang, C. Lu, Y. Wang, F. Bao, C. Li, H. Su, and J. Zhu (2023)
+Prolificdreamer: high-fidelity and diverse text-to-3d generation with variational score distillation.
+NeurIPS.
+Cited by: Appendix A.
+[88]
+D. Weissenborn, O. Täckström, and J. Uszkoreit (2020)
+Scaling autoregressive video models.
+In ICLR,
+Cited by: §2.
+[89]
+W. Weng, R. Feng, Y. Wang, Q. Dai, C. Wang, D. Yin, Z. Zhao, K. Qiu, J. Bao, Y. Yuan, et al. (2024)
+Art-v: auto-regressive text-to-video generation with diffusion models.
+In CVPR,
+Cited by: §2.
+[90]
+T. Wu, Z. Fan, X. Liu, H. Zheng, Y. Gong, J. Jiao, J. Li, J. Guo, N. Duan, W. Chen, et al. (2023)
+Ar-diffusion: auto-regressive diffusion model for text generation.
+In NeurIPS,
+Cited by: §2.
+[91]
+Y. Wu, Z. Zhang, Y. Li, Y. Xu, A. Kag, Y. Sui, H. Coskun, K. Ma, A. Lebedev, J. Hu, et al. (2025)
+SnapGen-v: generating a five-second video within five seconds on a mobile device.
+In CVPR,
+Cited by: §2.
+[92]
+G. Xiao, Y. Tian, B. Chen, S. Han, and M. Lewis (2024)
+Efficient streaming language models with attention sinks.
+In ICLR,
+Cited by: §3.4.
+[93]
+D. Xie, Z. Xu, Y. Hong, H. Tan, D. Liu, F. Liu, A. Kaufman, and Y. Zhou (2024)
+Progressive autoregressive video diffusion models.
+arXiv preprint arXiv:2410.08151.
+Cited by: §2.
+[94]
+W. Yan, Y. Zhang, P. Abbeel, and A. Srinivas (2021)
+Videogpt: video generation using vq-vae and transformers.
+arXiv preprint arXiv:2104.10157.
+Cited by: §1,
+§2.
+[95]
+A. Yang, B. Yang, B. Zhang, B. Hui, B. Zheng, B. Yu, C. Li, D. Liu, F. Huang, H. Wei, et al. (2024)
+Qwen2. 5 technical report.
+arXiv preprint arXiv:2412.15115.
+Cited by: Appendix A.
+[96]
+M. Yang, Y. Du, K. Ghasemipour, J. Tompson, D. Schuurmans, and P. Abbeel (2024)
+Learning interactive real-world simulators.
+In ICLR,
+Cited by: §1.
+[97]
+Z. Yang, J. Teng, W. Zheng, M. Ding, S. Huang, J. Xu, Y. Yang, W. Hong, X. Zhang, G. Feng, et al. (2025)
+Cogvideox: text-to-video diffusion models with an expert transformer.
+In ICLR,
+Cited by: §2.
+[98]
+T. Yin, M. Gharbi, T. Park, R. Zhang, E. Shechtman, F. Durand, and B. Freeman (2024)
+Improved distribution matching distillation for fast image synthesis.
+NeurIPS.
+Cited by: §1,
+1st item,
+§3.2.
+[99]
+T. Yin, M. Gharbi, R. Zhang, E. Shechtman, F. Durand, W. T. Freeman, and T. Park (2024)
+One-step diffusion with distribution matching distillation.
+In CVPR,
+Cited by: Appendix A,
+§1,
+1st item.
+[100]
+T. Yin, Q. Zhang, R. Zhang, W. T. Freeman, F. Durand, E. Shechtman, and X. Huang (2025)
+From slow bidirectional to fast autoregressive video diffusion models.
+In CVPR,
+Cited by: Appendix A,
+Figure 8,
+Figure 8,
+§1,
+§1,
+§2,
+§2,
+Figure 3,
+Figure 3,
+§3.1,
+§3.3,
+§3.4,
+Figure 5,
+Figure 5,
+Table 1,
+§4,
+§4,
+§4.
+[101]
+A. Yu, G. Yang, R. Choi, Y. Ravan, J. Leonard, and P. Isola (2024)
+Learning visual parkour from generated images.
+In CoRL,
+Cited by: §1.
+[102]
+J. Yu, Y. Qin, X. Wang, P. Wan, D. Zhang, and X. Liu (2025)
+GameFactory: creating new games with generative interactive videos.
+arXiv preprint arXiv:2501.08325.
+Cited by: §1.
+[103]
+L. Yu, W. Zhang, J. Wang, and Y. Yu (2017)
+Seqgan: sequence generative adversarial nets with policy gradient.
+In AAAI,
+Cited by: §1.
+[104]
+L. Yu, J. Lezama, N. B. Gundavarapu, L. Versari, K. Sohn, D. Minnen, Y. Cheng, V. Birodkar, A. Gupta, X. Gu, et al. (2024)
+Language model beats diffusion–tokenizer is key to visual generation.
+In ICLR,
+Cited by: §1.
+[105]
+L. Zhang and M. Agrawala (2025)
+Packing input frame context in next-frame prediction models for video generation.
+arXiv preprint arXiv:2504.12626.
+Cited by: §1,
+§2.
+[106]
+T. Zhang, S. Bi, Y. Hong, K. Zhang, F. Luan, S. Yang, K. Sunkavalli, W. T. Freeman, and H. Tan (2025)
+Test-time training done right.
+arXiv preprint arXiv:2505.23884.
+Cited by: §1,
+§2,
+§3.1.
+[107]
+Y. Zhang, J. Jiang, G. Ma, Z. Lu, H. Huang, J. Yuan, and N. Duan (2025)
+Generative pre-trained autoregressive diffusion transformer.
+arXiv preprint arXiv:2505.07344.
+Cited by: §2,
+§3.1.
+[108]
+Z. Zhang, Y. Li, Y. Wu, A. Kag, I. Skorokhodov, W. Menapace, A. Siarohin, J. Cao, D. Metaxas, S. Tulyakov, et al. (2024)
+Sf-v: single forward video generation model.
+In NeurIPS,
+Cited by: §2.
+[109]
+X. Zhao, X. Jin, K. Wang, and Y. You (2025)
+Real-time video generation with pyramid attention broadcast.
+In ICLR,
+Cited by: §4.
+[110]
+C. Zhou, L. Yu, A. Babu, K. Tirumala, M. Yasunaga, L. Shamis, J. Kahn, X. Ma, L. Zettlemoyer, and O. Levy (2025)
+Transfusion: predict the next token and diffuse images with one multi-modal model.
+In ICLR,
+Cited by: §2.
+[111]
+D. Zhou, Q. Sun, Y. Peng, K. Yan, R. Dong, D. Wang, Z. Ge, N. Duan, X. Zhang, L. M. Ni, et al. (2025)
+Taming teacher forcing for masked autoregressive video generation.
+In CVPR,
+Cited by: §3.1.
+[112]
+M. Zhou, H. Zheng, Y. Gu, Z. Wang, and H. Huang (2025)
+Adversarial score identity distillation: rapidly surpassing the teacher in one step.
+In ICLR,
+Cited by: Appendix A,
+2nd item.
+[113]
+M. Zhou, H. Zheng, Z. Wang, M. Yin, and H. Huang (2024)
+Score identity distillation: exponentially fast distillation of pretrained diffusion models for one-step generation.
+In ICML,
+Cited by: Appendix A,
+Appendix A,
+2nd item.
+Appendix A Implementation Details
+Our implementation is largely based on the open-source code of Wan2.1 Wang et al. (2025a) and CausVid Yin et al. (2025). The attention implementation of Diffusion Forcing and Teacher Forcing baselines is based on FlexAttention Dong et al. (2024), while the attention in Self Forcing is based on FlashAttention-3 Shah et al. (2024).
+Noise schedule and model parameterization.
+Following the Wan2.1 series, we adopt the flow matching framework Lipman et al. (2023); Liu et al. (2023), with time step shifting t′​(k,t)=(k​t/1000)/(1+(k−1)​(t/1000))⋅1000t^{\prime}(k,t)=(kt/1000)/(1+(k-1)(t/1000))\cdot 1000 and a shift factor k=5k=5. The forward process is specified as xt=t′1000​x+1−t′1000​ϵ,ϵ∼𝒩⁡(0,I)x_{t}=\frac{t^{\prime}}{1000}x+\frac{1-t^{\prime}}{1000}\epsilon,\epsilon\sim\mathcal{N}(0,I) with t∈[0,1000]t\in[0,1000].
+The data prediction model is given by:
+Gθ​(x,t,c)=cskip⋅ϵ−cout⋅vθ​(cin⋅xt,cnoise​(t′),c).\displaystyle G_{\theta}(x,t,c)=c_{\text{skip}}\cdot\epsilon-c_{\text{out}}\cdot v_{\theta}(c_{\text{in}}\cdot x_{t},c_{\text{noise}}(t^{\prime}),c).
+(1)
+We keep the preconditioning coefficients the same as the base models’ configuration, i.e., cskip=cin=cout=1c_{\text{skip}}=c_{\text{in}}=c_{\text{out}}=1 and cnoise​(t)=tc_{\text{noise}}(t)=t.
+Our few-step diffusion process employs a uniform 4-step schedule [t4,t3,t2,t1]=[1000,750,500,250][t_{4},t_{3},t_{2},t_{1}]=[1000,750,500,250].
+Prompt preprocessing.
+We use the VidProS subset from VidProM Wang and Yang (2024), which contains around 1M semantically unique user-written text-to-video prompts. We filter out prompts that are too short (less than 20 characters), contain command line arguments (e.g., –ar 16:9), or have a NSFW probability greater than 0.01 for any annotated category (toxicity, obscenity, identity attack, insult, threat, and sexual explicitness). This results in a total of around 250k prompts. We then expand those prompts with Qwen/Qwen2.5-7B-Instruct Yang et al. (2024a), using the system prompt (English version) provided in the open-source implementation of Wan2.1 Wang et al. (2025a). For VBench evaluation, we similarly rewrite the test prompts using Qwen/Qwen2.5-7B-Instruct.
+We note that the VBench results of the Wan2.1 base model are also obtained with prompt rewriting, and we report baseline results with prompt rewriting, provided that the model supports such enhancements.
+Training details.
+Most of our training runs use 64 NVIDIA GPUs (80GB memory each) with a per-GPU batch size of 1. We implement gradient accumulation for configurations requiring a larger effective batch size than 64. Our DMD training runs take only approximately 1.5 hours to converge, while SiD/GAN training takes 2-3 hours on 64 H100 GPUs.
+We initialize the real score network and critic network using the pretrained weights of the base model.
+We list all other training configurations, as well as the choice of real score network and critic network for different distribution matching objectives, in Table 3. We describe detailed training configurations for each distribution matching objective below.
+For DMD, the gradient of the reverse Kullback-Leibler divergence is given by Yin et al. (2024b); Wang et al. (2023); Luo et al. (2023):
+∇θ𝔼t[DKL(pθ,t∥pdata,t)]=−𝔼t,x^t∼qt|0​(x^t|x^),x^∼pθ​(x^)[(sreal(x^t,t)−sfake(x^t,t))∂x^∂θ],\displaystyle\nabla_{\theta}\mathbb{E}_{t}[D_{\text{KL}}(p_{\theta,t}\|p_{\text{data},t})]=-\mathbb{E}_{t,\hat{x}_{t}\sim q_{t|0}(\hat{x}_{t}|\hat{x}),\hat{x}\sim p_{\theta}(\hat{x})}\left[(s_{\text{real}}(\hat{x}_{t},t)-s_{\text{fake}}(\hat{x}_{t},t))\frac{\partial\hat{x}}{\partial\theta}\right],
+(2)
+where sreal​(⋅,t)s_{\text{real}}(\cdot,t) is the score function for pdata,tp_{\text{data},t}, approximated by a pretrained diffusion model fϕ​(⋅,t)f_{\phi}(\cdot,t), also referred to as the real score network, and sfake​(⋅,t)s_{\text{fake}}(\cdot,t) is the score function for pθ,tp_{\theta,t} and is learned through a critic network fψ​(⋅,t)f_{\psi}(\cdot,t) via the standard diffusion loss. The gradient in Eqn. (2) is equivalent to the following loss function:
+ℒDMD​(θ)=𝔼t,x^t,x^​[12​‖x^−sg⁡[x^−(fψ​(x^t,t)−fϕ​(x^t,t))]‖2],\displaystyle\mathcal{L}_{\text{DMD}}(\theta)=\mathbb{E}_{t,\hat{x}_{t},\hat{x}}\left[\frac{1}{2}\left\|\hat{x}-\mathrm{sg}\left[\hat{x}-(f_{\psi}(\hat{x}_{t},t)-f_{\phi}(\hat{x}_{t},t))\right]\right\|^{2}\right],
+(3)
+where sg⁡[⋅]\mathrm{sg}[\cdot] denotes the stop gradient operator.
+Similar to the pipeline of DMD, the SiD loss is given by Zhou et al. (2024):
+ℒSiD​(θ)=𝔼t,x^t,x^​[(fϕ​(x^t,t)−fψ​(x^t,t))T​(fψ​(x^t,t)−x^)+(1−α)​‖fϕ​(x^t,t)−fψ​(x^t,t)‖2],\displaystyle\mathcal{L}_{\text{SiD}}(\theta)=\mathbb{E}_{t,\hat{x}_{t},\hat{x}}\left[(f_{\phi}(\hat{x}_{t},t)-f_{\psi}(\hat{x}_{t},t))^{T}(f_{\psi}(\hat{x}_{t},t)-\hat{x})+(1-\alpha)\|f_{\phi}(\hat{x}_{t},t)-f_{\psi}(\hat{x}_{t},t)\|^{2}\right],
+(4)
+which can be shown that the case of α=0.5\alpha=0.5 corresponds the gradient of the Fisher divergence 𝔼t,pθ,t​[‖∇log⁡pθ,t−∇log⁡pdata,t‖2]\mathbb{E}_{t,p_{\theta,t}}[\|\nabla\log p_{\theta,t}\ -\nabla\log p_{\text{data},t}\|^{2}] Luo et al. (2024); Huang et al. (2024b). Empirically, it is observed that the second term often leads to unstable training and thus α=1\alpha=1 is typically adopted for better performance Zhou et al. (2024); Zhou et al. (2025c), which is also followed in this work.
+Table 3: Specification of training hyperparameters
+Hyperparameters
+DMD
+SiD
+GAN
+Real score network
+Wan2.1-T2V-14B
+Wan2.1-T2V-1.3B
+N/A
+Real score CFG weight
+3.0
+3.0
+N/A
+Critic network initialization
+Wan2.1-T2V-1.3B
+Wan2.1-T2V-1.3B
+Wan2.1-T2V-1.3B
+Batch size
+64
+64
+768
+Optimizer (GθG_{\theta})
+AdamW, β1=0\beta_{1}=0, β2=0.999\beta_{2}=0.999,
+Adam, β1=0\beta_{1}=0, β2=0.999\beta_{2}=0.999,
+AdamW, β1=0\beta_{1}=0, β2=0.999\beta_{2}=0.999,
+ϵ=1​e-8\epsilon=1\text{e-8}, weight_decay=0.01=0.01
+ϵ=1​e-8\epsilon=1\text{e-8}, weight_decay=0=0
+ϵ=1​e-8\epsilon=1\text{e-8}, weight_decay=0.01=0.01
+Optimizer (fψf_{\psi})
+AdamW, β1=0\beta_{1}=0, β2=0.999\beta_{2}=0.999,
+Adam, β1=0\beta_{1}=0, β2=0.999\beta_{2}=0.999,
+AdamW, β1=0\beta_{1}=0, β2=0.999\beta_{2}=0.999,
+ϵ=1​e-8\epsilon=1\text{e-8}, weight_decay=0.01=0.01
+ϵ=1​e-8\epsilon=1\text{e-8}, weight_decay=0=0
+ϵ=1​e-8\epsilon=1\text{e-8}, weight_decay=0.01=0.01
+Learning rate (GθG_{\theta})
+2​e-62\text{e-6}
+2​e-62\text{e-6}
+2​e-62\text{e-6}
+Learning rate (fψf_{\psi})
+4​e-74\text{e-7}
+2​e-62\text{e-6}
+2​e-62\text{e-6}
+Generator/critic update ratio
+55
+55
+11
+EMA decay
+0.990.99
+0.990.99
+0.990.99
+For GAN training, we add additional cross-attention layers and classification heads to the initialized critic network. We employ relativistic loss Jolicoeur-Martineau (2019) and approximate the regularization terms (R1 and R2) using finite difference following Seaweed-APT Lin et al. (2025). Specifically, we perturb the noisy real/fake data with additional small Gaussian noise and encourage the discriminator output to be similar to the original one. The final training objective is defined as:
+ℒreg=12​𝔼t,xt,x^t,ϵ,ϵ^​[‖fψ​(xt)−fψ​(xt+σ⋅ϵ)‖22+‖fψ​(x^t)−fψ​(x^t+σ⋅ϵ^)‖22]\displaystyle\mathcal{L}_{\text{reg}}=\frac{1}{2}\mathbb{E}_{t,x_{t},\hat{x}_{t},\epsilon,\hat{\epsilon}}\left[\|f_{\psi}(x_{t})-f_{\psi}(x_{t}+\sigma\cdot\epsilon)\|_{2}^{2}+\|f_{\psi}(\hat{x}_{t})-f_{\psi}(\hat{x}_{t}+\sigma\cdot\hat{\epsilon})\|_{2}^{2}\right]
+(5)
+ℒD​(ψ)=−𝔼t,xt,x^t​[log⁡(sigmoid​(fψ​(xt)−fψ​(x^t)))]+λ​ℒreg\displaystyle\mathcal{L}_{D}(\psi)=-\mathbb{E}_{t,x_{t},\hat{x}_{t}}\left[\log\left(\text{sigmoid}\left(f_{\psi}(x_{t})-f_{\psi}(\hat{x}_{t})\right)\right)\right]+\lambda\mathcal{L}_{\text{reg}}
+(6)
+ℒG​(θ)=−𝔼t,xt,x^t​[log⁡(sigmoid​(fψ​(x^t)−fψ​(xt)))]\displaystyle\mathcal{L}_{G}(\theta)=-\mathbb{E}_{t,x_{t},\hat{x}_{t}}\left[\log\left(\text{sigmoid}\left(f_{\psi}(\hat{x}_{t})-f_{\psi}(x_{t})\right)\right)\right]
+(7)
+where xt∼pdata,tx_{t}\sim p_{\text{data},t}, x^t∼pθ,t\hat{x}_{t}\sim p_{\theta,t} are the noisy real and fake data, respectively, ϵ\epsilon and ϵ^\hat{\epsilon} are Gaussian noise sampled from 𝒩⁡(0,1)\mathcal{N}(0,1), and fψf_{\psi} is the critic network (discriminator) of GAN. We use λ=30\lambda=30, σ=0.05\sigma=0.05 for all experiments. For a video generated from the output of the ss-th step (see Algorithm 1 for details), we find that only sampling tt from [ts−1,ts][t_{s-1},t_{s}] helps stabilize the training. We also adopt a large batch size of 768 for training stability.
+Appendix B Importance of local attention training in rolling KV cache
+We qualitatively ablate two training settings for video extrapolation using the rolling KV cache technique. In the naive baseline, the model is trained such that every chunk always attends to the first chunk during denoising. In contrast, our proposed method restricts the attention window to prevent the model from attending to the first chunk when denoising the last chunk. As shown in Fig. 7, the naive baseline exhibits visual artifacts when extrapolating videos beyond the training context length, whereas our proposed solution mitigates this issue.
+Figure 7: Qualitative comparisons on video extrapolation. We present a visual comparison between the naive baseline and our proposed technique for rolling KV cache-based video extrapolation. Compared to our method using local attention window training, extrapolated video frames from the naive baseline exhibit severe visual artifacts.
+Appendix C VBench Scores Across All Dimensions
+Figure 8: VBench scores visualization. We compare Self Forcing with SkyReels-V2 Chen et al. (2025), Wan2.1-1.3B Wang et al. (2025a), MAGI-1 Sand-AI (2025), and CausVid Yin et al. (2025) using all 16 VBench metrics.
+In Fig. 8, we evaluate Self Forcing (both chunk-wise and frame-wise AR versions) using all 16 VBench metrics against representative models.
+Self Forcing generally outperforms other models in terms of semantic alignment, evidenced by the high scores in scene, object class, multiple objects, and human action dimensions. Our methods also achieve good frame-wise quality, as indicated by the high scores in aesthetic quality and imaging quality.
+Our frame-wise AR variant exhibits more dynamic motion (high dynamic degree score) but worse temporal consistency (worse background consistency, motion smoothness, and larger temporal flickering) than the chunk-wise AR variant.
+Appendix D Broader Societal Impact
+Generative modeling—particularly for videos—carries significant potential for misuse. It can lead to serious societal consequences, most notably the spread of disinformation through deepfakes that become increasingly difficult to distinguish from authentic content. Additionally, these models can reinforce harmful stereotypes and amplify existing societal biases without careful governance and responsible deployment.
+Our research on real-time video generation creates additional complexities, as it removes one of the practical barriers (computational cost) that currently limits widespread misuse. While our methods enable positive applications like creative content production and accessibility tools, we acknowledge the dual-use nature of this technology and encourage continued research into detection methods, watermarking techniques, and policy frameworks that can help mitigate potential harms.
+Appendix E User Study Details
+In the user preference study, we show users two videos side by side using the same text prompt.
+We ask the users to select the one that is overall better, considering both quality and prompt alignment. Detailed instructions are shown in Fig. 9.
+We use all 1003 prompts from MovieGenBench Polyak et al. (2024) and each prompt is evaluated by a single user.
+Figure 9: User study instruction screenshots.
+Experimental support, please
+view the build logs
+for errors. Generated by
+L
+A
+T
+E
+xml
+.
+Instructions for reporting errors
+We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile
+support. To report errors in the HTML that will help us improve conversion and rendering, choose any of the
+methods listed below:
+Click the "Report Issue" (
+) button, located in the page header.
+Tip: You can select the relevant text first, to include it in your report.
+Our team has already identified the following issues. We appreciate your time reviewing and reporting rendering errors we
+may not have found yet. Your efforts will help us improve the HTML versions for all readers, because disability
+should not be a barrier to accessing research. Thank you for your continued support in championing open access for
+all.
+Have a free development cycle? Help support accessibility at arXiv! Our collaborators at LaTeXML maintain a list of packages that need conversion, and welcome developer contributions.
+We gratefully acknowledge support from
+our major funders,
+member institutions, ,
+and all contributors.
+About
+·
+Help
+·
+Contact
+·
+Subscribe
+·
+Copyright
+·
+Privacy
+·
+Accessibility
+·
+Operational Status (opens in new tab)
+Major funding support from

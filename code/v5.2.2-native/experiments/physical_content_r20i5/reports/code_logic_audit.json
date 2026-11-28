@@ -1,0 +1,255 @@
+{
+  "candidate": "R20IT5",
+  "schema_version": "R20-it5-route-state-v21",
+  "updated_utc": "2026-11-20T05:14:26.337023+00:00",
+  "scope": "current executable source only; immutable historical runs/snapshots preserved",
+  "submission_held": false,
+  "formal_updates": 0,
+  "rounds": [
+    {
+      "focus": "dataflow/source depth and actual execution",
+      "evidence": [
+        "actual runtime state/text/RoPE hooks at 0/7/14/21/28",
+        "exact source tensor comparison; copies precede main LoRA installation",
+        "post-normalization P is exactly condition_value input",
+        "whole non-square video grid retained"
+      ]
+    },
+    {
+      "focus": "loss contract and adversarial gradients",
+      "evidence": [
+        "IT3 slot-mean route term verified against an independently computed gradient in the training entry",
+        "24 real-cache perturbations use active production objectives",
+        "static/exact targets zero; padding ignored; generation alone reaches P/C and private text"
+      ]
+    },
+    {
+      "focus": "training and inference integrity",
+      "evidence": [
+        "phase freezing and optimizer ownership; frozen original text unchanged",
+        "1600 condition-drop decisions match prepared arms exactly",
+        "roundtrip and malformed checkpoint tests",
+        "40/60 and ALL600 use shared exact loader; source revision and sampler recorded"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "high",
+      "problem": "Detail denominator included prediction energy: inverted/amplified texture can reduce loss by becoming more wrong",
+      "fix": "2*detached target energy + floor; loss count/weights/stages unchanged",
+      "before_wrong_gradient_cases": 8,
+      "after_wrong_gradient_cases": 0,
+      "evidence": "reports/structure_denominator_audit.json",
+      "status": "historical v19 fix; objective removed from v21"
+    },
+    {
+      "id": "F2",
+      "severity": "medium",
+      "problem": "Standalone diagnostic used the old cosine-state formula and an old module import, different from production",
+      "fix": "Use the current production ordered-state and video-generation loss for diagnostics",
+      "evidence": "reports/current_loss_probe.json"
+    },
+    {
+      "id": "F3",
+      "severity": "medium",
+      "problem": "Inference restored buffers without exact constant/shape validation; missing normalization could remain silently; metadata did not compare sampler/revision",
+      "fix": "Shared load_model_state for resume/fixed40-60/full600; shape/constants/source/LoRA maps checked before copy; reused-video metadata includes sampler/revision/caption",
+      "evidence": "reports/implementation_checks.json"
+    }
+  ],
+  "previous_fix_revalidated": {
+    "problem": "supervision of pre-normalization P could improve without changing actual execution",
+    "passed": true,
+    "evidence": "reports/implementation_checks.json"
+  },
+  "tests": {
+    "actual_small_Wan": {
+      "passed": true,
+      "task": "actual small Wan implementation validation",
+      "schema_version": "R20-it5-route-state-v21",
+      "checkpoint_roundtrip": true,
+      "fixed_source_depths": [
+        0,
+        7,
+        14,
+        21,
+        28
+      ],
+      "actual_runtime_source_states_and_text_modules_verified": [
+        0,
+        7,
+        14,
+        21,
+        28
+      ],
+      "inference_and_resume_share_exact_loader": true,
+      "missing_constants_wrong_source_and_broadcast_weights_rejected": true,
+      "full_width_process": true,
+      "all_video_tokens_preserved": true,
+      "supervised_field_equals_executed_normalized_condition": true,
+      "it3_slot_mean_route_gradient_verified": true,
+      "generation_alone_reaches_process_and_C": true,
+      "uniform_condition_preserved_without_duplicate_update": true,
+      "private_text_QKVO_and_norm_trainable": true,
+      "all_five_private_text_paths_receive_generation_gradients": true,
+      "original_text_frozen_and_unaliased": true,
+      "private_text_updated_by_optimizer": true,
+      "frozen_text_control_changes_output": true,
+      "physical_text_state_difference": 0.0779237151145935,
+      "nonlocal_condition_effect_with_process": 0.0038430094718933105,
+      "nonlocal_condition_effect_without_process": 0.0,
+      "records": [
+        {
+          "fm": 2.1699154376983643,
+          "tail": 2.6344189643859863,
+          "generation": 2.2628161907196045,
+          "ordered_output": 0.4873438775539398,
+          "ordered_process": 0.666474461555481,
+          "weighted_order": 0.1453811377286911,
+          "route": 0.0,
+          "weighted_route": 0.0,
+          "c_pair_cosine": 0.1444990336894989,
+          "c_centered_energy": 0.7595108151435852,
+          "route_centered_energy": 0.7595108151435852,
+          "c_specific_ratio": 1.7771294116973877,
+          "c_update_over_train_source_rms": 0.0,
+          "write_relative_rms_mean": 0.0,
+          "write_relative_rms_max": 0.0,
+          "first_frame_fm": 1.9994510412216187
+        },
+        {
+          "fm": 2.1267595291137695,
+          "tail": 2.571950674057007,
+          "generation": 2.2157979011535645,
+          "ordered_output": 0.42850685119628906,
+          "ordered_process": 1.4072753190994263,
+          "weighted_order": 0.23130857944488525,
+          "route": 3.627671276262845e-06,
+          "weighted_route": 6.801883642992834e-09,
+          "c_pair_cosine": 0.14629541337490082,
+          "c_centered_energy": 0.7566251754760742,
+          "route_centered_energy": 0.7624495625495911,
+          "c_specific_ratio": 1.7632038593292236,
+          "c_update_over_train_source_rms": 0.012505020946264267,
+          "write_relative_rms_mean": 0.014946472831070423,
+          "write_relative_rms_max": 0.02520131506025791,
+          "first_frame_fm": 1.953677773475647
+        },
+        {
+          "fm": 2.0611672401428223,
+          "tail": 2.4782674312591553,
+          "generation": 2.144587278366089,
+          "ordered_output": 0.3671283423900604,
+          "ordered_process": 0.05812201648950577,
+          "weighted_order": 0.05358155071735382,
+          "route": 1.0659182407835033e-05,
+          "weighted_route": 2.997895052203603e-08,
+          "c_pair_cosine": 0.1392902433872223,
+          "c_centered_energy": 0.7614306807518005,
+          "route_centered_energy": 0.7661070227622986,
+          "c_specific_ratio": 1.7865204811096191,
+          "c_update_over_train_source_rms": 0.016690026968717575,
+          "write_relative_rms_mean": 0.03374612331390381,
+          "write_relative_rms_max": 0.05277983471751213,
+          "first_frame_fm": 1.8828036785125732
+        },
+        {
+          "fm": 1.9595379829406738,
+          "tail": 2.3229775428771973,
+          "generation": 2.0322258472442627,
+          "ordered_output": 0.28783801198005676,
+          "ordered_process": 0.022896990180015564,
+          "weighted_order": 0.039152614772319794,
+          "route": 1.5993229681043886e-05,
+          "weighted_route": 4.797968904313166e-07,
+          "c_pair_cosine": 0.1514865607023239,
+          "c_centered_energy": 0.7498440742492676,
+          "route_centered_energy": 0.7678937911987305,
+          "c_specific_ratio": 1.7313306331634521,
+          "c_update_over_train_source_rms": 0.02016296051442623,
+          "write_relative_rms_mean": 0.06180691719055176,
+          "write_relative_rms_max": 0.08727487921714783,
+          "first_frame_fm": 1.7778899669647217
+        }
+      ],
+      "quality_improvement_proven": false
+    },
+    "production_real_cache_count": 24,
+    "dropout": {
+      "samples": 1600,
+      "drop_mismatches": 0,
+      "drop_count": 154,
+      "evidence": [
+        {
+          "drop": false,
+          "scope": "request_only",
+          "relations_present": true,
+          "words": [
+            54,
+            4096
+          ],
+          "native": [
+            54,
+            3072
+          ],
+          "request": [
+            126,
+            4096
+          ],
+          "native_rms": 0.12309376150369644,
+          "text_tokens": 175,
+          "groups": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        {
+          "drop": true,
+          "scope": "request_only",
+          "relations_present": false,
+          "words": [
+            4,
+            4096
+          ],
+          "native": [
+            4,
+            3072
+          ],
+          "request": [
+            0,
+            4096
+          ],
+          "native_rms": 0.0,
+          "text_tokens": 196,
+          "groups": [
+            0,
+            1,
+            2,
+            3
+          ]
+        }
+      ]
+    },
+    "syntax_python_files": 49,
+    "full_size_wan_v21": {
+      "passed": true,
+      "report": "reports/jobs/70996/full_model_check.json",
+      "disposable_updates": 4,
+      "generation_only_checked": true,
+      "checked_parameters": 1669308421,
+      "peak_allocated_gib": 43.514140129089355,
+      "seconds": 49.23386356420815,
+      "checkpoint_saved": false
+    }
+  },
+  "remaining": [
+    "No IT5 trained checkpoint or generated/evaluated videos exists",
+    "State matching supervises observable states, not all physical laws; generated reasoning use and visual improvement remain empirical questions"
+  ],
+  "quality_improvement_proven": false,
+  "followup_change": "v21 retains IT3 independent text attention and slot-mean semantic alignment; removes the signed spatial-detail objective throughout training, diagnostics and logs"
+}

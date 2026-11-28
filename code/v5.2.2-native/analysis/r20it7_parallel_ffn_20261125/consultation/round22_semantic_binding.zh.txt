@@ -1,0 +1,20 @@
+继续，先纠正你round21两处事实：当前MQ也是完整R各词输出，SourceRelationEnhancement逐词增强，从未把最终C压成16槽。16随机MQ是增强的上下文，不是最终R词身份。新source的区别是预训练逐词完整上下文读出、私有尾层适配、R-only内容，不能把“保留词身份”冒充新增。8190token的~6GiB是全部24heads FP32分数，单head~.25GiB，也不足证明全GPU可行。normal不优于off/mean是缺少正收益证据，不等于证明零source使用；接口可以损害内容，不能说A/C都不可能改善。
+
+新证据：VP057正常60额外案例，caption“player kicks a soccer ball which hits a lamp post, ball rebounding at an angle”。我看完全部81帧，又看832原始帧8/16/20/24/28/30/32/76/80：人物起跳到围栏上方，四肢/躯干不完整，红蓝衣服人体24-30收缩成小片并与球状轮廓混合，32基本是球，76以后人物红色轮廓又到画面底部。没有清楚撞灯柱→反弹。这是实际严重身份/结构错误，不是正常出镜构图。它不在固定paired16，不能虚构这个case的off对照；normal-only也不能把它唯一归因于私有FFN或reader。我怀疑“球的词内容被错误用于人物位置”是一种可能的条件绑定错误，但尚未证实。
+
+GPT提出具体新融合思路，请你批判，不要为了新模块而认可。核心是让原生caption已学到的语义—画面对应参与物理读取，同时R值仍只有完整reasoning。它不改caption注意力logits，不替换caption值，不是IT6.5 caption routing。
+
+先考虑过一个粗方案：caption每词读R得到U_k，视频用原native caption A_ik读取U_k。这个方案我自己不赞成作为唯一路：U_k与视频状态/时间无关，会把R压成固定caption词混合，短caption形成严重R表达瓶颈，且前后阶段可能仍读同一内容。
+
+较具体的候选：保留唯一完整R reader，给它增加“原生语义查询”。
+在当前同层native self-attn之后、native caption cross-attn的同一输入上，保持native cross-attn原样执行。取它同一数学q/k的注意力A_native[i,k]。T_k是原caption经过native text_embedding后的词(真实caption长度保留；填充词的额外查询值为0，native A本身及native V/O不改)。
+Q_sem^l为每站独立3072->3072完整投影，初始化自该层native caption K而不是Q，因为输入是语言词而不是视频特征。其norm也复制native K norm。计算q_sem_i = sum_k A_native[i,k] * norm_sem(Q_sem^l(T_k))。
+然后唯一R reader中：q_i = norm_q(W_q LN(h_i) + q_sem_i + existing_time_query(LN(h_i)*time_encoding))；K_R = norm_k(W_k(N_R + E_key(H_R)))，V_R = frozen_nativeV(N_R) * E_content(H_R)；仍完整R各词、独立softmax。O后仍仅进A/C的物理响应，不另加视频值、freevisual、局部video values。没有标量gate/clamp/额外sigma调度，没有source均值去除。E_content仍是唯一零初始化接口，q_sem非零初始化不改变step0原生输出。五层同构，各站Q_sem和源私有参数独立。
+
+实现上可保留native caption一次前向不变，再用同q/k、Q_sem(T)为查询用value的一次SDPA得到q_sem；这个caption派生量只进入物理query，不进入物理执行值。也可算A再matmul(8190×512×24约.375GiB FP32)，不必生成N×caption×R三维大张量。数学/精度要按实际native Flash输入q/k舍入处理，不冒称已验证；目前没有实现此模块。
+
+希望解决：post-text视频h已有语义但经native V/O和视觉残差混合，source reader自由训练的q可能给人体/球选择近似公共R内容。显式引入当前native词—画面对应作为query语义部分，尝试把“画什么/在哪个已有内容上”与“R提出怎样的物理条件/后果”更准确结合。不是把物理关掉或变小，仍可以通过R内容响应改变动作/过程。
+
+GPT最强反例也明确：A_native不是groundtruth，原生自己会把独轮车画成自行车；A可能是全局/填充sink并不定位。q_sem可能只是重复post-text h中已有信息、强化caption，仍不能保证更强PC。R-only公共统计捷径仍需新source+实际mean/swap结果来判断。这个模块若只有故事、无更有效学习内容，应拒绝；不可为了创新/工作量硬加。不要声称“用nativeA所以不会擦除/变形”。也不要把内部caption MHA叫作外部对象框/定位mask：没有对象槽、threshold、ROI/硬位置/轨迹监督。
+
+请对这个具体候选作接受/修改/拒绝，说明是否相较current query真有价值；若拒绝，是否有一个更直接、可落地且不恢复历史负模块的语义/物理融合方式，或者现阶段应仅改预训练source、等16才选A/C。重要目标仍40 SA>=3.25且PC>=3.9且J>=13和实际画面，单纯R读出敏感不算通过。不得以容易归因替代提高上限，不作未实测数值保证。

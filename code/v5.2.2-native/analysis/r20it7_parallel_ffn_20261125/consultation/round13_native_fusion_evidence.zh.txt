@@ -1,0 +1,35 @@
+继续同一共同候选。当前MQ已完成400/1600/batch4，95%joint/5%joint-null，进入正式40生成。这里只是前3条实际画面，不是最终评分或整版结论；后续60/16继续，不改当前运行源。
+
+实际观察（GPT看了真实新视频抽帧，不是从loss推测；你未看到图片）：
+- VP001：完整81帧审阅，人物与跑道清楚，空中到触地/踉跄可见，较旧IT7白空严重擦除明显恢复；姿势/材质仍不能称完美，官方分数未出。
+- VP002：完整81帧中0–50帧主要是一条弯木片，约51帧起变成两条交叉木片并保留到末帧；手/木纹恢复，但对象连续性/结构仍错误。旧原生至少大体是一条木片。
+- VP003：六个时刻可辨人形，比旧IT7异形好，但主要是单手倒立/分腿，尚未看出要求的后手翻及双脚清楚落地，须补密集帧确认。
+这些提示“已恢复主体”与“已解决物理和结构”不能混为一谈。off/mean/swapped尚未完成，不能把个案直接归因独立物理FFN。
+
+我提出一个比A/B更具体的融合候选C，请你从实际问题出发批判，也提出你的具体修改。不是给旧设计改名，必须诚实承认与旧IT7共享FFN的亲缘关系。
+
+当前A：
+y=h+F_native(A_native(h)) + F_phi(A_phi(h+r))-F_phi(A_phi(h)).
+F_phi虽然初始化自对应层，但训练后与native+LoRA不同；在r非零时有两个不同视觉函数的组合。可写成F_phi(conditional)+[F_native−F_phi(reference)]，这可能使变形后的形状与残留旧形状协调困难，出现叠加/重复。
+注意：这不是证明新的无条件旁路！r=0时A严格回原生，phi梯度相消。我只是提出不同视觉基底的组合可能加重几何协调，不声称VP002已证明因果。
+
+候选C：让物理条件进入同一个当前native FFN的归一化之前，而不是另一个自由FFN的差值，也不直接把r加到视频输出残差。
+u0 = LN_native(h)*(1+fc)+fs
+du = (LN_native(h+r)-LN_native(h))*(1+fc)
+y = h + F_native(u0+du)*fg
+理想实数下等于h+F_native(A_native(h+r))*fg，只用同一个当前视觉函数（含当前LoRA）；原h残差保留，没有额外h+r原样写回。
+
+关键区别：旧IT7是在已经归一化/时间调制后的FFN输入上直接加自由Qwen投影read；新C是归一化前的物理条件，read来自我们已共同准备的“原词全上下文查询+每层Qwen内部适配+同词native值锚点”。native视觉LoRA从第一步共同学，CFG空条件训练匹配；不恢复source_cycle。不能宣称仅共享FFN就安全，旧IT7就是反例。
+
+数值实现不能把小read先转BF16吞掉，也不能为了FP32把初始原生路径改掉。建议用同基底的增量计算：
+base_up = native_up(u0)                  # 原生实际dtype，偏置一次
+native_out = native_down(GELU(base_up))  # 原生实际路径
+source_up = native_up_no_bias_FP32(du)   # 同一W0和当前LoRA，无重复bias
+dh = GELU(base_up.float()+source_up)-GELU(base_up.float())
+delta = native_down_no_bias_FP32(dh)     # 同一W0和当前LoRA，无额外bias
+y = h + (native_out.float()+delta)*fg
+两个GELU项都保留梯度，不detach参考。read=0时dh/delta严格0，原生预测相等；第一步源内容入口E有梯度，之后Qwen适配开通。用float32不可变基底副本做no_bias源乘法可避免每一步重复转换，副本必须与当前native W0逐位同值且只读；LoRA必须读取同一组当前权重，不能copy成另一套。
+
+这不会是之前被用户撤回的NativeContentInteraction：没有(a(h)-a(0))*M(r)，没有新名字包装xx算子。它是统一视觉函数的物理融合选择，与大改后的源提取共同组成候选。C仍可能因错误/公共r导致颜色/主体错误，必须真实评测；也可能容量不如A。你应判断在400/1600和已知失败下哪种风险更实质，不能默认freeze更多就是好。
+
+请重点：1）A两函数组合与C同函数条件化的分析是否严谨，最强反例是什么；2）C的原生FFN容量是否足够，是否存在更有效且不自由外观写入的增容；3）上述FP32增量与native LoRA的计算/偏置/梯度有无错误；4）是否应等当前完整off/mean/swap画面再决定。不要预排IT9补丁，不保证分数，不增加错误条件margin/教师/额外状态或防御性门控。

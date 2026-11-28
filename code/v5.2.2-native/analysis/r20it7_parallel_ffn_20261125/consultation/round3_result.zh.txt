@@ -1,0 +1,90 @@
+第2轮的 \(M\) 零初始化、Qwen 只进地址、额外 \(s=\mathrm{softmax}(\cdot)N\) 语义值流、全词关系无自身残差、岭回归、漏算 Wan 的独立 norm/ffn_gate、参数低估，均撤回或修正。T*L 主线可保留“G 只读 + 同 score 双归一化 + E_content 进执行值”，但不保留显式同词跨时间 G 作为核心：400 步下重复词/多实例错绑风险大于收益；连续性交给原生 3D attention、同一物理算子和 process KL。语义生成不再加 reasoning→caption value 流，避免重演 IT6.2 式覆盖主体。
+
+**1. 采纳/否决**
+
+采纳：Qwen 具体内容必须进入执行值；唯一内容投影 \(E_{\rm content}\) 零初始化，但后续 \(M\) 非零、第一步就有生成梯度；每词关系保留自身残差；Wan 物理 FFN 用独立 norm、独立 \(U/D\)、原生 ffn_gate；原生视觉 LoRA 从第 1 步联合训练；95% joint + 5% joint-null 用真实空 T5，不学 null、不加 pair dropout。
+
+否决：Qwen 只做 K/地址；\(M\) 零初始化；额外 reasoning 语义 value 流；手工连接词 pair；64 维全局瓶颈；P 岭回归；冻结原生 LoRA；单独 native-only 学习责任方案；U/M 共享省参。
+
+**2. 完整前向**
+
+站点 \(l\)，词 \(i=1..L\)，缓存 \(q_i\in\mathbb R^{4096}\)、\(n_i\in\mathbb R^{3072}\)。全宽接口：
+\[
+x_i=n_i+P_lq_i,\quad P_l\in\mathbb R^{3072\times4096}
+\]
+小随机初始化，不用岭回归。24 头×128：
+\[
+s_{t,n,i}=\frac{\langle h_{t,n}W_Q,x_iW_K\rangle}{\sqrt{128}},\quad
+G_{t,i}=\sum_n \mathrm{softmax}_n(s_{t,n,i})h_{t,n}W_V .
+\]
+\(G\) 是逐词、逐帧空间证据，不做帧平均。有向全词关系，无手工词距：
+\[
+e_{t,i}=x_i+\sum_j\mathrm{softmax}_j\frac{\langle x_iW_Q+G_{t,i}W_g,\;x_jW_K\rangle}{\sqrt{128}}x_jW_V .
+\]
+\(e_{t,i}\) 保留 \(x_i\) 自身残差；不是因果标签，只是状态条件关系。
+
+同一 score 反向归一化读执行内容：
+\[
+\alpha_{t,n,i}=\mathrm{softmax}_i(s_{t,n,i}),\quad
+m_{t,n}=\sum_i\alpha_{t,n,i}n_i+\sum_i\alpha_{t,n,i}E_{\rm content}(e_{t,i}).
+\]
+\(E_{\rm content}\in\mathbb R^{3072\times3072}\) 零初始化；\(M\) 由 native up 初始化且非零，故 \(E_{\rm content}=0\) 时
+\[
+\partial\mathcal L/\partial E_{\rm content}\neq0
+\]
+因为 \(M,D_{\rm phys},a\) 均非零。Qwen 内容不是只改 K，而是进入 \(m\to g\to\delta\)。
+
+原生 FFN 输入不变：
+\[
+\tilde h={\rm Norm}_{\rm nat}(h;\;{\rm native\ shift/scale}),\quad
+y_{\rm nat}={\rm gate}_l(\sigma)\odot D_{\rm nat}{\rm GELU}(U_{\rm nat}\tilde h).
+\]
+物理支路独立：
+\[
+\tilde h_p={\rm Norm}_{\rm phys}(h),\quad
+a={\rm GELU}(U_{\rm phys}\tilde h_p),
+\]
+\[
+g=M_l(m_{t,n})\in\mathbb R^{14336},\quad
+\delta=D_{\rm phys}(a\odot g),
+\]
+\[
+y=y_{\rm nat}+{\rm gate}_l(\sigma)\odot\delta,\quad h'=h+y.
+\]
+\(U_{\rm phys},D_{\rm phys},M_l\) 独立、native 初始化、无 bias；\(g\) 正负不受限；无额外 clamp/gate/sigma 调度。只用原生 ffn_gate，不把物理条件塞进原生 up 输入。
+
+语义路径：原生 self/caption cross-attn 的 QKV/value 不改，不新增 reasoning value；原生视觉 LoRA 与物理模块联合训练。Qwen 内容经 \(\delta\) 改变 \(h'\)，下一层 caption attention 的 query 读到它。这是间接但真实的语义耦合；若必须靠直接写 caption value 才有效，则判本方案失败。
+
+**3. 为什么不是旧机制**
+
+不是自由向量写 \(h\)：\(E(e_i)\) 只经 \(M\to a\odot g\to D_{\rm phys}\to\delta\)，且逐位置 \(\alpha\) 混合；不是全局 slot。不是旧 Q/K 路由：原生 self/caption QKV 不动，\(s\) 是独立全宽 reader。不是 caption 拼 reasoning：只用缓存词特征和词索引。不是 query 压公共槽：全部 \(L\) 个词保留，\(e_i\) 有自身残差。相对 MQ：不复制原生 FFN；Qwen 内容经全词有向关系后进入物理通道 \(g\)，不是只改同词 native V；同词调制即使相似也不作为创新点。相对 IT7：原生 FFN 输入不变，无 \(up(h)+up(read)\) 差分，物理在输出侧独立 norm/U/D/M。
+
+**4. SA/PC/连续性机制与反例**
+
+SA：原生 caption/VAE/decoder 保留，物理 \(\delta\) 逐空间位置不同，不是全图统一改色；原生 LoRA 联合训练可补视觉细节。最强反例仍是 \(M\) 或 \(c\) 的公共均值通道主导，\(\delta\) 成全局外观偏移，主体消失但 PC 高；此时 SA 必降，方案失败。
+
+PC：Qwen 的动作/结果词经 \(e\to c\to g\to\delta\) 在去噪各步改变 latent 过程，不是 PC 奖励；可见过程可来自条件内容。反例是 \(E\) 学成通用外观偏置，PC 升但无动作。
+
+连续性：同一算子跨 \(t/\sigma\)，原生 gate，process KL 约束相邻真实 latent 状态；没有按 sigma 调物理幅度。反例是 \(G\) 在多实例/重复词上错绑，或 \(\alpha\) 近似均匀导致 \(m\) 趋同。
+
+**5. 监督与责任判断**
+
+\[
+\mathcal L=\mathcal L_{\rm FM}+\lambda_{\rm tail}\mathcal L_{\rm tail}
++\lambda_{\rm proc}\mathbb E\frac{{\rm KL}(q(z_{t'}|z_t,z_0)\|p_{\hat x_0}(z_{t'}|z_t))}{\sigma_t^2}.
+\]
+\(\hat x_0\) 由同一网络在 \(z_t\) 的预测得到；\(q\) 是真实 latent 的前向相邻后验。无教师、无 RGB/帧差、无奖励。95% joint，5% joint-null 用真实空字符串 T5 和空词集，两路匹配原 CFG5。
+
+明确否决“语义原生路径单独 FM、物理路径另一路 FM”的责任拆分：多一次 native 视图约 2 倍成本；400 步下物理更易只学公共残差，且“保留完整 Jacobian”不是收益证据。采用单 joint；若单 joint 下 \(E\) 无梯度或 swap 无差，说明接口失败，不加分支掩盖。
+
+**6. 参数量、可学习性、证伪**
+
+每层约：\(P\) 12.6M，\(W_Q/W_K/W_V\) 28.3M，\(W_g\) 9.4M，\(E\) 9.4M，\(M\) 44.0M，\(U/D\) 88.0M，合计约 192M；五站点约 0.96B，另加原生 LoRA。每层每步计算约
+\[
+O(TNLd+TL^2d+TNd\cdot14336),\quad d=3072,
+\]
+\(T\) 时间 latent 位、\(N\) 每帧空间 token、\(L\) 词数。400 更新=1600 样本，只够学 \(E\)、\(W_g\)、\(\alpha\) 的条件偏置和 \(\delta\) 粗方向；不足以从零学新物理。\(U/D/M\) 必须靠 native 初始化提供先验；若 loss 不降或 \(E\) 梯度近零，判失败，不能靠降 rank/冻结包装。
+
+最少证伪：同 checkpoint 固定 40，对 native/IT7 与 full；做 (1) swap \(E_{\rm content}\) 同词槽换 donor 内容，(2) 词均值 \(E\)，(3) swap \(G\)，(4) 词序打乱，(5) 16 paired 与全 40/60 的 normal/off/swapped/mean。若 swap \(E\) 或 mean \(E\) 不掉，说明 Qwen 内容/逐词关系未被使用；若高 PC 伴随空白/主体消失，直接拒绝；若 SA 低于 native 或无可见过程，失败。公式不保证 SA≥3.25、PC≥3.9、Joint≥13。
+
+最强剩余反例：\(M\) 的公共均值通道主导，\(\delta\) 成全局擦除/改色；以及 \(G\) 把相似主体错绑。出现即应推翻，不用门控、限幅或关物理补救。
